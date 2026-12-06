@@ -29,7 +29,9 @@ const BARS_PER_DAY = DAY / BAR_MS;
 function rateFor(session: Session, t: number): number {
   const d = etWall(t).dow;
   if (d === 0 || d === 6) return 0.25;
-  return session === 'regular' ? 2.5 : session === 'pre' ? 1.5 : session === 'day' ? 1.0 : 0.4;
+  // 나이트 세션은 한국 낮 시간이라 NUX Space가 꽤 붐빈다. 애프터마켓은 한국 새벽~아침.
+  const rate: Record<Session, number> = { regular: 2.5, pre: 1.5, night: 1.2, post: 0.8, closed: 0.4 };
+  return rate[session];
 }
 
 function anon(rng: Rng): string {

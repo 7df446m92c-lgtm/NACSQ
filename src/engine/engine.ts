@@ -28,7 +28,7 @@ import {
 import {
   cancelOrder,
   equity,
-  expireDayOrders,
+  rollOrders,
   exposureSummary,
   newAccount,
   placeOrder,
@@ -311,7 +311,10 @@ export class Engine {
       this.daily.index.push(dc.index);
       this.daily.vib.push([dc.day, dc.vib]);
       this.daily.uno.push([dc.day, dc.uno]);
-      expireDayOrders(this.account, dc.day);
+    }
+    if (this.openOrders()) {
+      const next = res.session === 'closed' ? sessionAt(nextOpen(res.start)).tradingDay : res.tradingDay;
+      rollOrders(this.account, res.session, next);
     }
   }
 
