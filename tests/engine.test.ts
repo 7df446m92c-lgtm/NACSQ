@@ -1,0 +1,104 @@
+import { describe, expect, it } from 'vitest';
+import { Engine } from '../src/engine/engine';
+import { MemoryKV } from '../src/engine/persist';
+import { COMPANIES } from '../src/engine/data/companies';
+import { MIN, HOUR } from '../src/engine/calendar';
+
+const kst = (s: string) => Date.parse(s + '+09:00');
+const SEED = 777;
+
+describe('엔진', () => {
+  it('첫 실행: 직전 정규장 종가가 V5 기준가다', async () => {
+    const e = await Engine.open(new MemoryKV(), { now: kst('2026-12-05T14:00:00'), seed: SEED });
+    expect(e.meta.lastHistDay).toBe('2026-12-04');
+    // 토요일이라 가격은 기준가 그대로
+    const snap = e.snapshot(kst('2026-12-05T14:00:00'));
+    snap.quotes.forEach((q, i) => expect(q.price).toBeCloseTo(COMPANIES[i].price, 2));
+    expect(snap.index.level).toBeCloseTo(4960, 0);
+    expect(snap.session).toBe('closed');
+  });
+
+  it('켜 두었든 꺼 두었든 같은 시각의 시장은 같다', async () => {
+    const t0 = kst('2026-12-07T09:00:00');
+    const t1 = kst('2026-12-08T01:17:30');
+    // A: 계속 켜 둠 (30초마다 틱)
+    const a = await Engine.open(new MemoryKV(), { now: t0, seed: SEED });
+    for (let t = t0; t <= t1; t += 30_000) a.tick(t);
+    // B: 열었다 닫고 나중에 다시 엶 (저장소에서 복원 후 따라잡기)
+    const kv = new MemoryKV();
+    const b0 = await Engine.open(kv, { now: t0, seed: SEED });
+    await b0.save();
+    const b = await Engine.open(kv, { now: t1 });
+    const sa = a.snapshot(t1);
+    const sb = b.snapshot(t1);
+    sa.quotes.forEach((q, i) => expect(sb.quotes[i].price).toBe(q.price));
+    expect(sb.index.level).toBeCloseTo(sa.index.level, 6);
+    const headA = a.news.slice(0, 20).map((n) => n.headline);
+    const headB = b.news.slice(0, 20).map((n) => n.headline);
+    expect(headB).toEqual(headA);
+    expect(b.away).not.toBeNull();
+  }, 120_000);
+
+  it('지정가 주문: 실시간으로 처리하든 따라잡기로 처리하든 같은 체결', async () => {
+    const t0 = kst('2026-12-07T23:40:00'); // 정규장
+    const t1 = t0 + 3 * HOUR;
+    const run = async (live: boolean) => {
+      const kv = new MemoryKV();
+      const e = await Engine.open(kv, { now: t0, seed: SEED });
+      const q = e.snapshot(t0).quotes.find((x) => x.ticker === 'KUAT')!;
+      e.place({ ticker: 'KUAT', side: 'buy', type: 'limit', qty: 1000, limit: Math.round(q.price * 0.995 * 100) / 100, tif: 'GTC' }, t0);
+      e.place({ ticker: 'STRK', side: 'buy', type: 'market', qty: 100 }, t0);
+      if (live) {
+        for (let t = t0; t <= t1; t += 1000) e.tick(t);
+        return e;
+      }
+      await e.save();
+      return Engine.open(kv, { now: t1 });
+    };
+    const live = await run(true);
+    const later = await run(false);
+    const fa = live.account.fills.map((f) => [f.ticker, f.qty, f.price]);
+    const fb = later.account.fills.map((f) => [f.ticker, f.qty, f.price]);
+    expect(fb).toEqual(fa);
+    expect(later.account.cash).toBeCloseTo(live.account.cash, 2);
+  }, 120_000);
+
+  it('수수료 0.015%, 매도세 0.18%', async () => {
+    const t0 = kst('2026-12-07T23:45:00');
+    const e = await Engine.open(new MemoryKV(), { now: t0, seed: SEED });
+    const before = e.account.cash;
+    const { fills } = e.place({ ticker: 'HELX', side: 'buy', type: 'market', qty: 100 }, t0);
+    expect(fills.length).toBeGreaterThan(0);
+    const f = fills[0];
+    expect(f.fee).toBeCloseTo(Math.round(f.qty * f.price * 0.00015 * 100) / 100, 2);
+    expect(e.account.cash).toBeCloseTo(before - f.qty * f.price - f.fee, 2);
+    const s = e.place({ ticker: 'HELX', side: 'sell', type: 'market', qty: 100 }, t0 + MIN);
+    const sf = s.fills[0];
+    expect(sf.tax).toBeCloseTo(Math.round(sf.qty * sf.price * 0.0018 * 100) / 100, 2);
+    expect(e.account.positions.HELX).toBeUndefined();
+  });
+
+  it('데이·프리마켓 시장가 거부, 공매도 거부', async () => {
+    const t0 = kst('2026-12-07T19:00:00'); // 프리마켓
+    const e = await Engine.open(new MemoryKV(), { now: t0, seed: SEED });
+    expect(e.place({ ticker: 'STRK', side: 'buy', type: 'market', qty: 1 }, t0).order.status).toBe('rejected');
+    expect(e.place({ ticker: 'STRK', side: 'sell', type: 'limit', qty: 1, limit: 700 }, t0).order.status).toBe('rejected');
+    expect(e.place({ ticker: 'STRK', side: 'buy', type: 'limit', qty: 1, limit: 2000 }, t0).order.reason).toMatch(/밴드/);
+  });
+
+  it('뉴스와 NUX Space 글이 끊기지 않는다 (정규장 1시간)', async () => {
+    const t0 = kst('2026-12-07T23:30:00');
+    const e = await Engine.open(new MemoryKV(), { now: t0, seed: SEED });
+    let news = 0;
+    let posts = 0;
+    for (let t = t0; t <= t0 + HOUR; t += 1000) {
+      const s = e.tick(t);
+      news += s.news.length;
+      posts += s.posts.length;
+    }
+    expect(news).toBeGreaterThan(2);
+    expect(posts).toBeGreaterThan(60);
+    const sample = e.posts.slice(0, 5).map((p) => `[${p.tag}] ${p.author}: ${p.text}`);
+    console.log(sample.join('\n'));
+  }, 120_000);
+});

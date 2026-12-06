@@ -1,0 +1,187 @@
+import type { Session } from './calendar';
+import type { IndexState } from './indexCalc';
+
+export type RegimeKind = 'bull' | 'normal' | 'correction' | 'crisis';
+
+export interface StockState {
+  /** 참 로그 가격 (마지막 바 끝) */
+  lnP: number;
+  /** 적정가치 로그 */
+  lnV: number;
+  /** 뉴스 커널 누적: 정규장에서 이미 반영된 몫 / 아직 정규장을 못 거친 몫 / 지금까지 가격에 들어간 몫 */
+  newsSettled: number;
+  newsFresh: number;
+  newsApplied: number;
+  /** 화면 가격 (정지 중이면 얼어 있음) */
+  display: number;
+  /** 직전 정규장 종가 */
+  prevClose: number;
+  dayOpen: number;
+  dayHigh: number;
+  dayLow: number;
+  dayVolume: number;
+  dayValue: number;
+  /** LULD 기준 (직전 5분 평균가) */
+  refAvg: number;
+  haltUntil: number;
+  haltReason: string;
+  /** 밴드 밖에 머문 초 */
+  luldOut: number;
+  /** 당일 등락 알림 단계 (시황 뉴스 중복 방지) */
+  moveFlag: number;
+  /** 가장 최근 직접 뉴스 제목 (시황 설명용) */
+  lastHeadline: string;
+}
+
+export interface CommodityState {
+  /** 균형가 기준 */
+  lnRef: number;
+  lnD: number;
+  lnS: number;
+  x: number;
+  volMul: number;
+  display: number;
+  prevClose: number;
+  /** 하루 시작가 (뉴욕 18:00 기준) */
+  dayOpen: number;
+}
+
+export interface Impulse {
+  /** 종목 번호, 또는 -1 = VIB, -2 = UNO */
+  target: number;
+  A: number;
+  J: number;
+  tau: number;
+  R: number;
+  tauR: number;
+  t0: number;
+}
+
+export type ArcStage = '휴면' | '전조' | '발화' | '확산' | '정점' | '결말';
+
+export interface ArcState {
+  stage: ArcStage;
+  stageStart: number;
+  stageEnd: number;
+  /** 결말 분기 (정점 진입 때 뽑음) */
+  branch: 'A' | 'B' | 'C' | null;
+  /** 지난 결말 기록 */
+  history: { branch: 'A' | 'B' | 'C'; time: number }[];
+  /** 단계별 기사 묶음 진행 */
+  bundleSent: number;
+  cycle: number;
+}
+
+export interface Schedule {
+  nextCargo: number;
+  cargoSeq: number;
+  /** 다음 와칸다 회의 시각과 컨센서스 */
+  wakandaAt: number;
+  wakandaConsensus: number | null;
+  wakandaRumors: number;
+  wakandaPrePriced: number;
+  /** 다음 RDA 생산 가이던스 */
+  rdaGuidanceAt: number;
+  /** 후속 뉴스 (루머 부인 등) */
+  followUps: FollowUp[];
+}
+
+export interface FollowUp {
+  time: number;
+  kind: 'deny' | 'confirm';
+  ticker: string;
+  headline: string;
+  A: number;
+}
+
+export interface CircuitState {
+  day: string | null;
+  level: number;
+  haltUntil: number;
+  closedForDay: boolean;
+}
+
+export interface MarketState {
+  version: number;
+  seed: number;
+  /** 다음에 계산할 바 번호. 상태는 이 바의 시작 시점 */
+  bar: number;
+  regime: { kind: RegimeKind; endBar: number };
+  marketVol: number;
+  stocks: StockState[];
+  vib: CommodityState;
+  uno: CommodityState;
+  /** 주식이 마지막으로 열렸던 바의 원자재 로그 가격 */
+  lastOpenLnVib: number;
+  lastOpenLnUno: number;
+  /** 이번 바에 새로 나온 충격 (다음 바 전에 pending으로 합쳐진다) */
+  impulses: Impulse[];
+  /**
+   * 아직 덜 반영된 충격의 합. 키 = "대상|시상수(ms)".
+   * 같은 시상수의 지수 감쇠는 하나로 합칠 수 있어서, 충격 수천 개를 수백 개 칸으로 줄인다.
+   */
+  pending: Record<string, number>;
+  index: {
+    calc: IndexState;
+    level: number;
+    prevClose: number;
+    dayOpen: number;
+    dayHigh: number;
+    dayLow: number;
+  };
+  cb: CircuitState;
+  tradingDay: string | null;
+  lastSession: Session;
+  pandora: ArcState;
+  schedule: Schedule;
+  newsSeq: number;
+  postSeq: number;
+}
+
+export interface NewsItem {
+  id: string;
+  time: number;
+  category: 'company' | 'sector' | 'commodity' | 'macro' | 'arc' | 'market' | 'system';
+  source: string;
+  headline: string;
+  body: string;
+  tickers: string[];
+  /** 종목별 기대 충격 % (화면 표시용) */
+  impact: Record<string, number>;
+  certainty: '공식' | '보도' | '루머';
+  importance: 1 | 2 | 3;
+  arc?: string;
+}
+
+export interface Comment {
+  author: string;
+  text: string;
+}
+
+export interface Post {
+  id: string;
+  time: number;
+  tag: '잡담' | '정보' | '인증' | '질문' | '뇌피셜';
+  author: string;
+  fixed: boolean;
+  text: string;
+  ticker?: string;
+  up: number;
+  down: number;
+  comments: Comment[];
+  /** 숨겨진 사실 여부 (뇌피셜만) */
+  truth?: boolean;
+}
+
+export interface Bar {
+  t: number;
+  o: number;
+  h: number;
+  l: number;
+  c: number;
+  v: number;
+}
+
+export interface DailyBar extends Bar {
+  day: string;
+}
