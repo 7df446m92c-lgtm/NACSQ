@@ -1,0 +1,613 @@
+// 한 바(5분) 시뮬레이션. 실시간이든 따라잡기든 같은 함수가 돌기 때문에
+// 같은 시각의 시장은 앱을 켜 두었든 꺼 두었든 같다 (플레이어 주문은 가격을 움직이지 않음).
+//
+// 순서: 세션 전환 → 레짐 → 뉴스·아크 → 충격 커널 → 원자재 → 종목 가격 → 초 단위 틱(LULD·서킷브레이커)
+//       → 지수·당일 통계 → 시황 뉴스 → NUX Space 글
+
+import { COMPANIES, N } from './data/companies';
+import {
+  BAR_MS,
+  COMMODITY_BARS_PER_YEAR,
+  MIN,
+  OPEN_BARS_PER_YEAR,
+  SESSION_BARS,
+  SESSION_LABEL,
+  TICKS_PER_BAR,
+  barStart,
+  barVarFraction,
+  etWall,
+  isCommodityOpen,
+  parseYmd,
+  sessionAt,
+  type Session,
+} from './calendar';
+import { stepPandora } from './arcs';
+import { generatePosts } from './community';
+import { rebalanceIndex } from './indexCalc';
+import { REGIMES, SECTOR_KEYS, SECTOR_VOL, luldBand, nextRegime, type StaticCtx } from './model';
+import { COMMODITY_EPS, UNO_TARGET, VIB_TARGET, emit, generateBarNews, type NewsContext } from './news';
+import { Rng, STREAM } from './rng';
+import type { Bar, CommodityState, DailyBar, Impulse, MarketState, NewsItem, Post } from './types';
+
+export interface HaltEvent {
+  stock: number; // -1 = 시장 전체
+  from: number;
+  until: number;
+  reason: string;
+}
+
+export interface BarResult {
+  bar: number;
+  start: number;
+  session: Session;
+  tradingDay: string | null;
+  light: boolean;
+  /** 종목별 초당 화면 가격 (300개). 장이 닫혔거나 가벼운 모드면 null */
+  ticks: Float32Array[] | null;
+  indexTicks: Float32Array | null;
+  halted: Uint8Array[] | null;
+  ohlc: Bar[];
+  indexBar: Bar;
+  /** 이 바가 시작될 때의 당일 거래량·거래대금·고가·저가 (틱 보간용) */
+  dayVolStart: Float64Array;
+  dayValStart: Float64Array;
+  dayHighStart: Float64Array;
+  dayLowStart: Float64Array;
+  /** 바 시작 가격 (직전 화면 가격) */
+  openStart: Float64Array;
+  indexStart: number;
+  /** 바 시작 시점의 지수 당일 고가·저가 */
+  indexHighStart: number;
+  indexLowStart: number;
+  vib: number;
+  uno: number;
+  news: NewsItem[];
+  posts: Post[];
+  halts: HaltEvent[];
+  dailyClose: { day: string; stocks: DailyBar[]; index: DailyBar; vib: number; uno: number } | null;
+  /** 이 바에서 주식이 움직였나 */
+  stocksOpen: boolean;
+}
+
+export interface SimOptions {
+  light?: boolean;
+  community?: boolean;
+  /** 최근 뉴스 (커뮤니티 반응용) */
+  recentNews?: NewsItem[];
+  tenYearReturn?: () => number | null;
+}
+
+const COMMODITY_PARAMS = {
+  vib: { vol: 0.3, halfLife: 4.5 / 12, eps: COMMODITY_EPS.VIB, gD: 0.025, target: VIB_TARGET },
+  uno: { vol: 0.47, halfLife: 2 / 12, eps: COMMODITY_EPS.UNO, gD: 0.03, target: UNO_TARGET },
+};
+
+export function commodityLn(c: CommodityState, eps: number): number {
+  return c.lnRef + (c.lnD - c.lnS) / eps + c.x;
+}
+
+const round2 = (x: number) => Math.round(x * 100) / 100;
+
+function isThirdFridayRebalance(day: string): boolean {
+  const { y, m, d } = parseYmd(day);
+  if (m % 3 !== 0) return false;
+  const first = new Date(Date.UTC(y, m - 1, 1)).getUTCDay();
+  const third = 1 + ((5 - first + 7) % 7) + 14;
+  return d === third;
+}
+
+function pct(x: number): string {
+  const v = Math.round(x * 10000) / 100;
+  return `${v >= 0 ? '+' : ''}${v.toFixed(2)}%`;
+}
+
+const decayCache = new Map<number, number>();
+function decayOf(tau: number): number {
+  let v = decayCache.get(tau);
+  if (v === undefined) {
+    v = Math.exp(-BAR_MS / tau);
+    decayCache.set(tau, v);
+  }
+  return v;
+}
+
+function addPending(pending: Record<string, number>, target: number, tau: number, amount: number) {
+  if (Math.abs(amount) < 1e-9) return;
+  const key = `${target}|${Math.round(tau)}`;
+  pending[key] = (pending[key] ?? 0) + amount;
+}
+
+/** 고유 변동성 중 뉴스가 아닌 잡음 몫 (나머지는 뉴스가 채운다) */
+const IDIO_NOISE = 0.8;
+
+export function simulateBar(state: MarketState, ctx: StaticCtx, bar: number, opts: SimOptions = {}): BarResult {
+  if (bar !== state.bar) throw new Error(`bar mismatch: state at ${state.bar}, asked ${bar}`);
+  const seed = state.seed;
+  const t0 = barStart(bar);
+  const t1 = t0 + BAR_MS;
+  const si = sessionAt(t0);
+  const rawSession = si.session;
+  const items: NewsItem[] = [];
+  const nctx: NewsContext = { state, bar, t0, session: rawSession, items };
+  let dailyClose: BarResult['dailyClose'] = null;
+  const halts: HaltEvent[] = [];
+  const light = !!opts.light;
+
+  // ── A. 세션 전환 ──
+  if (state.lastSession === 'regular' && rawSession !== 'regular') {
+    dailyClose = finalizeRegular(state, ctx, t0, nctx);
+  }
+  if (rawSession !== 'closed' && si.tradingDay !== state.tradingDay) {
+    startTradingDay(state, si.tradingDay!);
+  }
+  const cbClosed = rawSession === 'regular' && state.cb.closedForDay && state.cb.day === si.tradingDay;
+  const session: Session = cbClosed ? 'closed' : rawSession;
+  if (rawSession !== 'closed' && rawSession !== state.lastSession && !cbClosed) {
+    const chg = state.index.prevClose > 0 ? state.index.level / state.index.prevClose - 1 : 0;
+    emit(nctx, {
+      time: t0,
+      category: 'market',
+      source: 'NACSQ 시황',
+      headline: `${SESSION_LABEL[rawSession]} 개장 · NACSQ Composite ${state.index.level.toFixed(2)} (${pct(chg)})`,
+      body: rawSession === 'regular' ? '정규장이 열렸다. 장외 뉴스가 시가에 반영된다.' : rawSession === 'day' ? '데이마켓은 지정가 주문만 받는다. 호가가 얇다.' : '프리마켓은 지정가만 받고, LULD 밴드 밖 주문은 거부된다.',
+      certainty: '공식',
+    });
+  }
+
+  // ── B. 레짐 ──
+  if (bar >= state.regime.endBar) state.regime = nextRegime(seed, bar, state.regime.kind);
+  const reg = REGIMES[state.regime.kind];
+
+  // ── C. 뉴스·아크 ──
+  generateBarNews(nctx);
+  stepPandora(nctx, opts.tenYearReturn ?? (() => null));
+
+  // ── D. 충격 커널 ──
+  // N(t) = A[J + (1−J)(1−e^{−Δ/τ}) − R(1−e^{−Δ/τR})]
+  // 즉시분(J)은 나온 바에 넣고, 남은 지수 감쇠분은 시상수별 칸(pending)에 합쳐 바마다 풀어 준다.
+  const dN = new Float64Array(N);
+  const jumpAt = new Int16Array(N).fill(-1);
+  let dVibX = 0;
+  let dUnoX = 0;
+  const deliver = (target: number, d: number) => {
+    if (target >= 0) dN[target] += d;
+    else if (target === VIB_TARGET) dVibX += d;
+    else if (target === UNO_TARGET) dUnoX += d;
+  };
+  // 1) 이전 바에서 넘어온 몫
+  for (const key in state.pending) {
+    const P = state.pending[key];
+    const bar_ = key.indexOf('|');
+    const target = Number(key.slice(0, bar_));
+    const tau = Number(key.slice(bar_ + 1));
+    const keepFrac = decayOf(tau);
+    deliver(target, P * (1 - keepFrac));
+    const rest = P * keepFrac;
+    if (Math.abs(rest) < 1e-7) delete state.pending[key];
+    else state.pending[key] = rest;
+  }
+  // 2) 이번 바에 나온 충격
+  const later: Impulse[] = [];
+  for (const p of state.impulses) {
+    if (p.t0 >= t1) {
+      later.push(p);
+      continue;
+    }
+    const dt = t1 - p.t0;
+    const eF = Math.exp(-dt / p.tau);
+    const eR = p.R ? Math.exp(-dt / p.tauR) : 1;
+    deliver(p.target, p.A * (p.J + (1 - p.J) * (1 - eF) - p.R * (1 - eR)));
+    addPending(state.pending, p.target, p.tau, p.A * (1 - p.J) * eF);
+    if (p.R) addPending(state.pending, p.target, p.tauR, -p.A * p.R * eR);
+    if (p.target >= 0 && p.t0 >= t0 && Math.abs(p.A) > 0.004) {
+      const s = Math.floor((p.t0 - t0) / 1000);
+      if (jumpAt[p.target] < 0 || s < jumpAt[p.target]) jumpAt[p.target] = s;
+    }
+  }
+  state.impulses = later;
+  for (let i = 0; i < N; i++) state.stocks[i].newsFresh += dN[i];
+
+  // ── E. 원자재 ──
+  const cOpen = isCommodityOpen(t0);
+  const crng = Rng.of(seed, STREAM.commodity, bar);
+  stepCommodity(state.vib, COMMODITY_PARAMS.vib, cOpen, dVibX, crng, t0);
+  stepCommodity(state.uno, COMMODITY_PARAMS.uno, cOpen, dUnoX, crng, t0);
+
+  // ── F. 종목 가격 ──
+  const stocksOpen = session !== 'closed';
+  const lnOpen = new Float64Array(N);
+  const rNews = new Float64Array(N);
+  const rBar = new Float64Array(N);
+  for (let i = 0; i < N; i++) lnOpen[i] = state.stocks[i].lnP;
+  const varfrac = barVarFraction(session);
+  if (stocksOpen) {
+    const dt = 1 / OPEN_BARS_PER_YEAR;
+    const mrng = Rng.of(seed, STREAM.market, bar);
+    const eM = mrng.t4();
+    const M = reg.mu * dt + reg.vol * state.marketVol * Math.sqrt(varfrac) * eM;
+    state.marketVol = Math.min(2.5, Math.max(0.7, Math.sqrt(0.985 * state.marketVol ** 2 + 0.015 * eM * eM)));
+    const eS = SECTOR_KEYS.map(() => SECTOR_VOL * Math.sqrt(varfrac) * mrng.t4());
+    const lnVib = commodityLn(state.vib, COMMODITY_PARAMS.vib.eps);
+    const lnUno = commodityLn(state.uno, COMMODITY_PARAMS.uno.eps);
+    const cVib = lnVib - state.lastOpenLnVib;
+    const cUno = lnUno - state.lastOpenLnUno;
+    state.lastOpenLnVib = lnVib;
+    state.lastOpenLnUno = lnUno;
+    const phi = session === 'regular' ? 1 : 0.5;
+    const irng = Rng.of(seed, STREAM.idio, bar);
+    for (let i = 0; i < N; i++) {
+      const s = state.stocks[i];
+      const target = s.newsSettled + phi * s.newsFresh;
+      const rN = target - s.newsApplied;
+      s.newsApplied = target;
+      let sec = 0;
+      for (const [k, g] of ctx.sectorLoads[i]) sec += g * eS[k];
+      let comm = ctx.vibE[i] * cVib + ctx.unoE[i] * cUno;
+      if (COMPANIES[i].ticker === 'BRAY' && cUno > 0.01) comm += 0.15 * cUno;
+      const thin = session === 'regular' ? 1 : 1.15;
+      const r =
+        ctx.beta[i] * M +
+        sec +
+        comm +
+        ctx.idio[i] * IDIO_NOISE * thin * Math.sqrt(varfrac) * irng.t4() +
+        rN +
+        ctx.kappa[i] * (s.lnV - s.lnP) * dt;
+      s.lnV += (ctx.growth[i] + reg.eps) * dt;
+      s.lnP += r;
+      rNews[i] = rN;
+      rBar[i] = r;
+    }
+  }
+
+  // ── G. 틱 ──
+  const dayVolStart = new Float64Array(N);
+  const dayValStart = new Float64Array(N);
+  const dayHighStart = new Float64Array(N);
+  const dayLowStart = new Float64Array(N);
+  const openStart = new Float64Array(N);
+  const indexStart = state.index.level;
+  const indexHighStart = state.index.dayHigh;
+  const indexLowStart = state.index.dayLow;
+  for (let i = 0; i < N; i++) {
+    const s = state.stocks[i];
+    dayVolStart[i] = s.dayVolume;
+    dayValStart[i] = s.dayValue;
+    dayHighStart[i] = s.dayHigh;
+    dayLowStart[i] = s.dayLow;
+    openStart[i] = s.display;
+  }
+  const coef = new Float64Array(N);
+  for (let i = 0; i < N; i++) coef[i] = (state.index.calc.factors[i] * ctx.floatShares[i]) / state.index.calc.divisor;
+
+  let ticks: Float32Array[] | null = null;
+  let indexTicks: Float32Array | null = null;
+  let halted: Uint8Array[] | null = null;
+  const ohlc: Bar[] = [];
+  let indexBar: Bar;
+  const vrng = Rng.of(seed, STREAM.volume, bar);
+  const barVol = new Float64Array(N);
+  if (stocksOpen) {
+    // 바 거래량
+    const minuteOfSession = (t0 - si.start) / MIN;
+    const uShape = session === 'regular' ? (minuteOfSession < 30 || si.end - t0 <= 30 * MIN ? 1.8 : 0.85) : 1;
+    const share = session === 'regular' ? 0.75 : session === 'pre' ? 0.15 : 0.1;
+    for (let i = 0; i < N; i++) {
+      const daily = ctx.floatShares[i] * ctx.turnover[i];
+      const act = 1 + 25 * Math.abs(rBar[i]) * Math.sqrt(SESSION_BARS[session]);
+      barVol[i] = Math.round(((daily * share) / SESSION_BARS[session]) * uShape * act * Math.exp(0.3 * vrng.normal()));
+    }
+  }
+
+  if (stocksOpen && !light) {
+    ticks = [];
+    halted = [];
+    indexTicks = new Float32Array(TICKS_PER_BAR);
+    const paths: Float64Array[] = [];
+    const trng = Rng.of(seed, STREAM.tick, bar);
+    for (let i = 0; i < N; i++) {
+      const sigTick = (ctx.totalVol[i] * Math.sqrt(varfrac)) / Math.sqrt(TICKS_PER_BAR) * 0.9;
+      const w = new Float64Array(TICKS_PER_BAR + 1);
+      for (let k = 1; k <= TICKS_PER_BAR; k++) w[k] = w[k - 1] + sigTick * trng.normal();
+      const total = state.stocks[i].lnP - lnOpen[i];
+      const jump = jumpAt[i] >= 0 ? rNews[i] : 0;
+      const ja = jumpAt[i];
+      const path = new Float64Array(TICKS_PER_BAR);
+      for (let k = 1; k <= TICKS_PER_BAR; k++) {
+        const f = k / TICKS_PER_BAR;
+        path[k - 1] = lnOpen[i] + (total - jump) * f + (ja >= 0 && k - 1 >= ja ? jump : 0) + (w[k] - f * w[TICKS_PER_BAR]);
+      }
+      paths.push(path);
+      ticks.push(new Float32Array(TICKS_PER_BAR));
+      halted.push(new Uint8Array(TICKS_PER_BAR));
+    }
+    const luldOn = session === 'day' || session === 'regular';
+    const sumDisp = new Float64Array(N);
+    const cntDisp = new Int32Array(N);
+    let cbHaltUntil = state.cb.haltUntil;
+    let closedNow = false;
+    for (let k = 0; k < TICKS_PER_BAR; k++) {
+      const tt = t0 + (k + 1) * 1000;
+      let level = 0;
+      for (let i = 0; i < N; i++) {
+        const s = state.stocks[i];
+        const frozen = closedNow || s.haltUntil > tt || cbHaltUntil > tt;
+        let disp = s.display;
+        if (frozen) {
+          halted[i][k] = 1;
+        } else {
+          if (s.haltUntil > 0 && s.haltUntil <= tt) {
+            s.haltUntil = 0;
+            s.haltReason = '';
+            s.refAvg = round2(Math.exp(paths[i][k]));
+          }
+          disp = Math.max(0.01, round2(Math.exp(paths[i][k])));
+          if (luldOn && s.refAvg > 0) {
+            const band = luldBand(ctx, i, s.refAvg);
+            if (Math.abs(disp / s.refAvg - 1) > band) {
+              s.luldOut++;
+              if (s.luldOut > 15) {
+                s.haltUntil = tt + 5 * MIN;
+                s.haltReason = 'LULD';
+                s.luldOut = 0;
+                halts.push({ stock: i, from: tt, until: s.haltUntil, reason: 'LULD' });
+              }
+            } else s.luldOut = 0;
+          }
+          sumDisp[i] += disp;
+          cntDisp[i]++;
+        }
+        s.display = disp;
+        ticks[i][k] = disp;
+        level += coef[i] * disp;
+      }
+      indexTicks[k] = level;
+      // 서킷브레이커 (정규장, 전일 지수 종가 대비)
+      if (session === 'regular' && !closedNow && state.index.prevClose > 0) {
+        const drop = level / state.index.prevClose - 1;
+        const late = si.end - tt <= 35 * MIN;
+        let fired = 0;
+        if (drop <= -0.2 && state.cb.level < 3) fired = 3;
+        else if (drop <= -0.13 && state.cb.level < 2 && !late) fired = 2;
+        else if (drop <= -0.07 && state.cb.level < 1 && !late) fired = 1;
+        if (fired) {
+          state.cb.level = fired;
+          state.cb.day = si.tradingDay;
+          if (fired === 3) {
+            state.cb.closedForDay = true;
+            closedNow = true;
+            halts.push({ stock: -1, from: tt, until: si.end, reason: '서킷브레이커 3단계' });
+          } else {
+            cbHaltUntil = tt + 15 * MIN;
+            state.cb.haltUntil = cbHaltUntil;
+            halts.push({ stock: -1, from: tt, until: cbHaltUntil, reason: `서킷브레이커 ${fired}단계` });
+          }
+        }
+      }
+    }
+    for (let i = 0; i < N; i++) {
+      const s = state.stocks[i];
+      if (cntDisp[i] > 0) s.refAvg = sumDisp[i] / cntDisp[i];
+      const tk = ticks[i];
+      let h = -Infinity;
+      let l = Infinity;
+      for (let k = 0; k < TICKS_PER_BAR; k++) {
+        if (tk[k] > h) h = tk[k];
+        if (tk[k] < l) l = tk[k];
+      }
+      ohlc.push({ t: t0, o: tk[0], h, l, c: tk[TICKS_PER_BAR - 1], v: barVol[i] });
+    }
+    let ih = -Infinity;
+    let il = Infinity;
+    for (let k = 0; k < TICKS_PER_BAR; k++) {
+      ih = Math.max(ih, indexTicks[k]);
+      il = Math.min(il, indexTicks[k]);
+    }
+    indexBar = { t: t0, o: indexTicks[0], h: ih, l: il, c: indexTicks[TICKS_PER_BAR - 1], v: 0 };
+  } else if (stocksOpen) {
+    // 가벼운 모드 (7일보다 오래된 부재 구간): 틱 없이 종가만, 고가·저가는 근사
+    const lrng = Rng.of(seed, STREAM.tick, bar, 1);
+    let lo = 0;
+    let lc = 0;
+    for (let i = 0; i < N; i++) {
+      const s = state.stocks[i];
+      const o = s.display;
+      const c = s.haltUntil > t1 ? o : Math.max(0.01, round2(Math.exp(s.lnP)));
+      const sd = ctx.totalVol[i] * Math.sqrt(varfrac) * 0.5;
+      const h = round2(Math.max(o, c) * Math.exp(Math.abs(lrng.normal()) * sd));
+      const l = round2(Math.min(o, c) * Math.exp(-Math.abs(lrng.normal()) * sd));
+      s.display = c;
+      s.refAvg = (o + c) / 2;
+      lo += coef[i] * o;
+      lc += coef[i] * c;
+      ohlc.push({ t: t0, o, h, l, c, v: barVol[i] });
+    }
+    indexBar = { t: t0, o: lo, h: Math.max(lo, lc), l: Math.min(lo, lc), c: lc, v: 0 };
+  } else {
+    let lv = 0;
+    for (let i = 0; i < N; i++) {
+      const p = state.stocks[i].display;
+      lv += coef[i] * p;
+      ohlc.push({ t: t0, o: p, h: p, l: p, c: p, v: 0 });
+    }
+    indexBar = { t: t0, o: lv, h: lv, l: lv, c: lv, v: 0 };
+  }
+
+  // ── H. 당일 통계·지수 ──
+  if (stocksOpen) {
+    for (let i = 0; i < N; i++) {
+      const s = state.stocks[i];
+      const b = ohlc[i];
+      if (s.dayVolume === 0 && s.dayOpen <= 0) s.dayOpen = b.o;
+      s.dayHigh = Math.max(s.dayHigh, b.h);
+      s.dayLow = Math.min(s.dayLow, b.l);
+      s.dayVolume += b.v;
+      s.dayValue += b.v * (b.o + b.c) * 0.5;
+    }
+    state.index.level = indexBar.c;
+    state.index.dayHigh = Math.max(state.index.dayHigh, indexBar.h);
+    state.index.dayLow = Math.min(state.index.dayLow, indexBar.l);
+  }
+
+  // ── I. 시황 뉴스 ──
+  if (stocksOpen) {
+    for (const h of halts) {
+      const name = h.stock >= 0 ? COMPANIES[h.stock].name : '전 종목';
+      emit(nctx, {
+        time: h.from,
+        category: 'market',
+        source: 'NACSQ 시황',
+        headline: h.stock >= 0 ? `${name} 변동성 완화 장치(LULD) 발동, 5분간 거래 정지` : `${h.reason} 발동 · ${h.reason.endsWith('3단계') ? '오늘 정규장 거래 종료' : '15분간 전 종목 거래 정지'}`,
+        body: h.stock >= 0 ? '직전 5분 평균가 대비 밴드를 15초 넘게 벗어났다.' : 'NACSQ Composite가 전일 종가 대비 크게 떨어졌다.',
+        certainty: '공식',
+        importance: h.stock >= 0 ? 2 : 3,
+      });
+    }
+    for (let i = 0; i < N; i++) {
+      const s = state.stocks[i];
+      const chg = s.prevClose > 0 ? s.display / s.prevClose - 1 : 0;
+      const a = Math.abs(chg);
+      const lvl = a >= 0.15 ? 3 : a >= 0.08 ? 2 : a >= 0.04 ? 1 : 0;
+      const signed = chg >= 0 ? lvl : -lvl;
+      if (lvl > 0 && (Math.abs(signed) > Math.abs(s.moveFlag) || Math.sign(signed) !== Math.sign(s.moveFlag))) {
+        s.moveFlag = signed;
+        const c = COMPANIES[i];
+        emit(nctx, {
+          time: t1 - 1000,
+          category: 'market',
+          source: 'NACSQ 시황',
+          headline: `${c.name}(${c.ticker}) ${pct(chg)} ${chg > 0 ? '급등' : '급락'}`,
+          body: s.lastHeadline ? `최근 재료: "${s.lastHeadline}"` : '뚜렷한 재료 없이 수급으로 움직였다.',
+          certainty: '공식',
+          importance: lvl >= 2 ? 2 : 1,
+        });
+      }
+    }
+  }
+
+  state.lastSession = session === 'closed' && rawSession === 'regular' ? 'regular' : rawSession;
+  if (cbClosed) state.lastSession = 'regular';
+  state.bar = bar + 1;
+
+  // ── J. NUX Space ──
+  let posts: Post[] = [];
+  if (opts.community) {
+    const recent = [...(opts.recentNews ?? []), ...items].filter((n) => n.time > t0 - 30 * MIN && n.category !== 'market');
+    posts = generatePosts({ state, bar, t0, session, recentNews: recent });
+  }
+
+  items.sort((a, b) => a.time - b.time);
+  return {
+    bar,
+    start: t0,
+    session,
+    tradingDay: si.tradingDay,
+    light,
+    ticks,
+    indexTicks,
+    halted,
+    ohlc,
+    indexBar,
+    dayVolStart,
+    dayValStart,
+    dayHighStart,
+    dayLowStart,
+    openStart,
+    indexStart,
+    indexHighStart,
+    indexLowStart,
+    vib: state.vib.display,
+    uno: state.uno.display,
+    news: items,
+    posts,
+    halts,
+    dailyClose,
+    stocksOpen,
+  };
+}
+
+function stepCommodity(
+  c: CommodityState,
+  p: { vol: number; halfLife: number; eps: number; gD: number },
+  open: boolean,
+  dx: number,
+  rng: Rng,
+  t0: number,
+): void {
+  const e = rng.t4();
+  const wasOpen = isCommodityOpen(t0 - BAR_MS);
+  if (!open) {
+    c.x += dx;
+    if (wasOpen) c.prevClose = c.display;
+    return;
+  }
+  const dt = 1 / COMMODITY_BARS_PER_YEAR;
+  const k = Math.LN2 / p.halfLife;
+  c.x += -k * c.x * dt + p.vol * c.volMul * Math.sqrt(dt) * e + dx;
+  c.volMul = Math.min(2.5, Math.max(0.6, Math.sqrt(0.99 * c.volMul * c.volMul + 0.01 * e * e)));
+  c.lnD += p.gD * dt;
+  const price = Math.round(Math.exp(c.lnRef + (c.lnD - c.lnS) / p.eps + c.x));
+  if (!wasOpen) c.dayOpen = price;
+  c.display = price;
+}
+
+function startTradingDay(state: MarketState, day: string): void {
+  state.tradingDay = day;
+  for (const s of state.stocks) {
+    s.dayOpen = 0;
+    s.dayHigh = s.display;
+    s.dayLow = s.display;
+    s.dayVolume = 0;
+    s.dayValue = 0;
+    s.moveFlag = 0;
+  }
+  state.index.dayOpen = state.index.level;
+  state.index.dayHigh = state.index.level;
+  state.index.dayLow = state.index.level;
+  state.cb = { day, level: 0, haltUntil: 0, closedForDay: false };
+}
+
+function finalizeRegular(state: MarketState, ctx: StaticCtx, t0: number, nctx: NewsContext): BarResult['dailyClose'] {
+  const day = state.tradingDay ?? '';
+  const stocks: DailyBar[] = [];
+  const chgs = state.stocks.map((s) => (s.prevClose > 0 ? s.display / s.prevClose - 1 : 0));
+  let up = 0;
+  let down = 0;
+  let best = 0;
+  let worst = 0;
+  for (let i = 0; i < N; i++) {
+    const s = state.stocks[i];
+    const chg = chgs[i];
+    if (chg > 0) up++;
+    else if (chg < 0) down++;
+    if (chg > chgs[best]) best = i;
+    if (chg < chgs[worst]) worst = i;
+    stocks.push({ day, t: t0, o: s.dayOpen || s.prevClose, h: s.dayHigh, l: s.dayLow, c: s.display, v: s.dayVolume });
+    s.prevClose = s.display;
+    s.newsSettled += s.newsFresh;
+    s.newsFresh = 0;
+    s.haltUntil = 0;
+    s.luldOut = 0;
+  }
+  const idxChg = state.index.prevClose > 0 ? state.index.level / state.index.prevClose - 1 : 0;
+  const index: DailyBar = { day, t: t0, o: state.index.dayOpen, h: state.index.dayHigh, l: state.index.dayLow, c: state.index.level, v: 0 };
+  const bc = COMPANIES[best];
+  const wc = COMPANIES[worst];
+  emit(nctx, {
+    time: t0,
+    category: 'market',
+    source: 'NACSQ 시황',
+    headline: `정규장 마감 · NACSQ Composite ${state.index.level.toFixed(2)} (${pct(idxChg)})`,
+    body: `상승 ${up} · 하락 ${down}. 강세 ${bc.name} ${pct(chgs[best])}, 약세 ${wc.name} ${pct(chgs[worst])}.`,
+    certainty: '공식',
+    importance: Math.abs(idxChg) > 0.02 ? 2 : 1,
+  });
+  state.index.prevClose = state.index.level;
+  state.cb.haltUntil = 0;
+  // 분기 정기변경 (3·6·9·12월 셋째 금요일 장 마감 뒤)
+  if (day && isThirdFridayRebalance(day)) {
+    const caps = state.stocks.map((s, i) => s.display * ctx.floatShares[i]);
+    state.index.calc = rebalanceIndex(caps, state.index.level);
+  }
+  void etWall;
+  return { day, stocks, index, vib: state.vib.display, uno: state.uno.display };
+}

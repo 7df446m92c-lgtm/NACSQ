@@ -1,0 +1,496 @@
+// 뉴스 생성기 (엔진 7장). 범주별 포아송 과정 + 일정 사건(와칸다 회의, 화물선, RDA 가이던스) + 후속 뉴스.
+// 모든 난수는 (시드, 바, 용도) 키로 만들기 때문에 같은 시각에는 같은 뉴스가 나온다.
+
+import { COMPANIES, N, TICKER_INDEX, idx } from './data/companies';
+import { COMPANY_SPECIFIC, GENERIC_COMPANY, MACRO_NEWS, SECTOR_NEWS, type CompanyTemplate } from './data/newsTemplates';
+import type { Tag } from './data/world';
+import { BAR_MS, DAY, HOUR, MIN, etToUtc, etWall, type Session, type YMD } from './calendar';
+import { kernelFor, propagate } from './propagate';
+import { Rng, STREAM } from './rng';
+import type { MarketState, NewsItem } from './types';
+
+export const VIB_TARGET = -1;
+export const UNO_TARGET = -2;
+
+export interface NewsContext {
+  state: MarketState;
+  bar: number;
+  t0: number;
+  session: Session;
+  items: NewsItem[];
+}
+
+export interface EmitSpec {
+  time: number;
+  category: NewsItem['category'];
+  source: string;
+  headline: string;
+  body: string;
+  certainty: NewsItem['certainty'];
+  importance?: 1 | 2 | 3;
+  /** 직접 충격 (티커 → 로그수익률) */
+  direct?: Record<string, number>;
+  industry?: boolean;
+  tags?: { tag: Tag; I: number }[];
+  /** 원자재 공포·투기 성분(x)에 들어가는 충격 */
+  vib?: number;
+  uno?: number;
+  arc?: string;
+  /** 커널 덮어쓰기 */
+  kernel?: Partial<{ J: number; tau: number; R: number; tauR: number }>;
+}
+
+/** 뉴스를 만들고 6채널로 퍼뜨려 가격 충격(impulse)을 쌓는다. */
+export function emit(ctx: NewsContext, spec: EmitSpec): NewsItem {
+  const { state } = ctx;
+  const direct = new Map<number, number>();
+  for (const [t, A] of Object.entries(spec.direct ?? {})) direct.set(idx(t), A);
+  const spreads = direct.size || spec.tags?.length ? propagate(direct, { industry: spec.industry, tags: spec.tags }) : [];
+  const impact: Record<string, number> = {};
+  const sum: Record<string, number> = {};
+  for (const s of spreads) {
+    const k = { ...kernelFor(s.channel, spec.certainty), ...(s.channel === 'D' ? spec.kernel : {}) };
+    state.impulses.push({ target: s.stock, A: s.A, J: k.J, tau: k.tau, R: k.R, tauR: k.tauR, t0: spec.time });
+    const t = COMPANIES[s.stock].ticker;
+    sum[t] = (sum[t] ?? 0) + s.A;
+  }
+  for (const [t, A] of Object.entries(sum)) if (Math.abs(A) >= 0.004) impact[t] = Math.round(A * 1000) / 10;
+  const cK = { J: 0.6, tau: 3 * HOUR, R: 0.1, tauR: 5 * DAY, ...spec.kernel };
+  if (spec.vib) state.impulses.push({ target: VIB_TARGET, A: spec.vib, ...cK, t0: spec.time });
+  if (spec.uno) state.impulses.push({ target: UNO_TARGET, A: spec.uno, ...cK, t0: spec.time });
+  if (spec.vib) impact['VIB'] = Math.round(spec.vib * 1000) / 10;
+  if (spec.uno) impact['UNO'] = Math.round(spec.uno * 1000) / 10;
+
+  const tickers = Object.keys(spec.direct ?? {});
+  for (const t of tickers) state.stocks[TICKER_INDEX[t]].lastHeadline = spec.headline;
+  const item: NewsItem = {
+    id: `n${state.newsSeq++}`,
+    time: spec.time,
+    category: spec.category,
+    source: spec.source,
+    headline: spec.headline,
+    body: spec.body,
+    tickers,
+    impact,
+    certainty: spec.certainty,
+    importance: spec.importance ?? 1,
+    arc: spec.arc,
+  };
+  ctx.items.push(item);
+  return item;
+}
+
+// ── 발생률 ──
+function timeWeight(t: number, session: Session): number {
+  const et = etWall(t);
+  if (et.dow === 0 || et.dow === 6) return 0.25;
+  switch (session) {
+    case 'regular':
+      return 1.9;
+    case 'pre':
+      return 1.3;
+    case 'day':
+      return 0.8;
+    default:
+      return 0.4;
+  }
+}
+
+const BARS_PER_DAY = DAY / BAR_MS;
+
+const HOME_MEDIA: [string, string][] = [
+  ['뉴욕', '데일리 뷰글'],
+  ['고담', '고담 가제트'],
+  ['나이트시티', 'N54 뉴스'],
+  ['라쿤시티', '라쿤 타임스'],
+  ['판도라', '외곽 성계 방송'],
+  ['외곽', '외곽 성계 방송'],
+];
+
+function mediaFor(home: string, certainty: NewsItem['certainty'], rng: Rng): string {
+  if (certainty === '공식') return 'NACSQ 공시';
+  if (certainty === '루머') return rng.chance(0.6) ? '소문 게시판' : rng.pick(['N54 뉴스', '데일리 뷰글']);
+  for (const [k, m] of HOME_MEDIA) if (home.includes(k)) return m;
+  return '브리지스 카이랄 속보';
+}
+
+const SPOKES: Record<string, string> = {
+  STRK: '페퍼 포츠 CEO', WYLT: '회사 대변인', KUAT: '오넨 쿠앗 3세 회장', ARSK: '하나코 아라사카', RDA: '파커 셀프리지',
+  BRAY: '엘리자베스 브레이', ANHM: '멜라니 휴 카바인 회장', MLTC: '도널드 런디', UMBR: '오즈웰 스펜서', SHRA: '루퍼스 신라 부사장',
+  CYDY: '마일스 다이슨 연구 책임자', WAYN: '루시우스 폭스 CEO', TYRL: '엘든 타이렐', LUCH: '회사 대변인', BIOT: '마르타 벨라스케스 CEO',
+  ARQB: '회사 대변인', ORCA: '이산 레예스 CEO', BALM: '회사 대변인', VISK: '시메트라', OMNC: '감독신탁 관리인',
+  BRGS: '다이하드맨 국장', KANG: '천웨이란 회장', DPHI: '토비아스 렌 CEO', VSKA: '카탸 볼스카야 CEO', OSCP: '노먼 오스본',
+  BLKM: '일라이 밴스 박사', TRAT: '아이린 오코너 CEO', APTS: '케이브 존슨', INGT: '존 해먼드', HELX: '회사 대변인',
+};
+
+function fill(tpl: string, i: number, rng: Rng): string {
+  const c = COMPANIES[i];
+  return tpl
+    .replaceAll('{name}', c.name)
+    .replaceAll('{t}', c.ticker)
+    .replaceAll('{who}', SPOKES[c.ticker] ?? '회사 대변인')
+    .replaceAll('{city}', c.home.split(',')[0])
+    .replaceAll('{n}', String(rng.int(2, 40) * (rng.chance(0.3) ? 10 : 1)));
+}
+
+/**
+ * 종목별 기사 풀. 좋은 기사와 나쁜 기사의 기대 충격이 같도록 고를 확률을 맞춘다.
+ * (좋은 기사는 더 자주, 나쁜 기사는 드물지만 크게. 길게 보면 뉴스가 한쪽으로 쌓이지 않는다)
+ */
+const poolCache = new Map<string, { pos: CompanyTemplate[]; neg: CompanyTemplate[]; pPos: number }>();
+function poolOf(ticker: string) {
+  let v = poolCache.get(ticker);
+  if (!v) {
+    const all = [...GENERIC_COMPANY, ...(COMPANY_SPECIFIC[ticker] ?? []), ...(COMPANY_SPECIFIC[ticker] ?? [])];
+    const pos = all.filter((t) => t.sign > 0);
+    const neg = all.filter((t) => t.sign < 0);
+    const mean = (xs: CompanyTemplate[]) => xs.reduce((a, t) => a + (t.mag[0] + t.mag[1]) / 2, 0) / xs.length;
+    const mp = mean(pos);
+    const mn = mean(neg);
+    v = { pos, neg, pPos: mn / (mp + mn) };
+    poolCache.set(ticker, v);
+  }
+  return v;
+}
+
+function companyNews(ctx: NewsContext, rng: Rng, time: number) {
+  const i = rng.int(0, N - 1);
+  const c = COMPANIES[i];
+  const pool = poolOf(c.ticker);
+  const tpl = rng.pick(rng.chance(pool.pPos) ? pool.pos : pool.neg);
+  const certainty = rng.weighted<NewsItem['certainty']>(['공식', '보도', '루머'], [0.3, 0.45, 0.25]);
+  // 종목 고유 변동성에 맞춰 크기를 조절한다 (대형주는 작게, 소형주는 크게)
+  const scale = 0.6 * Math.min(1.6, Math.max(0.5, c.idio / 0.28));
+  const A = (tpl.sign * rng.range(tpl.mag[0], tpl.mag[1]) * scale) / 100;
+  const headline = fill(tpl.h, i, rng);
+  const body = fill(tpl.b, i, rng);
+  emit(ctx, {
+    time,
+    category: 'company',
+    source: mediaFor(c.home, certainty, rng),
+    headline: certainty === '루머' ? `[루머] ${headline}` : headline,
+    body,
+    certainty,
+    importance: Math.abs(A) > 0.05 ? 2 : 1,
+    direct: { [c.ticker]: A },
+    industry: tpl.industry,
+    // 테마 태그는 큰 기사만, 약하게 (자주 나오는 개별 기사가 시장 전체를 한쪽으로 끌지 않게)
+    tags: Math.abs(A) >= 0.025 ? tpl.tags?.map((tag) => ({ tag, I: Math.abs(A) * 0.1 })) : undefined,
+  });
+  if (certainty === '루머') {
+    const roll = rng.next();
+    if (roll < 0.4) {
+      ctx.state.schedule.followUps.push({ time: time + rng.range(2 * HOUR, 48 * HOUR), kind: 'deny', ticker: c.ticker, headline, A: -0.8 * A });
+    } else if (roll < 0.6) {
+      ctx.state.schedule.followUps.push({ time: time + rng.range(3 * HOUR, 72 * HOUR), kind: 'confirm', ticker: c.ticker, headline, A: 0.4 * A });
+    }
+  }
+}
+
+function sectorNews(ctx: NewsContext, rng: Rng, time: number) {
+  const tpl = rng.pick(SECTOR_NEWS);
+  const members = COMPANIES.filter((c) => c.sector === tpl.sector || c.sector2 === tpl.sector);
+  const direct: Record<string, number> = {};
+  for (const c of members) direct[c.ticker] = (0.7 * tpl.sign * rng.range(tpl.mag[0], tpl.mag[1])) / 100;
+  emit(ctx, {
+    time,
+    category: 'sector',
+    source: tpl.sector === 'DEF' || tpl.sector === 'SPC' ? '연합 관보' : rng.pick(['연합 관보', '브리지스 카이랄 속보']),
+    headline: tpl.h,
+    body: tpl.b,
+    certainty: '공식',
+    direct,
+    industry: true,
+    tags: tpl.tags?.map((tag) => ({ tag, I: 0.006 })),
+  });
+}
+
+function macroNews(ctx: NewsContext, rng: Rng, time: number) {
+  const tpl = rng.pick(MACRO_NEWS);
+  const direct: Record<string, number> = {};
+  for (const c of COMPANIES) direct[c.ticker] = (0.5 * tpl.market / 100) * c.beta * rng.range(0.7, 1.3);
+  emit(ctx, {
+    time,
+    category: 'macro',
+    source: '연합 관보',
+    headline: tpl.h,
+    body: tpl.b,
+    certainty: '공식',
+    importance: Math.abs(tpl.market) >= 0.7 ? 2 : 1,
+    direct,
+    tags: tpl.tags?.map((tag) => ({ tag, I: 0.005 })),
+  });
+}
+
+const COMMODITY_RANDOM: { h: string; b: string; vib?: [number, number]; uno?: [number, number]; src: string }[] = [
+  { h: '와칸다 국경 부족 갈등 재점화', b: '수출 항만 경비가 강화됐다. 선적이 며칠 늦어질 수 있다.', vib: [2, 4], src: '비브라늄 수출청 성명' },
+  { h: 'NUCA 전략 비축분 방출 검토', b: '연합 에너지청이 비브라늄 비축분 일부 방출을 검토 중이다.', vib: [-4, -2], src: '연합 관보' },
+  { h: '아크 원자로 설치 늘며 하우징용 비브라늄 수요 증가', b: '스타크 공급망 관계자의 말이다.', vib: [1, 3], src: '데일리 뷰글' },
+  { h: '슈리, 비브라늄 재활용 기술 공개', b: '와칸다 기술 책임자가 회수율 30% 향상을 발표했다.', vib: [-4, -2], src: '비브라늄 수출청 성명' },
+  { h: '조선 수주 증가로 장갑 소재 주문 늘어', b: '쿠앗·애너하임 협력사 발주가 이어진다.', vib: [1, 2.5], src: '브리지스 카이랄 속보' },
+  { h: '하이퍼드라이브 신규 수요 급증', b: '외곽 항로 증편으로 코일 주문이 늘었다.', uno: [2, 4], src: '외곽 성계 방송' },
+  { h: '신경망 칩 양산 확대… 언옵테늄 소요 증가', b: '사이버다인·델파이의 양산 계획이 공개됐다.', uno: [1, 3], src: '브리지스 카이랄 속보' },
+  { h: '합성 초전도체 연구 진전 보도', b: '클로비스 브레이 화성 연구소 발. 상용화는 아직 멀다.', uno: [-4, -2], src: '데일리 뷰글' },
+  { h: '판도라 광구 소규모 붕락 사고', b: 'RDA는 생산 차질이 크지 않다고 밝혔다.', uno: [3, 6], src: '외곽 성계 방송' },
+  { h: '궤도 엘리베이터 케이블 증설 계획', b: '오르카가 초전도 구간을 늘린다.', uno: [1, 2], src: '브리지스 카이랄 속보' },
+  { h: 'RDA 판도라 신규 광구 시험 가동', b: '하루 채굴량이 예상보다 많다는 현장 보고가 나왔다.', uno: [-4, -2], src: '외곽 성계 방송' },
+  { h: '하이퍼 항로 화물선 증편 승인', b: '언옵테늄 수송 간격이 짧아진다.', uno: [-3, -1.5], src: '연합 관보' },
+  { h: '연합 에너지청, 언옵테늄 전략 비축분 일부 방출', b: '현물 시장 수급을 완화하려는 조치다.', uno: [-4, -2], src: '연합 관보' },
+  { h: '사이버다인, 칩 설계 바꿔 언옵테늄 사용량 15% 절감', b: '차세대 신경망 칩부터 적용된다.', uno: [-2.5, -1], src: '브리지스 카이랄 속보' },
+  { h: '와칸다, 비브라늄 수출 쿼터 소폭 확대 시사', b: '수출청 관계자의 비공식 발언이다.', vib: [-3, -1.5], src: '비브라늄 수출청 성명' },
+];
+
+function commodityNews(ctx: NewsContext, rng: Rng, time: number) {
+  const tpl = rng.pick(COMMODITY_RANDOM);
+  emit(ctx, {
+    time,
+    category: 'commodity',
+    source: tpl.src,
+    headline: tpl.h,
+    body: tpl.b,
+    certainty: '보도',
+    vib: tpl.vib ? (0.75 * rng.range(tpl.vib[0], tpl.vib[1])) / 100 : undefined,
+    uno: tpl.uno ? (0.75 * rng.range(tpl.uno[0], tpl.uno[1])) / 100 : undefined,
+  });
+}
+
+// ── 일정 사건 ──
+function nthWeekdayYmd(y: number, m: number, weekday: number, n: number): YMD {
+  const first = new Date(Date.UTC(y, m - 1, 1)).getUTCDay();
+  return { y, m, d: 1 + ((weekday - first + 7) % 7) + (n - 1) * 7 };
+}
+
+/** 다음 와칸다 수출청 회의: 3·6·9·12월 둘째 주 목요일 10:00 (뉴욕) */
+export function nextWakandaMeeting(after: number): number {
+  const et = etWall(after);
+  for (let k = 0; k < 8; k++) {
+    let m = et.m + k;
+    let y = et.y;
+    while (m > 12) {
+      m -= 12;
+      y++;
+    }
+    if (m % 3 !== 0) continue;
+    const t = etToUtc(nthWeekdayYmd(y, m, 4, 2), 10 * 60);
+    if (t > after) return t;
+  }
+  return after + 90 * DAY;
+}
+
+/** 다음 RDA 생산 가이던스: 1·4·7·10월 셋째 수요일 16:30 (뉴욕, 장 마감 직후) */
+export function nextRdaGuidance(after: number): number {
+  const et = etWall(after);
+  for (let k = 0; k < 8; k++) {
+    let m = et.m + k;
+    let y = et.y;
+    while (m > 12) {
+      m -= 12;
+      y++;
+    }
+    if (m % 3 !== 1) continue;
+    const t = etToUtc(nthWeekdayYmd(y, m, 3, 3), 16 * 60 + 30);
+    if (t > after) return t;
+  }
+  return after + 90 * DAY;
+}
+
+const VIB_EPS = 0.35;
+const UNO_EPS = 0.25;
+
+function wakanda(ctx: NewsContext, rng: Rng, t0: number, t1: number) {
+  const sch = ctx.state.schedule;
+  const vib = ctx.state.vib.display;
+  const rumorStart = sch.wakandaAt - 14 * DAY;
+  // 컨센서스 형성 (회의 2주 전)
+  if (sch.wakandaConsensus === null && t1 > rumorStart && t0 <= sch.wakandaAt) {
+    const consensus = vib > 11000 ? 0.04 : vib < 8000 ? -0.04 : 0;
+    sch.wakandaConsensus = consensus;
+    sch.wakandaRumors = 0;
+    sch.wakandaPrePriced = 0;
+    const word = consensus > 0 ? '증산' : consensus < 0 ? '감산' : '동결';
+    emit(ctx, {
+      time: Math.max(t0, rumorStart),
+      category: 'commodity',
+      source: '소문 게시판',
+      headline: `[루머] 와칸다 수출청 관계자 "다음 회의는 ${word} 쪽"`,
+      body: `회의는 2주 뒤. 시장 컨센서스는 쿼터 ${word}${consensus ? ` ${Math.abs(consensus * 100)}%` : ''}로 모이고 있다.`,
+      certainty: '루머',
+      vib: (-consensus / VIB_EPS) * 0.25,
+      kernel: { J: 0.4, tau: 2 * DAY, R: 0, tauR: DAY },
+    });
+    sch.wakandaPrePriced += (-consensus / VIB_EPS) * 0.25;
+  }
+  // 회의 전 추가 루머 (최대 3개)
+  if (sch.wakandaConsensus !== null && t0 < sch.wakandaAt - DAY && sch.wakandaRumors < 3 && rng.chance(0.012)) {
+    sch.wakandaRumors++;
+    const c = sch.wakandaConsensus;
+    const pre = (-c / VIB_EPS) * 0.12;
+    sch.wakandaPrePriced += pre;
+    emit(ctx, {
+      time: t0 + rng.int(0, 299) * 1000,
+      category: 'commodity',
+      source: rng.pick(['소문 게시판', '외곽 성계 방송', '비브라늄 수출청 성명']),
+      headline: rng.pick([
+        '티찰라 국왕, 수출청 회의 앞두고 "균형"을 언급',
+        '와칸다 국부펀드, VIB 선물 포지션 조정설',
+        '수출청 회의 앞두고 VB 선물 거래량 급증',
+        '와칸다 왕실 내부 의견 엇갈린다는 보도',
+      ]),
+      body: '시장은 이번 회의 결과를 컨센서스 쪽으로 보고 있다.',
+      certainty: '루머',
+      vib: pre + rng.range(-0.01, 0.01),
+      kernel: { J: 0.4, tau: 2 * DAY, R: 0, tauR: DAY },
+    });
+  }
+  // 결정
+  if (sch.wakandaAt >= t0 && sch.wakandaAt < t1) {
+    const c = sch.wakandaConsensus ?? 0;
+    const opts = c > 0 ? [0.08, 0.04, 0] : c < 0 ? [-0.08, -0.04, 0] : [0.04, 0, -0.04];
+    const w = c === 0 ? [0.15, 0.7, 0.15] : [0.1, 0.6, 0.3];
+    const actual = rng.weighted(opts, w);
+    const st = ctx.state.vib;
+    st.lnS += actual;
+    const undo = sch.wakandaPrePriced;
+    st.x -= undo;
+    const surprise = actual - c;
+    const word = actual > 0 ? `${actual * 100}% 증산` : actual < 0 ? `${-actual * 100}% 감산` : '쿼터 동결';
+    emit(ctx, {
+      time: sch.wakandaAt,
+      category: 'commodity',
+      source: '비브라늄 수출청 성명',
+      headline: `와칸다 수출청, 다음 분기 비브라늄 ${word} 결정`,
+      body: `컨센서스는 ${c > 0 ? `${c * 100}% 증산` : c < 0 ? `${-c * 100}% 감산` : '동결'}이었다. ${Math.abs(surprise) > 0.001 ? '예상 밖 결정에 VIB 가격이 크게 움직였다.' : '예상과 같은 결과라 반응은 제한적이다.'}`,
+      certainty: '공식',
+      importance: Math.abs(surprise) > 0.001 ? 3 : 2,
+      tags: surprise < -0.001 ? [{ tag: '군사충돌', I: 0.004 }] : undefined,
+    });
+    sch.wakandaAt = nextWakandaMeeting(sch.wakandaAt + HOUR);
+    sch.wakandaConsensus = null;
+    sch.wakandaPrePriced = 0;
+  }
+}
+
+function rdaGuidance(ctx: NewsContext, rng: Rng, t0: number, t1: number) {
+  const sch = ctx.state.schedule;
+  if (!(sch.rdaGuidanceAt >= t0 && sch.rdaGuidanceAt < t1)) return;
+  const stage = ctx.state.pandora.stage;
+  const stress = stage === '발화' ? -0.03 : stage === '확산' || stage === '정점' ? -0.06 : 0;
+  // 평소 생산 증가분(수요 증가와 균형)만 공급 수준에 영구 반영한다.
+  // 판도라 긴장으로 줄어든 몫은 일시 충격(x)으로 넣어 아크가 끝나면 풀리게 한다.
+  // 수요를 따라가도록, 공급이 뒤처진 만큼 일부를 메운다
+  const uno = ctx.state.uno;
+  const base = 0.0075 + 0.2 * (uno.lnD - uno.lnS) + 0.01 * rng.normal();
+  const d = base + stress;
+  uno.lnS += base;
+  uno.x += -stress / UNO_EPS;
+  const pct = Math.round((Math.exp(d) - 1) * 1000) / 10;
+  emit(ctx, {
+    time: sch.rdaGuidanceAt,
+    category: 'commodity',
+    source: 'NACSQ 공시',
+    headline: `RDA 다음 분기 UNO 생산 가이던스 ${pct >= 0 ? '+' : ''}${pct}%`,
+    body: `파커 셀프리지는 "${d > 0.01 ? '판도라 생산은 순조롭다' : d < -0.01 ? '현장 상황을 보수적으로 반영했다' : '계획대로 간다'}"고 말했다.`,
+    certainty: '공식',
+    importance: 2,
+    direct: { RDA: d * 0.8 },
+  });
+  sch.rdaGuidanceAt = nextRdaGuidance(sch.rdaGuidanceAt + HOUR);
+}
+
+function cargo(ctx: NewsContext, rng: Rng, t0: number, t1: number) {
+  const sch = ctx.state.schedule;
+  if (!(sch.nextCargo >= t0 && sch.nextCargo < t1)) return;
+  const t = sch.nextCargo;
+  const roll = rng.next();
+  const no = `${sch.cargoSeq}호`;
+  if (roll < 0.05) {
+    emit(ctx, {
+      time: t,
+      category: 'commodity',
+      source: '외곽 성계 방송',
+      headline: `RDA 화물선 ${no} 하이퍼 항로에서 사고… 화물 유실`,
+      body: '도착 예정이던 언옵테늄 물량이 사라졌다. 다음 화물선은 40일 뒤다.',
+      certainty: '보도',
+      importance: 3,
+      uno: rng.range(0.15, 0.28),
+      direct: { RDA: -rng.range(0.03, 0.06), ORCA: -0.02 },
+      tags: [{ tag: '항로차단', I: 0.006 }],
+    });
+    sch.cargoSeq++;
+    sch.nextCargo = t + rng.range(36, 44) * DAY;
+  } else if (roll < 0.2) {
+    const delay = rng.range(3, 7) * DAY;
+    emit(ctx, {
+      time: t,
+      category: 'commodity',
+      source: '브리지스 카이랄 속보',
+      headline: `RDA 화물선 ${no} 도착 ${Math.round(delay / DAY)}일 지연`,
+      body: '항로 기상과 보안 점검 때문이라고 한다. UNO 현물이 반응했다.',
+      certainty: '보도',
+      uno: rng.range(0.03, 0.08),
+    });
+    sch.nextCargo = t + delay;
+  } else {
+    emit(ctx, {
+      time: t,
+      category: 'commodity',
+      source: '브리지스 카이랄 속보',
+      headline: `RDA 화물선 ${no} 오르카 하역 터미널 도착`,
+      body: `언옵테늄 화물이 예정대로 들어왔다. 다음 화물선 ${sch.cargoSeq + 1}호는 이미 출항했다.`,
+      certainty: '공식',
+      uno: -rng.range(0.02, 0.05),
+      direct: { ORCA: 0.008 },
+    });
+    sch.cargoSeq++;
+    sch.nextCargo = t + rng.range(36, 44) * DAY;
+  }
+}
+
+function followUps(ctx: NewsContext, t0: number, t1: number) {
+  const sch = ctx.state.schedule;
+  const due = sch.followUps.filter((f) => f.time >= t0 && f.time < t1);
+  if (!due.length) return;
+  sch.followUps = sch.followUps.filter((f) => !(f.time >= t0 && f.time < t1));
+  for (const f of due) {
+    const i = TICKER_INDEX[f.ticker];
+    const c = COMPANIES[i];
+    emit(ctx, {
+      time: f.time,
+      category: 'company',
+      source: 'NACSQ 공시',
+      headline: f.kind === 'deny' ? `${c.name}, "${f.headline.slice(0, 24)}…" 보도 부인` : `${c.name}, 관련 보도 사실 확인`,
+      body: f.kind === 'deny' ? '회사는 "사실무근"이라는 입장을 냈다. 소문에 움직였던 주가가 되돌아갔다.' : '회사가 공시로 사실을 확인했다.',
+      certainty: '공식',
+      direct: { [f.ticker]: f.A },
+      kernel: f.kind === 'deny' ? { J: 0.7, tau: HOUR, R: 0, tauR: DAY } : undefined,
+    });
+  }
+}
+
+/** 한 바의 일상 뉴스 */
+export function generateBarNews(ctx: NewsContext): void {
+  const { state, bar, t0, session } = ctx;
+  const t1 = t0 + BAR_MS;
+  const rng = Rng.of(state.seed, STREAM.news, bar);
+  const w = timeWeight(t0, session);
+  const weekend = (() => {
+    const d = etWall(t0).dow;
+    return d === 0 || d === 6;
+  })();
+  const at = () => t0 + rng.int(0, 299) * 1000;
+
+  const nCompany = rng.poisson((8 / BARS_PER_DAY) * w);
+  for (let k = 0; k < nCompany; k++) companyNews(ctx, rng, at());
+  if (rng.chance((1.5 / BARS_PER_DAY) * w)) sectorNews(ctx, rng, at());
+  if (!weekend && rng.chance((0.7 / BARS_PER_DAY) * w)) macroNews(ctx, rng, at());
+  if (rng.chance((1.0 / BARS_PER_DAY) * w)) commodityNews(ctx, rng, at());
+
+  wakanda(ctx, rng, t0, t1);
+  rdaGuidance(ctx, rng, t0, t1);
+  cargo(ctx, rng, t0, t1);
+  followUps(ctx, t0, t1);
+  ctx.items.sort((a, b) => a.time - b.time);
+}
+
+export const COMMODITY_EPS = { VIB: VIB_EPS, UNO: UNO_EPS };
+export { MIN };

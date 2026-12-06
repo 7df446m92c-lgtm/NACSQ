@@ -1,0 +1,38 @@
+// 메인 스레드 ↔ 엔진 워커 메시지 형식
+import type { PlaceRequest, Order, Fill } from '../engine/account';
+import type { Book } from '../engine/book';
+import type { AwaySummary, ChartBar, ChartMarker, Snapshot, Timeframe } from '../engine/engine';
+import type { NewsItem, Post } from '../engine/types';
+
+export interface InitOptions {
+  seed?: number;
+  /** 시계 보정 (ms). ?t= 로 특정 시각을 띄울 때 쓴다 */
+  offset: number;
+  reset: boolean;
+  /** 저장하지 않는 임시 시장 */
+  memory: boolean;
+}
+
+export type Request =
+  | { kind: 'place'; req: PlaceRequest }
+  | { kind: 'cancel'; id: string }
+  | { kind: 'chart'; target: string; tf: Timeframe }
+  | { kind: 'book'; ticker: string }
+  | { kind: 'resetAccount' }
+  | { kind: 'resetWorld' };
+
+export type Response =
+  | { kind: 'place'; order: Order; fills: Fill[] }
+  | { kind: 'cancel'; ok: boolean }
+  | { kind: 'chart'; bars: ChartBar[]; markers: ChartMarker[] }
+  | { kind: 'book'; book: Book; price: number }
+  | { kind: 'ok' };
+
+export type ToWorker = { type: 'init'; opts: InitOptions } | { type: 'req'; id: number; body: Request };
+
+export type FromWorker =
+  | { type: 'progress'; stage: string; p: number }
+  | { type: 'ready'; seed: number; genesis: number; away: AwaySummary | null; news: NewsItem[]; posts: Post[]; snap: Snapshot }
+  | { type: 'tick'; snap: Snapshot }
+  | { type: 'res'; id: number; body: Response }
+  | { type: 'error'; message: string };

@@ -1,0 +1,834 @@
+// 엔진 본체. 실시간 1초 틱과 앱 꺼짐 따라잡기를 같은 바 시뮬레이션으로 처리한다.
+//  - 켜 있을 때: 지금이 속한 5분 바를 미리 계산해 두고 초마다 한 틱씩 보여 준다.
+//  - 다시 켰을 때: 마지막 저장 바부터 지금까지 따라잡는다. 최근 7일은 초 단위 틱까지(지정가 체결 판정 동일),
+//    그보다 오래된 구간은 종가만 계산하는 가벼운 모드.
+
+import { COMPANIES, N, TICKER_INDEX } from './data/companies';
+import { INDEX_NAME } from './data/world';
+import {
+  BAR_MS,
+  DAY,
+  HOUR,
+  MIN,
+  SESSION_LABEL,
+  TICKS_PER_BAR,
+  addDays,
+  barOf,
+  barStart,
+  etToUtc,
+  etWall,
+  isTradingDay,
+  nextOpen,
+  parseYmd,
+  regularCloseMin,
+  sessionAt,
+  ymdKey,
+  type Session,
+} from './calendar';
+import {
+  cancelOrder,
+  equity,
+  expireDayOrders,
+  exposureSummary,
+  newAccount,
+  placeOrder,
+  processBarSummary,
+  processTick,
+  trimOrders,
+  available,
+  type Account,
+  type Fill,
+  type MarketContext,
+  type Order,
+  type PlaceRequest,
+} from './account';
+import { bidAsk, bookAt, type Book } from './book';
+import { generateHistory, type HistoryData } from './history';
+import { STATE_VERSION, buildCtx, createInitialState, luldBand, REGIMES, type StaticCtx } from './model';
+import type { KV } from './persist';
+import { simulateBar, type BarResult } from './sim';
+import type { Bar, DailyBar, MarketState, NewsItem, Post } from './types';
+
+export interface Meta {
+  version: number;
+  seed: number;
+  genesis: number;
+  startTime: number;
+  lastHistDay: string;
+}
+
+export interface Bars5 {
+  stocks: Bar[][];
+  index: Bar[];
+  vib: [number, number][];
+  uno: [number, number][];
+}
+
+export interface Daily {
+  stocks: DailyBar[][];
+  index: DailyBar[];
+  vib: [string, number][];
+  uno: [string, number][];
+}
+
+export interface Quote {
+  ticker: string;
+  price: number;
+  prev: number;
+  chg: number;
+  chgPct: number;
+  bid: number;
+  ask: number;
+  open: number;
+  high: number;
+  low: number;
+  volume: number;
+  value: number;
+  cap: number;
+  halted: boolean;
+  haltReason: string;
+}
+
+export interface PositionView {
+  ticker: string;
+  qty: number;
+  avgCost: number;
+  price: number;
+  value: number;
+  pnl: number;
+  pnlPct: number;
+  weight: number;
+}
+
+export interface AccountView {
+  cash: number;
+  available: number;
+  equity: number;
+  stock: number;
+  unrealized: number;
+  realized: number;
+  fees: number;
+  taxes: number;
+  returnPct: number;
+  vsIndexPct: number;
+  exposure: { vib: number; uno: number };
+  positions: PositionView[];
+  orders: Order[];
+  fills: Fill[];
+}
+
+export interface Snapshot {
+  now: number;
+  session: Session;
+  sessionLabel: string;
+  tradingDay: string | null;
+  sessionEnd: number;
+  quotes: Quote[];
+  index: { name: string; level: number; prev: number; chg: number; chgPct: number; high: number; low: number };
+  vib: { price: number; chgPct: number };
+  uno: { price: number; chgPct: number };
+  pandora: { stage: string; since: number };
+  regimeLabel: string;
+  cb: { level: number; haltUntil: number; closed: boolean };
+  account: AccountView;
+  news: NewsItem[];
+  posts: Post[];
+  fills: Fill[];
+}
+
+export interface AwaySummary {
+  from: number;
+  to: number;
+  indexFrom: number;
+  indexTo: number;
+  vib: [number, number];
+  uno: [number, number];
+  news: NewsItem[];
+  holdings: { ticker: string; qty: number; from: number; to: number }[];
+  fills: Fill[];
+  lightDays: number;
+}
+
+export type Timeframe = '5m' | '1h' | '1d' | '1w';
+
+export interface ChartBar {
+  time: number;
+  open: number;
+  high: number;
+  low: number;
+  close: number;
+  volume: number;
+}
+
+export interface ChartMarker {
+  time: number;
+  title: string;
+  text: string;
+  grade: string;
+}
+
+const KST = 9 * HOUR;
+const FULL_CATCHUP_BARS = (7 * DAY) / BAR_MS;
+const COMMUNITY_BARS = 24;
+const KEEP_5M = 7 * DAY;
+
+/** now 이전 마지막 정규장 마감 */
+export function lastRegularClose(now: number): { time: number; day: string } {
+  const et = etWall(now);
+  let day = { y: et.y, m: et.m, d: et.d };
+  for (let k = 0; k < 20; k++) {
+    if (isTradingDay(day)) {
+      const close = etToUtc(day, regularCloseMin(day));
+      if (close <= now) return { time: close, day: ymdKey(day) };
+    }
+    day = addDays(day, -1);
+  }
+  throw new Error('no trading day found');
+}
+
+export class Engine {
+  readonly ctx: StaticCtx;
+  readonly history: HistoryData;
+  current: BarResult | null = null;
+  private processedTick = -1;
+  private pendingNews: NewsItem[] = [];
+  private pendingPosts: Post[] = [];
+  private outNews: NewsItem[] = [];
+  private outPosts: Post[] = [];
+  private outFills: Fill[] = [];
+  away: AwaySummary | null = null;
+  private dirty = false;
+  /** 현재 바가 시작될 때의 상태 (저장용: 다시 열면 현재 바부터 같은 결과로 다시 계산) */
+  private baseState: MarketState | null = null;
+
+  private constructor(
+    private kv: KV,
+    readonly meta: Meta,
+    public state: MarketState,
+    public account: Account,
+    public bars5: Bars5,
+    public daily: Daily,
+    public news: NewsItem[],
+    public posts: Post[],
+  ) {
+    this.ctx = buildCtx();
+    this.history = generateHistory(meta.seed, parseYmd(meta.lastHistDay));
+  }
+
+  static async open(kv: KV, opts: { now: number; seed?: number; onProgress?: (p: number) => void }): Promise<Engine> {
+    let meta = await kv.get<Meta>('meta');
+    let e: Engine;
+    let fresh = false;
+    if (!meta || meta.version !== STATE_VERSION) {
+      const seed = opts.seed ?? ((Math.random() * 2 ** 31) | 0);
+      const close = lastRegularClose(opts.now);
+      meta = { version: STATE_VERSION, seed, genesis: opts.now, startTime: close.time, lastHistDay: close.day };
+      const ctx = buildCtx();
+      const state = createInitialState(seed, close.time, ctx);
+      e = new Engine(kv, meta, state, newAccount(opts.now), emptyBars5(), emptyDaily(), [], []);
+      e.account.processedUntil = close.time;
+      e.account.indexAtStart = state.index.level;
+      fresh = true;
+    } else {
+      const [state, account, bars5, daily, news, posts] = await Promise.all([
+        kv.get<MarketState>('state'),
+        kv.get<Account>('account'),
+        kv.get<Bars5>('bars5'),
+        kv.get<Daily>('daily'),
+        kv.get<NewsItem[]>('news'),
+        kv.get<Post[]>('posts'),
+      ]);
+      e = new Engine(kv, meta, state!, account ?? newAccount(opts.now), bars5 ?? emptyBars5(), daily ?? emptyDaily(), news ?? [], posts ?? []);
+    }
+    e.advance(opts.now, opts.onProgress);
+    // 처음 만든 세계는 '자리 비운 사이' 요약을 보여 주지 않는다
+    if (fresh) e.away = null;
+    await e.save();
+    return e;
+  }
+
+  /** 10년 누적 지수 수익률 (시장 감독용) */
+  private tenYearReturn = (): number | null => {
+    const t = barStart(this.state.bar);
+    const k = etWall(t - 3652 * DAY);
+    const key = ymdKey({ y: k.y, m: k.m, d: k.d });
+    const days = this.history.days;
+    let lo = 0;
+    let hi = days.length - 1;
+    if (key < days[0]) return null;
+    while (lo < hi) {
+      const mid = (lo + hi + 1) >> 1;
+      if (days[mid] <= key) lo = mid;
+      else hi = mid - 1;
+    }
+    const past = this.history.index.close[lo];
+    return past > 0 ? this.state.index.level / past - 1 : null;
+  };
+
+  /** now가 속한 바까지 계산한다 */
+  advance(now: number, onProgress?: (p: number) => void): void {
+    const nowBar = barOf(now);
+    if (this.current && this.current.bar === nowBar) return;
+    if (this.current) {
+      this.finishBar(this.current);
+      this.current = null;
+    }
+    const from = this.state.bar;
+    if (from > nowBar) return;
+    const gap = nowBar - from;
+    const before = gap * BAR_MS > 10 * MIN ? this.captureForAway() : null;
+    const fullFrom = nowBar - FULL_CATCHUP_BARS;
+    let lightBars = 0;
+    for (let b = from; b <= nowBar; b++) {
+      const light = b < fullFrom;
+      if (light) lightBars++;
+      if (b === nowBar) this.baseState = structuredClone(this.state);
+      const res = simulateBar(this.state, this.ctx, b, {
+        light,
+        community: b >= nowBar - COMMUNITY_BARS,
+        recentNews: this.news.slice(0, 30),
+        tenYearReturn: this.tenYearReturn,
+      });
+      this.onBarStart(res);
+      if (b < nowBar) this.finishBar(res);
+      else {
+        this.current = res;
+        this.processedTick = -1;
+      }
+      if (onProgress && (b - from) % 200 === 0) onProgress((b - from) / Math.max(1, gap));
+    }
+    this.dirty = true;
+    if (before) this.away = this.buildAway(before, now, lightBars);
+    this.release(now);
+  }
+
+  private onBarStart(res: BarResult) {
+    this.pendingNews.push(...res.news);
+    this.pendingPosts.push(...res.posts);
+    if (res.dailyClose && (!this.daily.index.length || this.daily.index[this.daily.index.length - 1].day < res.dailyClose.day)) {
+      const dc = res.dailyClose;
+      dc.stocks.forEach((b, i) => this.daily.stocks[i].push(b));
+      this.daily.index.push(dc.index);
+      this.daily.vib.push([dc.day, dc.vib]);
+      this.daily.uno.push([dc.day, dc.uno]);
+      expireDayOrders(this.account, dc.day);
+    }
+  }
+
+  /** 바를 마무리: 남은 틱의 주문 처리, 5분봉 저장 */
+  private finishBar(res: BarResult) {
+    if (res.ticks) this.processTicks(res, TICKS_PER_BAR - 1);
+    else if (res.stocksOpen) {
+      if (this.openOrders()) {
+        processBarSummary(this.account, res.session, res.tradingDay, res.start, res.start + BAR_MS, res.ohlc, (i, p) => bidAsk(this.ctx, i, p, res.session)).forEach((f) => this.outFills.push(f));
+      }
+      this.account.processedUntil = res.start + BAR_MS;
+    } else this.account.processedUntil = Math.max(this.account.processedUntil, res.start + BAR_MS);
+    if (res.stocksOpen) {
+      res.ohlc.forEach((b, i) => this.bars5.stocks[i].push(b));
+      this.bars5.index.push(res.indexBar);
+      this.bars5.vib.push([res.start, res.vib]);
+      this.bars5.uno.push([res.start, res.uno]);
+    }
+  }
+
+  private openOrders(): boolean {
+    return this.account.orders.some((o) => o.status === 'open');
+  }
+
+  private marketAt(res: BarResult, k: number, tt: number): MarketContext {
+    const ctx = this.ctx;
+    return {
+      now: tt,
+      session: res.session,
+      tradingDay: res.tradingDay,
+      slot: res.bar * 30 + Math.floor(k / 10),
+      quote: (i) => {
+        const price = res.ticks ? res.ticks[i][k] : this.state.stocks[i].display;
+        const [bid, ask] = bidAsk(ctx, i, price, res.session);
+        return { price, bid, ask, halted: !!res.halted?.[i][k], ref: this.state.stocks[i].refAvg, band: luldBand(ctx, i, price) };
+      },
+      book: (i): Book => bookAt(ctx, this.state.seed, i, res.ticks ? res.ticks[i][k] : this.state.stocks[i].display, res.session, res.bar, k),
+    };
+  }
+
+  private processTicks(res: BarResult, upTo: number) {
+    if (!res.ticks) return;
+    const last = res.start + (upTo + 1) * 1000;
+    if (!this.openOrders()) {
+      this.account.processedUntil = Math.max(this.account.processedUntil, last);
+      if (res === this.current) this.processedTick = upTo;
+      return;
+    }
+    for (let k = res === this.current ? this.processedTick + 1 : 0; k <= upTo; k++) {
+      const tt = res.start + (k + 1) * 1000;
+      if (tt <= this.account.processedUntil) continue;
+      const fills = processTick(this.account, this.marketAt(res, k, tt), tt);
+      for (const f of fills) this.outFills.push(f);
+      this.account.processedUntil = tt;
+      if (fills.length) this.dirty = true;
+    }
+    if (res === this.current) this.processedTick = upTo;
+  }
+
+  private release(now: number) {
+    if (this.pendingNews.length) {
+      const ready = this.pendingNews.filter((n) => n.time <= now);
+      if (ready.length) {
+        this.pendingNews = this.pendingNews.filter((n) => n.time > now);
+        ready.sort((a, b) => a.time - b.time);
+        this.news = [...ready.reverse(), ...this.news].slice(0, 600);
+        this.outNews.push(...ready);
+      }
+    }
+    if (this.pendingPosts.length) {
+      const ready = this.pendingPosts.filter((p) => p.time <= now);
+      if (ready.length) {
+        this.pendingPosts = this.pendingPosts.filter((p) => p.time > now);
+        ready.sort((a, b) => a.time - b.time);
+        this.posts = [...ready.reverse(), ...this.posts].slice(0, 300);
+        this.outPosts.push(...ready);
+      }
+    }
+  }
+
+  private tickIndex(now: number): number {
+    const c = this.current;
+    if (!c || !c.ticks) return -1;
+    return Math.min(TICKS_PER_BAR - 1, Math.max(0, Math.floor((now - c.start) / 1000)));
+  }
+
+  /** 1초마다 부른다 */
+  tick(now: number): Snapshot {
+    const prevBar = this.current?.bar;
+    this.advance(now);
+    const k = this.tickIndex(now);
+    if (this.current && k >= 0) this.processTicks(this.current, k);
+    this.release(now);
+    if (prevBar !== undefined && this.current && this.current.bar !== prevBar) this.dirty = true;
+    return this.snapshot(now, true);
+  }
+
+  priceOf(i: number, now: number): number {
+    const c = this.current;
+    const k = this.tickIndex(now);
+    return c && c.ticks && k >= 0 ? c.ticks[i][k] : this.state.stocks[i].display;
+  }
+
+  snapshot(now: number, drain = false): Snapshot {
+    const c = this.current;
+    const k = this.tickIndex(now);
+    const si = sessionAt(now);
+    const session: Session = c ? c.session : si.session;
+    const quotes: Quote[] = COMPANIES.map((co, i) => {
+      const s = this.state.stocks[i];
+      let price = s.display;
+      let high = s.dayHigh;
+      let low = s.dayLow;
+      let volume = s.dayVolume;
+      let value = s.dayValue;
+      let halted = s.haltUntil > now;
+      let open = s.dayOpen || s.prevClose;
+      if (c && c.ticks && k >= 0) {
+        price = c.ticks[i][k];
+        high = c.dayHighStart[i];
+        low = c.dayLowStart[i];
+        for (let j = 0; j <= k; j++) {
+          const p = c.ticks[i][j];
+          if (p > high) high = p;
+          if (p < low) low = p;
+        }
+        const f = (k + 1) / TICKS_PER_BAR;
+        volume = c.dayVolStart[i] + c.ohlc[i].v * f;
+        value = c.dayValStart[i] + c.ohlc[i].v * f * price;
+        halted = !!c.halted?.[i][k];
+        if (c.dayVolStart[i] === 0) open = c.ticks[i][0];
+      }
+      const [bid, ask] = bidAsk(this.ctx, i, price, session === 'closed' ? 'regular' : session);
+      const prev = s.prevClose;
+      return {
+        ticker: co.ticker,
+        price,
+        prev,
+        chg: price - prev,
+        chgPct: prev > 0 ? (price / prev - 1) * 100 : 0,
+        bid,
+        ask,
+        open,
+        high,
+        low,
+        volume: Math.round(volume),
+        value,
+        cap: price * this.ctx.shares[i],
+        halted,
+        haltReason: halted ? s.haltReason || '정지' : '',
+      };
+    });
+    const level = c && c.indexTicks && k >= 0 ? c.indexTicks[k] : this.state.index.level;
+    const ip = this.state.index.prevClose;
+    let ih = this.state.index.dayHigh;
+    let il = this.state.index.dayLow;
+    if (c && c.indexTicks && k >= 0) {
+      // 현재 바의 미래 틱이 섞이지 않게: 바 시작 시점 고저 + 지금까지의 틱
+      ih = c.indexHighStart;
+      il = c.indexLowStart;
+      for (let j = 0; j <= k; j++) {
+        const v = c.indexTicks[j];
+        if (v > ih) ih = v;
+        if (v < il) il = v;
+      }
+    }
+    const snap: Snapshot = {
+      now,
+      session,
+      sessionLabel: SESSION_LABEL[session],
+      tradingDay: c?.tradingDay ?? si.tradingDay,
+      sessionEnd: session === 'closed' ? nextOpen(now) : si.end,
+      quotes,
+      index: { name: INDEX_NAME, level, prev: ip, chg: level - ip, chgPct: ip > 0 ? (level / ip - 1) * 100 : 0, high: ih, low: il },
+      vib: { price: this.state.vib.display, chgPct: (this.state.vib.display / this.state.vib.prevClose - 1) * 100 },
+      uno: { price: this.state.uno.display, chgPct: (this.state.uno.display / this.state.uno.prevClose - 1) * 100 },
+      pandora: { stage: this.state.pandora.stage, since: this.state.pandora.stageStart },
+      regimeLabel: REGIMES[this.state.regime.kind].label,
+      cb: { level: this.state.cb.level, haltUntil: this.state.cb.haltUntil, closed: this.state.cb.closedForDay },
+      account: this.accountView(quotes, level),
+      news: drain ? this.outNews : [],
+      posts: drain ? this.outPosts : [],
+      fills: drain ? this.outFills : [],
+    };
+    if (drain) {
+      this.outNews = [];
+      this.outPosts = [];
+      this.outFills = [];
+    }
+    return snap;
+  }
+
+  private accountView(quotes: Quote[], indexLevel: number): AccountView {
+    const acc = this.account;
+    const priceOf = (t: string) => quotes[TICKER_INDEX[t]].price;
+    const eq = equity(acc, priceOf);
+    const positions: PositionView[] = Object.entries(acc.positions).map(([t, p]) => {
+      const price = priceOf(t);
+      return {
+        ticker: t,
+        qty: p.qty,
+        avgCost: p.avgCost,
+        price,
+        value: price * p.qty,
+        pnl: (price - p.avgCost) * p.qty,
+        pnlPct: p.avgCost > 0 ? (price / p.avgCost - 1) * 100 : 0,
+        weight: eq.equity > 0 ? (price * p.qty) / eq.equity : 0,
+      };
+    });
+    positions.sort((a, b) => b.value - a.value);
+    const startIdx = this.indexAt(acc.createdAt);
+    const ret = (eq.equity / acc.startCash - 1) * 100;
+    return {
+      cash: acc.cash,
+      available: available(acc),
+      equity: eq.equity,
+      stock: eq.stock,
+      unrealized: eq.unrealized,
+      realized: acc.realized,
+      fees: acc.fees,
+      taxes: acc.taxes,
+      returnPct: ret,
+      vsIndexPct: startIdx > 0 ? ret - (indexLevel / startIdx - 1) * 100 : 0,
+      exposure: exposureSummary(acc, priceOf),
+      positions,
+      orders: acc.orders.slice(0, 60),
+      fills: acc.fills.slice(0, 60),
+    };
+  }
+
+  /** 계좌 개설 시점의 지수 (초과수익 계산용) */
+  private indexAt(t: number): number {
+    if (!this.account.indexAtStart) this.account.indexAtStart = this.state.index.level;
+    void t;
+    return this.account.indexAtStart;
+  }
+
+  place(req: PlaceRequest, now: number): { order: Order; fills: Fill[] } {
+    this.advance(now);
+    const c = this.current;
+    const k = this.tickIndex(now);
+    let m: MarketContext;
+    if (c && c.ticks && k >= 0) {
+      this.processTicks(c, k);
+      m = this.marketAt(c, k, now);
+    } else {
+      const next = sessionAt(nextOpen(now)).tradingDay;
+      const sess: Session = c ? c.session : 'closed';
+      m = {
+        now,
+        session: sess,
+        tradingDay: sess === 'closed' ? next : (c?.tradingDay ?? next),
+        slot: -1,
+        quote: (i) => {
+          const price = this.state.stocks[i].display;
+          const [bid, ask] = bidAsk(this.ctx, i, price, 'regular');
+          return { price, bid, ask, halted: false, ref: this.state.stocks[i].refAvg, band: luldBand(this.ctx, i, price) };
+        },
+        book: (i) => bookAt(this.ctx, this.state.seed, i, this.state.stocks[i].display, 'regular', this.state.bar, 0),
+      };
+    }
+    const out = placeOrder(this.account, req, m);
+    out.fills.forEach((f) => this.outFills.push(f));
+    trimOrders(this.account);
+    void this.saveAccount();
+    return out;
+  }
+
+  cancel(id: string): boolean {
+    const ok = cancelOrder(this.account, id);
+    if (ok) void this.saveAccount();
+    return ok;
+  }
+
+  resetAccount(now: number): void {
+    this.account = newAccount(now);
+    this.account.processedUntil = now;
+    this.account.indexAtStart = this.state.index.level;
+    void this.saveAccount();
+  }
+
+  book(ticker: string, now: number): Book {
+    const i = TICKER_INDEX[ticker];
+    const c = this.current;
+    const k = this.tickIndex(now);
+    const session: Session = c ? c.session : 'closed';
+    return bookAt(this.ctx, this.state.seed, i, this.priceOf(i, now), session === 'closed' ? 'regular' : session, c?.bar ?? this.state.bar, Math.max(0, k));
+  }
+
+  // ── 차트 ──
+  chart(target: string, tf: Timeframe, now: number): { bars: ChartBar[]; markers: ChartMarker[] } {
+    if (tf === '1d' || tf === '1w') {
+      const daily = this.dailyBars(target, now);
+      const bars = tf === '1d' ? daily : aggregateWeekly(daily);
+      const markers: ChartMarker[] = target === 'VIB' || target === 'UNO' ? [] : this.historyMarkers(target, tf);
+      return { bars, markers };
+    }
+    const intra = this.intradayBars(target, now);
+    return { bars: tf === '5m' ? intra : aggregateHourly(intra), markers: [] };
+  }
+
+  private historyMarkers(target: string, tf: Timeframe): ChartMarker[] {
+    const out: ChartMarker[] = [];
+    for (const e of this.history.events) {
+      if (target !== 'INDEX' && !e.tickers.includes(target) && e.grade !== 'S') continue;
+      if (target === 'INDEX' && e.grade === 'B') continue;
+      let t = dayTime(e.day);
+      if (tf === '1w') t = weekStart(t);
+      out.push({ time: t, title: e.title, text: e.summary, grade: e.grade });
+    }
+    for (const n of this.news) {
+      if (n.importance < 3 || (n.category !== 'arc' && n.category !== 'commodity')) continue;
+      if (target !== 'INDEX' && !n.tickers.includes(target) && !(n.impact[target] !== undefined)) continue;
+      const et = etWall(n.time);
+      let t = Date.UTC(et.y, et.m - 1, et.d) / 1000;
+      if (tf === '1w') t = weekStart(t);
+      out.push({ time: t, title: n.headline, text: n.body, grade: 'A' });
+    }
+    out.sort((a, b) => a.time - b.time);
+    return out;
+  }
+
+  private dailyBars(target: string, now: number): ChartBar[] {
+    const h = this.history;
+    const out: ChartBar[] = [];
+    const pushHist = (o: Float32Array, hi: Float32Array, lo: Float32Array, c: Float32Array, v: Float32Array, first: number) => {
+      for (let d = first; d < h.days.length; d++) out.push({ time: dayTime(h.days[d]), open: o[d], high: hi[d], low: lo[d], close: c[d], volume: v[d] });
+    };
+    const pushLive = (bars: DailyBar[]) => bars.forEach((b) => out.push({ time: dayTime(b.day), open: b.o, high: b.h, low: b.l, close: b.c, volume: b.v }));
+    if (target === 'INDEX') {
+      const s = h.index;
+      pushHist(s.open, s.high, s.low, s.close, s.volume, 0);
+      pushLive(this.daily.index);
+    } else if (target === 'VIB' || target === 'UNO') {
+      const arr = target === 'VIB' ? h.vib : h.uno;
+      for (let d = 0; d < h.days.length; d++) if (arr[d] > 0) out.push({ time: dayTime(h.days[d]), open: arr[d], high: arr[d], low: arr[d], close: arr[d], volume: 0 });
+      for (const [day, v] of target === 'VIB' ? this.daily.vib : this.daily.uno) out.push({ time: dayTime(day), open: v, high: v, low: v, close: v, volume: 0 });
+      const p = target === 'VIB' ? this.state.vib.display : this.state.uno.display;
+      out.push({ time: dayTime(sessionAt(now).tradingDay ?? ymdKeyOf(now)), open: p, high: p, low: p, close: p, volume: 0 });
+      return dedupe(out);
+    } else {
+      const i = TICKER_INDEX[target];
+      const s = h.stocks[i];
+      pushHist(s.open, s.high, s.low, s.close, s.volume, s.first);
+      pushLive(this.daily.stocks[i]);
+    }
+    // 오늘 (진행 중인 거래일)
+    const snap = this.snapshot(now);
+    const day = this.state.tradingDay;
+    const lastDay = out.length ? out[out.length - 1].time : 0;
+    if (day && dayTime(day) > lastDay && snap.session !== 'closed') {
+      if (target === 'INDEX') {
+        const ix = snap.index;
+        out.push({ time: dayTime(day), open: this.state.index.dayOpen, high: ix.high, low: ix.low, close: ix.level, volume: 0 });
+      } else {
+        const q = snap.quotes[TICKER_INDEX[target]];
+        out.push({ time: dayTime(day), open: q.open, high: q.high, low: q.low, close: q.price, volume: q.volume });
+      }
+    }
+    return out;
+  }
+
+  private intradayBars(target: string, now: number): ChartBar[] {
+    const out: ChartBar[] = [];
+    const cut = now - KEEP_5M;
+    if (target === 'VIB' || target === 'UNO') {
+      for (const [t, v] of target === 'VIB' ? this.bars5.vib : this.bars5.uno) if (t >= cut) out.push({ time: (t + KST) / 1000, open: v, high: v, low: v, close: v, volume: 0 });
+      return out;
+    }
+    const src = target === 'INDEX' ? this.bars5.index : this.bars5.stocks[TICKER_INDEX[target]];
+    for (const b of src) if (b.t >= cut) out.push({ time: (b.t + KST) / 1000, open: b.o, high: b.h, low: b.l, close: b.c, volume: b.v });
+    const c = this.current;
+    const k = this.tickIndex(now);
+    if (c && c.ticks && k >= 0) {
+      if (target === 'INDEX' && c.indexTicks) {
+        const arr = Array.from(c.indexTicks.subarray(0, k + 1));
+        out.push({ time: (c.start + KST) / 1000, open: arr[0], high: Math.max(...arr), low: Math.min(...arr), close: arr[k], volume: 0 });
+      } else if (target !== 'INDEX') {
+        const i = TICKER_INDEX[target];
+        const arr = Array.from(c.ticks[i].subarray(0, k + 1));
+        out.push({ time: (c.start + KST) / 1000, open: arr[0], high: Math.max(...arr), low: Math.min(...arr), close: arr[k], volume: Math.round((c.ohlc[i].v * (k + 1)) / TICKS_PER_BAR) });
+      }
+    }
+    return out;
+  }
+
+  // ── 부재 요약 ──
+  private captureForAway() {
+    return {
+      from: barStart(this.state.bar),
+      index: this.state.index.level,
+      vib: this.state.vib.display,
+      uno: this.state.uno.display,
+      prices: this.state.stocks.map((s) => s.display),
+      fills: this.account.fills.length ? this.account.fills[0].id : null,
+      news: this.news.length ? this.news[0].id : null,
+    };
+  }
+
+  private buildAway(b: ReturnType<Engine['captureForAway']>, now: number, lightBars: number): AwaySummary {
+    const fillsSince: Fill[] = [];
+    for (const f of this.account.fills) {
+      if (f.id === b.fills) break;
+      fillsSince.push(f);
+    }
+    const newsSince = [...this.pendingNews.filter((n) => n.time <= now), ...this.news].filter((n) => n.time >= b.from && n.importance >= 2 && n.category !== 'market');
+    newsSince.sort((x, y) => y.importance - x.importance || y.time - x.time);
+    return {
+      from: b.from,
+      to: now,
+      indexFrom: b.index,
+      indexTo: this.state.index.level,
+      vib: [b.vib, this.state.vib.display],
+      uno: [b.uno, this.state.uno.display],
+      news: newsSince.slice(0, 12),
+      holdings: Object.entries(this.account.positions).map(([t, p]) => ({ ticker: t, qty: p.qty, from: b.prices[TICKER_INDEX[t]], to: this.state.stocks[TICKER_INDEX[t]].display })),
+      fills: fillsSince.slice(0, 20),
+      lightDays: Math.round((lightBars * BAR_MS) / DAY),
+    };
+  }
+
+  // ── 저장 ──
+  async save(): Promise<void> {
+    const cut = barStart(this.state.bar) - KEEP_5M;
+    this.bars5.stocks = this.bars5.stocks.map((arr) => trimFront(arr, (b) => b.t >= cut));
+    this.bars5.index = trimFront(this.bars5.index, (b) => b.t >= cut);
+    this.bars5.vib = trimFront(this.bars5.vib, (b) => b[0] >= cut);
+    this.bars5.uno = trimFront(this.bars5.uno, (b) => b[0] >= cut);
+    // 현재 바는 시작 상태로 저장한다. 다시 열면 그 바를 같은 결과로 다시 계산하고,
+    // 이미 처리한 틱(processedUntil)까지는 주문을 다시 처리하지 않는다.
+    const curStart = this.current ? this.current.start : Infinity;
+    await Promise.all([
+      this.kv.set('meta', this.meta),
+      this.kv.set('state', this.current && this.baseState ? this.baseState : this.state),
+      this.kv.set('account', this.account),
+      this.kv.set('bars5', this.bars5),
+      this.kv.set('daily', this.daily),
+      this.kv.set('news', this.news.filter((n) => n.time < curStart).slice(0, 600)),
+      this.kv.set('posts', this.posts.filter((p) => p.time < curStart).slice(0, 300)),
+    ]);
+    this.dirty = false;
+  }
+
+  needsSave(): boolean {
+    return this.dirty;
+  }
+
+  async saveAccount(): Promise<void> {
+    await this.kv.set('account', this.account);
+  }
+}
+
+function emptyBars5(): Bars5 {
+  return { stocks: Array.from({ length: N }, () => []), index: [], vib: [], uno: [] };
+}
+
+function emptyDaily(): Daily {
+  return { stocks: Array.from({ length: N }, () => []), index: [], vib: [], uno: [] };
+}
+
+function trimFront<T>(arr: T[], keep: (x: T) => boolean): T[] {
+  let i = 0;
+  while (i < arr.length && !keep(arr[i])) i++;
+  return i === 0 ? arr : arr.slice(i);
+}
+
+export function dayTime(day: string): number {
+  const { y, m, d } = parseYmd(day);
+  return Date.UTC(y, m - 1, d) / 1000;
+}
+
+function ymdKeyOf(t: number): string {
+  const et = etWall(t);
+  return ymdKey({ y: et.y, m: et.m, d: et.d });
+}
+
+function weekStart(t: number): number {
+  const d = new Date(t * 1000);
+  const dow = (d.getUTCDay() + 6) % 7;
+  return t - dow * 86400;
+}
+
+function aggregateWeekly(bars: ChartBar[]): ChartBar[] {
+  const out: ChartBar[] = [];
+  for (const b of bars) {
+    const w = weekStart(b.time);
+    const last = out[out.length - 1];
+    if (last && last.time === w) {
+      last.high = Math.max(last.high, b.high);
+      last.low = Math.min(last.low, b.low);
+      last.close = b.close;
+      last.volume += b.volume;
+    } else out.push({ ...b, time: w });
+  }
+  return out;
+}
+
+function aggregateHourly(bars: ChartBar[]): ChartBar[] {
+  const out: ChartBar[] = [];
+  for (const b of bars) {
+    const h = Math.floor(b.time / 3600) * 3600;
+    const last = out[out.length - 1];
+    if (last && last.time === h) {
+      last.high = Math.max(last.high, b.high);
+      last.low = Math.min(last.low, b.low);
+      last.close = b.close;
+      last.volume += b.volume;
+    } else out.push({ ...b, time: h });
+  }
+  return out;
+}
+
+function dedupe(bars: ChartBar[]): ChartBar[] {
+  const out: ChartBar[] = [];
+  for (const b of bars) {
+    if (out.length && out[out.length - 1].time >= b.time) out[out.length - 1] = { ...b, time: out[out.length - 1].time };
+    else out.push(b);
+  }
+  return out;
+}
