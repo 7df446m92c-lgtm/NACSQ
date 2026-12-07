@@ -1028,7 +1028,6 @@ tr.sel {
 @media (max-width: 760px) {
   .layout {
     grid-template-columns: minmax(0, 1fr);
-    padding: 8px 16px;
   }
   .col-right {
     grid-template-columns: minmax(0, 1fr);
@@ -1054,5 +1053,49 @@ tr.sel {
   }
   .away-grid {
     grid-template-columns: 1fr;
+  }
+
+  /* 휴대폰: 상단 바를 두 칸 격자로 접어 화면 밖으로 밀리지 않게 */
+  .topbar {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+    gap: 8px 0;
+    padding: calc(8px + env(safe-area-inset-top)) calc(12px + env(safe-area-inset-right)) 10px
+      calc(12px + env(safe-area-inset-left));
+  }
+  .brand {
+    grid-column: 1 / -1;
+    border-right: 0;
+    padding-right: 0;
+    margin-right: 0;
+  }
+  .brand-sub {
+    white-space: normal;
+  }
+  .tb-block {
+    padding: 4px 8px;
+    border-right: 0;
+    border-top: 1px solid rgba(242, 196, 109, 0.08);
+    white-space: normal;
+    justify-content: flex-start;
+  }
+  .tb-account {
+    margin-left: 0;
+    text-align: left;
+    align-items: flex-start;
+  }
+  .layout {
+    padding: 8px calc(10px + env(safe-area-inset-right)) calc(16px + env(safe-area-inset-bottom))
+      calc(10px + env(safe-area-inset-left));
+  }
+  .stock-table {
+    max-height: 320px;
+  }
+  /* iOS가 입력칸을 누를 때 화면을 확대하지 않도록 16px 이상 */
+  input,
+  select,
+  .field input,
+  .feed-filters input {
+    font-size: 16px;
   }
 }
