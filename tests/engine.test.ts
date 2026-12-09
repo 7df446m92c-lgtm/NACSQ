@@ -11,10 +11,11 @@ describe('엔진', () => {
   it('첫 실행: 직전 정규장 종가가 V5 기준가다', async () => {
     const e = await Engine.open(new MemoryKV(), { now: kst('2026-12-05T14:00:00'), seed: SEED });
     expect(e.meta.lastHistDay).toBe('2026-12-04');
-    // 토요일이라 가격은 기준가 그대로
+    // 공식 종가(정규장 16:00 ET)가 기준가. 토요일 시세는 금요일 애프터마켓 마지막 가격이다.
     const snap = e.snapshot(kst('2026-12-05T14:00:00'));
-    snap.quotes.forEach((q, i) => expect(q.price).toBeCloseTo(COMPANIES[i].price, 2));
-    expect(snap.index.level).toBeCloseTo(4960, 0);
+    snap.quotes.forEach((q, i) => expect(q.prev).toBeCloseTo(COMPANIES[i].price, 2));
+    snap.quotes.forEach((q, i) => expect(Math.abs(q.price / COMPANIES[i].price - 1)).toBeLessThan(0.15));
+    expect(snap.index.prev).toBeCloseTo(4960, 0);
     expect(snap.session).toBe('closed');
   });
 
@@ -78,7 +79,62 @@ describe('엔진', () => {
     expect(e.account.positions.HELX).toBeUndefined();
   });
 
-  it('데이·프리마켓 시장가 거부, 공매도 거부', async () => {
+  it('나이트 세션: 시장가 거부, ±10% 밖 지정가 거부, 미체결은 데이 세션 시작 때 자동 취소', async () => {
+    const t0 = kst('2026-12-07T12:00:00'); // 나이트 세션
+    const e = await Engine.open(new MemoryKV(), { now: t0, seed: SEED });
+    const snap = e.tick(t0);
+    expect(snap.session).toBe('night');
+    const px = snap.quotes.find((q) => q.ticker === 'STRK')!.price;
+    expect(e.place({ ticker: 'STRK', side: 'buy', type: 'market', qty: 1 }, t0).order.reason).toMatch(/지정가/);
+    expect(e.place({ ticker: 'STRK', side: 'buy', type: 'limit', qty: 1, limit: px * 0.85 }, t0).order.reason).toMatch(/±10%/);
+    const o = e.place({ ticker: 'STRK', side: 'buy', type: 'limit', qty: 1, limit: Math.round(px * 0.91 * 100) / 100 }, t0).order;
+    expect(o.status).toBe('open');
+    expect(o.night).toBe(true);
+    const g = e.place({ ticker: 'STRK', side: 'buy', type: 'limit', qty: 1, limit: Math.round(px * 0.91 * 100) / 100, tif: 'GTC' }, t0).order;
+    const t1 = kst('2026-12-07T18:10:00'); // 프리마켓
+    for (let t = t0 + 1000; t <= t1; t += 60_000) e.tick(t);
+    e.tick(t1);
+    const after = e.account.orders.find((x) => x.id === o.id)!;
+    if (after.status !== 'filled') {
+      expect(after.status).toBe('expired');
+      expect(after.reason).toMatch(/나이트/);
+    }
+    const gAfter = e.account.orders.find((x) => x.id === g.id)!;
+    expect(['open', 'filled']).toContain(gAfter.status);
+  }, 120_000);
+
+  it('나이트 세션 가격은 공식 종가 ±20% 밖으로 나가지 않는다', async () => {
+    const t0 = kst('2026-12-07T11:00:00');
+    const e = await Engine.open(new MemoryKV(), { now: t0, seed: SEED });
+    for (let t = t0; t <= kst('2026-12-07T17:59:00'); t += 5 * 60_000) {
+      const s = e.tick(t);
+      expect(s.session).toBe('night');
+      for (const q of s.quotes) {
+        const b = Math.max(0.2, 3 / q.prev);
+        expect(q.price).toBeLessThanOrEqual(Math.round(q.prev * (1 + b) * 100) / 100 + 1e-9);
+        expect(q.price).toBeGreaterThanOrEqual(Math.round(q.prev * (1 - b) * 100) / 100 - 1e-9);
+      }
+    }
+  }, 120_000);
+
+  it('애프터마켓: 시장가 거부, 지정가 체결, 데이 세션 DAY 주문은 애프터마켓 뒤 만료', async () => {
+    const t0 = kst('2026-12-08T06:30:00'); // 애프터마켓
+    const e = await Engine.open(new MemoryKV(), { now: t0, seed: SEED });
+    const snap = e.tick(t0);
+    expect(snap.session).toBe('post');
+    const q = snap.quotes.find((x) => x.ticker === 'HELX')!;
+    expect(e.place({ ticker: 'HELX', side: 'buy', type: 'market', qty: 1 }, t0).order.status).toBe('rejected');
+    const filled = e.place({ ticker: 'HELX', side: 'buy', type: 'limit', qty: 5, limit: Math.round(q.ask * 1.01 * 100) / 100 }, t0);
+    expect(filled.fills.length).toBeGreaterThan(0);
+    const low = e.place({ ticker: 'HELX', side: 'buy', type: 'limit', qty: 1, limit: Math.round(q.price * 0.97 * 100) / 100 }, t0).order;
+    const t1 = kst('2026-12-08T10:05:00'); // 휴장
+    for (let t = t0 + 1000; t <= t1; t += 60_000) e.tick(t);
+    e.tick(t1);
+    const after = e.account.orders.find((x) => x.id === low.id)!;
+    expect(['expired', 'filled']).toContain(after.status);
+  }, 120_000);
+
+  it('프리마켓 시장가 거부, 공매도 거부', async () => {
     const t0 = kst('2026-12-07T19:00:00'); // 프리마켓
     const e = await Engine.open(new MemoryKV(), { now: t0, seed: SEED });
     expect(e.place({ ticker: 'STRK', side: 'buy', type: 'market', qty: 1 }, t0).order.status).toBe('rejected');

@@ -226,8 +226,11 @@ select {
 .s-pre {
   color: var(--warn);
 }
-.s-day {
+.s-night {
   color: #9bb7ff;
+}
+.s-post {
+  color: #c9a3ff;
 }
 .s-closed {
   color: var(--muted);

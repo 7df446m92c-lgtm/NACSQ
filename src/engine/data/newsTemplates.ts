@@ -209,7 +209,8 @@ export const MACRO_NEWS: MacroTemplate[] = [
 
 /** 시황 문장 조각 */
 export const MARKET_OPEN_LINES = {
-  day: ['데이마켓 개장', '데이마켓 문 열었다'],
+  night: ['나이트 세션 개장', '23시간 거래 나이트 세션 시작'],
   pre: ['프리마켓 개장', '프리마켓 시작'],
   regular: ['정규장 개장', '정규장 시작'],
+  post: ['애프터마켓 개장', '애프터마켓 시작'],
 };

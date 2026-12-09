@@ -89,8 +89,10 @@ function timeWeight(t: number, session: Session): number {
       return 1.9;
     case 'pre':
       return 1.3;
-    case 'day':
-      return 0.8;
+    case 'post':
+      return 1.2; // 실적 발표가 몰리는 시간
+    case 'night':
+      return 0.7;
     default:
       return 0.4;
   }

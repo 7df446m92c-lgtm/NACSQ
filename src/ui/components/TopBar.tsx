@@ -3,10 +3,11 @@ import { EXCHANGE, EXCHANGE_KO, INDEX_NAME, INDEX_NAME_KO } from '../../engine/d
 import { clock, countdown, int, pp, price, tone } from '../format';
 
 const SESSION_HINT: Record<string, string> = {
-  day: '데이마켓 · 지정가만',
-  pre: '프리마켓 · 지정가만, 밴드 안',
-  regular: '정규장',
-  closed: '장 마감',
+  night: '나이트 · 지정가만, ±10% 안 · 04시 미체결 취소',
+  pre: '데이 세션 · 지정가만, 밴드 안',
+  regular: '정규장 · 공식 종가 16시',
+  post: '애프터마켓 · 지정가만, 밴드 안',
+  closed: '장 마감 · 다음 세션은 나이트',
 };
 
 export function TopBar({ snap, offset, memory }: { snap: Snapshot; offset: number; memory: boolean }) {

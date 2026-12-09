@@ -11,6 +11,8 @@ import {
   MIN,
   OPEN_BARS_PER_YEAR,
   SESSION_BARS,
+  SESSION_VOLUME_SHARE,
+  nightBandPct,
   SESSION_LABEL,
   TICKS_PER_BAR,
   barStart,
@@ -117,6 +119,25 @@ function addPending(pending: Record<string, number>, target: number, tau: number
   pending[key] = (pending[key] ?? 0) + amount;
 }
 
+const SESSION_OPEN_BODY: Record<Session, string> = {
+  night: '23시간 거래의 나이트 세션. 지정가만 받고(현재가 ±10% 안), 공식 종가 ±20% 밖으로는 체결되지 않는다. 미체결 주문은 04:00(ET)에 자동 취소된다. 호가가 아주 얇다.',
+  pre: '데이 세션 시작. 프리마켓은 지정가만 받고, 밴드 밖 주문은 거부된다.',
+  regular: '정규장이 열렸다. 장외 뉴스가 시가에 반영된다.',
+  post: '정규장 공식 종가가 확정됐다. 애프터마켓은 지정가만 받고 20:00(ET)까지 이어진다.',
+  closed: '',
+};
+
+/** 세션별 장외 뉴스 반영 속도, 고유 잡음 배율 */
+const NEWS_PHI: Record<Session, number> = { night: 0.4, pre: 0.5, regular: 1, post: 0.5, closed: 0 };
+const THIN_MUL: Record<Session, number> = { night: 1.25, pre: 1.15, regular: 1, post: 1.15, closed: 1 };
+
+/** 나이트 세션 고정 밴드 안으로 */
+function clampNight(price: number, refClose: number): number {
+  if (!(refClose > 0)) return price;
+  const b = nightBandPct(refClose);
+  return Math.min(round2(refClose * (1 + b)), Math.max(round2(refClose * (1 - b)), price));
+}
+
 /** 고유 변동성 중 뉴스가 아닌 잡음 몫 (나머지는 뉴스가 채운다) */
 const IDIO_NOISE = 0.8;
 
@@ -140,7 +161,7 @@ export function simulateBar(state: MarketState, ctx: StaticCtx, bar: number, opt
   if (rawSession !== 'closed' && si.tradingDay !== state.tradingDay) {
     startTradingDay(state, si.tradingDay!);
   }
-  const cbClosed = rawSession === 'regular' && state.cb.closedForDay && state.cb.day === si.tradingDay;
+  const cbClosed = (rawSession === 'regular' || rawSession === 'post') && state.cb.closedForDay && state.cb.day === si.tradingDay;
   const session: Session = cbClosed ? 'closed' : rawSession;
   if (rawSession !== 'closed' && rawSession !== state.lastSession && !cbClosed) {
     const chg = state.index.prevClose > 0 ? state.index.level / state.index.prevClose - 1 : 0;
@@ -149,7 +170,7 @@ export function simulateBar(state: MarketState, ctx: StaticCtx, bar: number, opt
       category: 'market',
       source: 'NACSQ 시황',
       headline: `${SESSION_LABEL[rawSession]} 개장 · NACSQ Composite ${state.index.level.toFixed(2)} (${pct(chg)})`,
-      body: rawSession === 'regular' ? '정규장이 열렸다. 장외 뉴스가 시가에 반영된다.' : rawSession === 'day' ? '데이마켓은 지정가 주문만 받는다. 호가가 얇다.' : '프리마켓은 지정가만 받고, LULD 밴드 밖 주문은 거부된다.',
+      body: SESSION_OPEN_BODY[rawSession],
       certainty: '공식',
     });
   }
@@ -233,7 +254,7 @@ export function simulateBar(state: MarketState, ctx: StaticCtx, bar: number, opt
     const cUno = lnUno - state.lastOpenLnUno;
     state.lastOpenLnVib = lnVib;
     state.lastOpenLnUno = lnUno;
-    const phi = session === 'regular' ? 1 : 0.5;
+    const phi = NEWS_PHI[session];
     const irng = Rng.of(seed, STREAM.idio, bar);
     for (let i = 0; i < N; i++) {
       const s = state.stocks[i];
@@ -244,7 +265,7 @@ export function simulateBar(state: MarketState, ctx: StaticCtx, bar: number, opt
       for (const [k, g] of ctx.sectorLoads[i]) sec += g * eS[k];
       let comm = ctx.vibE[i] * cVib + ctx.unoE[i] * cUno;
       if (COMPANIES[i].ticker === 'BRAY' && cUno > 0.01) comm += 0.15 * cUno;
-      const thin = session === 'regular' ? 1 : 1.15;
+      const thin = THIN_MUL[session];
       const r =
         ctx.beta[i] * M +
         sec +
@@ -290,7 +311,7 @@ export function simulateBar(state: MarketState, ctx: StaticCtx, bar: number, opt
     // 바 거래량
     const minuteOfSession = (t0 - si.start) / MIN;
     const uShape = session === 'regular' ? (minuteOfSession < 30 || si.end - t0 <= 30 * MIN ? 1.8 : 0.85) : 1;
-    const share = session === 'regular' ? 0.75 : session === 'pre' ? 0.15 : 0.1;
+    const share = SESSION_VOLUME_SHARE[session];
     for (let i = 0; i < N; i++) {
       const daily = ctx.floatShares[i] * ctx.turnover[i];
       const act = 1 + 25 * Math.abs(rBar[i]) * Math.sqrt(SESSION_BARS[session]);
@@ -320,7 +341,8 @@ export function simulateBar(state: MarketState, ctx: StaticCtx, bar: number, opt
       ticks.push(new Float32Array(TICKS_PER_BAR));
       halted.push(new Uint8Array(TICKS_PER_BAR));
     }
-    const luldOn = session === 'day' || session === 'regular';
+    const luldOn = session === 'regular';
+    const night = session === 'night';
     const sumDisp = new Float64Array(N);
     const cntDisp = new Int32Array(N);
     let cbHaltUntil = state.cb.haltUntil;
@@ -341,6 +363,7 @@ export function simulateBar(state: MarketState, ctx: StaticCtx, bar: number, opt
             s.refAvg = round2(Math.exp(paths[i][k]));
           }
           disp = Math.max(0.01, round2(Math.exp(paths[i][k])));
+          if (night) disp = clampNight(disp, s.prevClose);
           if (luldOn && s.refAvg > 0) {
             const band = luldBand(ctx, i, s.refAvg);
             if (Math.abs(disp / s.refAvg - 1) > band) {
@@ -411,7 +434,8 @@ export function simulateBar(state: MarketState, ctx: StaticCtx, bar: number, opt
     for (let i = 0; i < N; i++) {
       const s = state.stocks[i];
       const o = s.display;
-      const c = s.haltUntil > t1 ? o : Math.max(0.01, round2(Math.exp(s.lnP)));
+      let c = s.haltUntil > t1 ? o : Math.max(0.01, round2(Math.exp(s.lnP)));
+      if (session === 'night') c = clampNight(c, s.prevClose);
       const sd = ctx.totalVol[i] * Math.sqrt(varfrac) * 0.5;
       const h = round2(Math.max(o, c) * Math.exp(Math.abs(lrng.normal()) * sd));
       const l = round2(Math.min(o, c) * Math.exp(-Math.abs(lrng.normal()) * sd));
@@ -456,7 +480,7 @@ export function simulateBar(state: MarketState, ctx: StaticCtx, bar: number, opt
         time: h.from,
         category: 'market',
         source: 'NACSQ 시황',
-        headline: h.stock >= 0 ? `${name} 변동성 완화 장치(LULD) 발동, 5분간 거래 정지` : `${h.reason} 발동 · ${h.reason.endsWith('3단계') ? '오늘 정규장 거래 종료' : '15분간 전 종목 거래 정지'}`,
+        headline: h.stock >= 0 ? `${name} 변동성 완화 장치(LULD) 발동, 5분간 거래 정지` : `${h.reason} 발동 · ${h.reason.endsWith('3단계') ? '오늘 거래 종료(애프터마켓 포함)' : '15분간 전 종목 거래 정지'}`,
         body: h.stock >= 0 ? '직전 5분 평균가 대비 밴드를 15초 넘게 벗어났다.' : 'NACSQ Composite가 전일 종가 대비 크게 떨어졌다.',
         certainty: '공식',
         importance: h.stock >= 0 ? 2 : 3,
@@ -484,8 +508,7 @@ export function simulateBar(state: MarketState, ctx: StaticCtx, bar: number, opt
     }
   }
 
-  state.lastSession = session === 'closed' && rawSession === 'regular' ? 'regular' : rawSession;
-  if (cbClosed) state.lastSession = 'regular';
+  state.lastSession = rawSession;
   state.bar = bar + 1;
 
   // ── J. NUX Space ──

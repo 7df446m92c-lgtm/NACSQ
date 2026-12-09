@@ -1,10 +1,14 @@
 // 계좌와 주문 (엔진 8장 [확정]).
 // 1억 NUD, 현금 계좌만(신용·옵션·공매도 없음). 수수료 0.015%, 매도 거래세 0.18%.
 // 매수는 매도호가, 매도는 매수호가에 체결. 호가 잔량만큼 체결되고, 큰 주문은 잔량이 다시 차는 대로 나눠 체결.
-// 데이·프리마켓은 지정가만. 프리마켓은 LULD 밴드 밖 주문 거부. 정지 중 주문은 받아 두고 재개 때 체결.
+// 시장가는 정규장만. 나이트·프리·애프터마켓은 지정가만(나스닥 23시간 거래 방식).
+// 프리·애프터마켓은 LULD 밴드 밖 주문 거부, 나이트 세션은 현재가 ±10%(최소 0.50) 밖 지정가 거부.
+// 나이트 세션 주문(장 닫힌 시간에 낸 주문 포함)은 나이트 세션에서만 체결되고, DAY 주문이면 04:00(ET)에 자동 취소.
+// 데이 세션 DAY 주문은 프리·정규·애프터마켓 동안 유효하고 애프터마켓이 끝나면 만료. GTC는 모든 세션에서 유효.
+// 정지 중 주문은 받아 두고 재개 때 체결.
 
 import { COMPANIES, TICKER_INDEX } from './data/companies';
-import type { Session } from './calendar';
+import { isDaySession, nightCollarPct, type Session } from './calendar';
 import type { Book } from './book';
 
 export const START_CASH = 100_000_000;
@@ -35,6 +39,8 @@ export interface Order {
   reason?: string;
   /** 같은 잔량 슬롯에서 두 번 체결하지 않도록 */
   lastSlot?: number;
+  /** 나이트 세션 주문인가 (나이트 세션이나 장 닫힌 시간에 접수) */
+  night?: boolean;
 }
 
 export interface Fill {
@@ -150,6 +156,7 @@ export function placeOrder(acc: Account, req: PlaceRequest, m: MarketContext): {
     tradingDay: m.tradingDay,
     avgPrice: 0,
     reserved: 0,
+    night: m.session === 'night' || m.session === 'closed',
   };
   const reject = (reason: string) => {
     order.status = 'rejected';
@@ -163,10 +170,15 @@ export function placeOrder(acc: Account, req: PlaceRequest, m: MarketContext): {
   const q = m.quote(i);
   if (order.type === 'market') {
     if (m.session === 'closed') return reject('장이 닫혀 있어 시장가 주문을 받을 수 없습니다');
-    if (m.session === 'day' || m.session === 'pre') return reject('데이마켓·프리마켓은 지정가 주문만 받습니다');
+    if (m.session !== 'regular') return reject('나이트 세션·프리마켓·애프터마켓은 지정가 주문만 받습니다');
   }
-  if (order.type === 'limit' && m.session === 'pre' && q.ref > 0) {
-    if (Math.abs(order.limit! / q.ref - 1) > q.band) return reject(`프리마켓 LULD 밴드(±${Math.round(q.band * 100)}%) 밖 주문입니다`);
+  if (order.type === 'limit' && (m.session === 'pre' || m.session === 'post') && q.ref > 0) {
+    const name = m.session === 'pre' ? '프리마켓' : '애프터마켓';
+    if (Math.abs(order.limit! / q.ref - 1) > q.band) return reject(`${name} LULD 밴드(±${Math.round(q.band * 100)}%) 밖 주문입니다`);
+  }
+  if (order.type === 'limit' && m.session === 'night' && q.price > 0) {
+    const c = nightCollarPct(q.price);
+    if (Math.abs(order.limit! / q.price - 1) > c + 1e-9) return reject(`나이트 세션은 현재가 ±${Math.round(c * 100)}% 안 지정가만 받습니다`);
   }
   if (order.side === 'buy') {
     const px = order.type === 'limit' ? order.limit! : q.ask * 1.03;
@@ -279,7 +291,7 @@ export function processTick(acc: Account, m: MarketContext, tickTime: number): F
   const out: Fill[] = [];
   for (const o of acc.orders) {
     if (o.status !== 'open' || o.activeFrom > tickTime) continue;
-    if (o.tif === 'DAY' && o.tradingDay && m.tradingDay && o.tradingDay < m.tradingDay) continue;
+    if (!eligible(o, m.session, m.tradingDay)) continue;
     out.push(...tryFill(acc, o, TICKER_INDEX[o.ticker], m, tickTime));
   }
   return out;
@@ -299,7 +311,7 @@ export function processBarSummary(
   const out: Fill[] = [];
   for (const o of acc.orders) {
     if (o.status !== 'open' || o.activeFrom > barEnd) continue;
-    if (o.tif === 'DAY' && o.tradingDay && tradingDay && o.tradingDay < tradingDay) continue;
+    if (!eligible(o, session, tradingDay)) continue;
     const i = TICKER_INDEX[o.ticker];
     const b = bars[i];
     if (o.type === 'market') {
@@ -331,16 +343,32 @@ function fillAll(acc: Account, o: Order, price: number, time: number): Fill[] {
   return [applyFill(acc, o, qty, price, time)];
 }
 
-/** 거래일 정규장이 끝나면 그날 DAY 주문 만료 */
-export function expireDayOrders(acc: Account, day: string): Order[] {
+/** 이 세션에서 체결 대상인 주문인가 */
+function eligible(o: Order, session: Session, tradingDay: string | null): boolean {
+  if (o.tif === 'DAY' && o.tradingDay && tradingDay && o.tradingDay < tradingDay) return false;
+  if (o.tif === 'DAY' && session === 'night' && !o.night) return false;
+  if (o.tif === 'DAY' && isDaySession(session) && o.night) return false;
+  return true;
+}
+
+/**
+ * 세션이 바뀔 때 주문 정리.
+ * - 데이 세션이 시작되면 나이트 세션 DAY 주문 취소 (나스닥: 나이트 주문은 04:00에 취소)
+ * - 나이트 세션이나 휴장에 들어서면 지난 거래일 데이 세션 DAY 주문 만료 (애프터마켓 종료)
+ * nextTradingDay: 지금 거래일, 장이 닫혀 있으면 다음 거래일
+ */
+export function rollOrders(acc: Account, session: Session, nextTradingDay: string | null): Order[] {
   const out: Order[] = [];
   for (const o of acc.orders) {
-    if (o.status === 'open' && o.tif === 'DAY' && o.tradingDay !== null && o.tradingDay <= day) {
-      o.status = 'expired';
-      o.reason = '당일 주문 만료';
-      releaseReserve(acc, o);
-      out.push(o);
-    }
+    if (o.status !== 'open' || o.tif !== 'DAY') continue;
+    let reason = '';
+    if (o.night && isDaySession(session)) reason = '나이트 세션 종료(ET 04:00) 미체결 자동 취소';
+    else if (!o.night && !isDaySession(session) && o.tradingDay !== null && nextTradingDay !== null && o.tradingDay < nextTradingDay) reason = '당일 주문 만료';
+    if (!reason) continue;
+    o.status = 'expired';
+    o.reason = reason;
+    releaseReserve(acc, o);
+    out.push(o);
   }
   return out;
 }
