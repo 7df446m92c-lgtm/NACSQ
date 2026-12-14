@@ -1,0 +1,298 @@
+// 종목 정보 (토스증권 종목 상세 구성 참고): 투자 지표 · 실적 · 애널리스트 의견 · 기업 개요 · 일정 · 관련 종목
+import { useEffect, useMemo, useState } from 'react';
+import { COMPANIES, SECTORS, TICKER_INDEX } from '../../engine/data/companies';
+import { RELATIONS, type RelType } from '../../engine/data/world';
+import { upcomingFor } from '../../engine/events';
+import type { Quote } from '../../engine/engine';
+import type { NewsItem } from '../../engine/types';
+import type { EngineView } from '../useEngine';
+import { big, hm, pp, price, tone } from '../format';
+import { fundamentals } from './fundamentals';
+import { KIND_LABEL } from './NuxCalendar';
+import { useOpenNews } from './NewsDetail';
+
+const REL: Record<RelType, string> = {
+  competition: '경쟁사',
+  supplier: '공급사',
+  logistics: '물류',
+  credit: '금융',
+  substitution: '대체재',
+  customer: '고객사',
+  risk_demand: '위기 수요',
+};
+
+type Tab = 'metric' | 'earn' | 'analyst' | 'about';
+const TABS: { k: Tab; label: string }[] = [
+  { k: 'metric', label: '투자 지표' },
+  { k: 'earn', label: '실적' },
+  { k: 'analyst', label: '애널리스트 의견' },
+  { k: 'about', label: '기업 개요' },
+];
+
+const pct = (v: number, d = 1) => (Number.isFinite(v) ? `${(v * 100).toFixed(d)}%` : '—');
+const x = (v: number) => (Number.isFinite(v) && v > 0 ? `${v.toFixed(1)}배` : '—');
+
+export function StockInfo({ eng, q, news, open }: { eng: EngineView; q: Quote; news: NewsItem[]; open: (t: string) => void }) {
+  const snap = eng.snap!;
+  const openNews = useOpenNews();
+  const c = COMPANIES[TICKER_INDEX[q.ticker]];
+  const shares = q.cap / q.price;
+  const [tab, setTab] = useState<Tab>('metric');
+  const [earnKey, setEarnKey] = useState<'revenue' | 'op' | 'net'>('revenue');
+  const f = useMemo(() => fundamentals(q.ticker, q.price, q.fair, shares, snap.now), [q.ticker, Math.round(q.price * 10), Math.round(q.fair * 10), Math.floor(snap.now / 86400_000)]);
+
+  // 52주 최고·최저
+  const [w52, setW52] = useState<{ hi: number; lo: number } | null>(null);
+  useEffect(() => {
+    let alive = true;
+    eng.request({ kind: 'chart', target: q.ticker, tf: '1d' }).then((r) => {
+      if (!alive || r.kind !== 'chart' || !r.bars.length) return;
+      const last = r.bars.slice(-252);
+      setW52({ hi: Math.max(...last.map((b) => b.high)), lo: Math.min(...last.map((b) => b.low)) });
+    });
+    return () => {
+      alive = false;
+    };
+  }, [q.ticker, eng.request]);
+
+  const capRank = [...snap.quotes].sort((a, b) => b.cap - a.cap).findIndex((o) => o.ticker === q.ticker) + 1;
+  const upcoming = useMemo(() => upcomingFor(q.ticker, snap.now).slice(0, 4), [q.ticker, Math.floor(snap.now / 60_000)]);
+  const pastEarn = news.filter((n) => n.eventPhase === 'result' && n.eventId?.startsWith(`earn-${q.ticker}-`)).slice(0, 4);
+  const rels = RELATIONS.filter((r) => r.from === q.ticker || r.to === q.ticker).map((r) => ({ other: r.from === q.ticker ? r.to : r.from, type: r.type }));
+  const peers = snap.quotes.filter((o) => o.ticker !== q.ticker && COMPANIES[TICKER_INDEX[o.ticker]].sector === c.sector).sort((a, b) => b.cap - a.cap);
+
+  const hi = w52 ? Math.max(w52.hi, q.high) : q.high;
+  const lo = w52 ? Math.min(w52.lo, q.low) : q.low;
+  const pos = hi > lo ? (q.price - lo) / (hi - lo) : 0.5;
+  const qs = f.quarters;
+  const qmax = Math.max(...qs.map((v) => Math.abs(v[earnKey])));
+  const a = f.analysts;
+  const upside = a.target / q.price - 1;
+
+  return (
+    <>
+      <section className="hud-panel si-price">
+        <h3>
+          <b>//</b> 시세
+        </h3>
+        <div className="si-range">
+          <span className="dim small">1일</span>
+          <span className="mono small down">{price(q.low)}</span>
+          <div className="si-bar">
+            <i style={{ left: `${q.high > q.low ? ((q.price - q.low) / (q.high - q.low)) * 100 : 50}%` }} />
+          </div>
+          <span className="mono small up">{price(q.high)}</span>
+        </div>
+        <div className="si-range">
+          <span className="dim small">52주</span>
+          <span className="mono small down">{price(lo)}</span>
+          <div className="si-bar">
+            <i style={{ left: `${pos * 100}%` }} />
+          </div>
+          <span className="mono small up">{price(hi)}</span>
+        </div>
+        <dl className="si-grid">
+          <Row k="시가" v={price(q.open)} />
+          <Row k="전일 종가" v={price(q.prev)} />
+          <Row k="거래량" v={`${q.volume.toLocaleString('en-US')}주`} />
+          <Row k="거래대금" v={big(q.value)} />
+          <Row k="시가총액" v={`${big(q.cap)} · ${capRank}위`} />
+          <Row k="매수 / 매도 호가" v={`${price(q.bid)} / ${price(q.ask)}`} />
+        </dl>
+      </section>
+
+      <section className="hud-panel si-main">
+        <div className="si-tabs">
+          {TABS.map((t) => (
+            <button key={t.k} className={tab === t.k ? 'on' : ''} onClick={() => setTab(t.k)}>
+              {t.label}
+            </button>
+          ))}
+        </div>
+
+        {tab === 'metric' && (
+          <div className="si-metrics">
+            <Group title="가치평가">
+              <Row k="PER" v={x(f.per)} hint="주가 ÷ 주당순이익" />
+              <Row k="PBR" v={x(f.pbr)} hint="주가 ÷ 주당순자산" />
+              <Row k="PSR" v={x(f.psr)} hint="시가총액 ÷ 매출" />
+            </Group>
+            <Group title="수익">
+              <Row k="EPS" v={`${price(f.eps)} NUD`} />
+              <Row k="BPS" v={`${price(f.bps)} NUD`} />
+              <Row k="ROE" v={pct(f.roe, 1)} />
+            </Group>
+            <Group title="배당">
+              <Row k="배당수익률" v={f.dps > 0 ? pct(f.divYield, 2) : '배당 없음'} />
+              <Row k="주당 배당금" v={f.dps > 0 ? `${price(f.dps)} NUD` : '—'} />
+              <Row k="배당성향" v={f.dps > 0 ? pct(f.payout, 0) : '—'} />
+            </Group>
+            <Group title="재무 건전성">
+              <Row k="영업이익률" v={pct(f.opMargin, 1)} />
+              <Row k="순이익률" v={pct(f.netMargin, 1)} />
+              <Row k="부채비율" v={pct(f.debtRatio, 0)} />
+            </Group>
+          </div>
+        )}
+
+        {tab === 'earn' && (
+          <div className="si-earn">
+            <div className="seg">
+              {(['revenue', 'op', 'net'] as const).map((k) => (
+                <button key={k} className={earnKey === k ? 'on' : ''} onClick={() => setEarnKey(k)}>
+                  {k === 'revenue' ? '매출' : k === 'op' ? '영업이익' : '순이익'}
+                </button>
+              ))}
+            </div>
+            <div className="si-bars">
+              {qs.map((v, k) => {
+                const prev = qs[k - 1]?.[earnKey];
+                const g = prev ? v[earnKey] / prev - 1 : undefined;
+                return (
+                  <div key={v.label} className="si-col">
+                    <span className="mono small">{big(v[earnKey])}</span>
+                    <div className="si-colbar">
+                      <i style={{ height: `${(Math.abs(v[earnKey]) / qmax) * 100}%` }} className={k === qs.length - 1 ? 'last' : ''} />
+                    </div>
+                    <span className="dim small">{v.label}</span>
+                    {g !== undefined && <em className={`mono small ${tone(g)}`}>{pp(g * 100, 1)}</em>}
+                  </div>
+                );
+              })}
+            </div>
+            <dl className="si-grid">
+              <Row k="최근 4분기 매출" v={big(f.revenueTTM)} />
+              <Row k="최근 4분기 영업이익" v={big(f.opTTM)} />
+              <Row k="최근 4분기 순이익" v={big(f.netTTM)} />
+            </dl>
+            {pastEarn.length > 0 && (
+              <>
+                <h4 className="si-sub">지난 실적 발표 뒤 주가</h4>
+                <ul className="upcoming">
+                  {pastEarn.map((n) => (
+                    <li key={n.id} className="link" onClick={() => openNews(n)}>
+                      <span className={`mono ${tone(n.impact[q.ticker] ?? 0)}`}>{pp(n.impact[q.ticker] ?? 0, 1)}</span>
+                      <span className="hl">{n.headline}</span>
+                    </li>
+                  ))}
+                </ul>
+              </>
+            )}
+          </div>
+        )}
+
+        {tab === 'analyst' && (
+          <div className="si-analyst">
+            <div className="si-target">
+              <div>
+                <span className="dim small">목표 주가 (평균)</span>
+                <b className="mono">{price(a.target)}</b>
+                <em className={`mono ${tone(upside)}`}>현재가 대비 {pp(upside * 100, 1)}</em>
+              </div>
+              <div className="dim small">
+                최고 {price(a.high)} · 최저 {price(a.low)} · 애널리스트 {a.n}명
+              </div>
+            </div>
+            <div className="si-opinion">
+              <div className="si-stack">
+                <i className="buy" style={{ flex: a.buy }} />
+                <i className="hold" style={{ flex: a.hold }} />
+                <i className="sell" style={{ flex: a.sell }} />
+              </div>
+              <div className="small si-legend">
+                <span>
+                  <i className="buy" /> 매수 {a.buy}
+                </span>
+                <span>
+                  <i className="hold" /> 보유 {a.hold}
+                </span>
+                <span>
+                  <i className="sell" /> 매도 {a.sell}
+                </span>
+              </div>
+            </div>
+            <p className="dim small">애널리스트 목표가는 실적이 나올 때마다 바뀌어요. 투자 판단은 직접 해 주세요.</p>
+          </div>
+        )}
+
+        {tab === 'about' && (
+          <div className="si-about">
+            <p className="role">{c.role}</p>
+            <dl className="si-grid">
+              <Row k="산업" v={[SECTORS[c.sector], c.sector2 ? SECTORS[c.sector2] : ''].filter(Boolean).join(' · ')} />
+              <Row k="본사" v={c.home} />
+              <Row k="상장일" v={`RE${Number(c.listed.slice(0, 4)) - 2000}.${Number(c.listed.slice(5, 7))}.${Number(c.listed.slice(8, 10))}`} />
+              <Row k="발행주식 수" v={`${big(shares)}주`} />
+              <Row k="임직원" v={`${f.employees.toLocaleString('en-US')}명`} />
+              <Row k="시가총액 순위" v={`NACSQ ${capRank}위`} />
+            </dl>
+          </div>
+        )}
+      </section>
+
+      <section className="hud-panel si-sched">
+        <h3>
+          <b>//</b> 다가오는 일정
+        </h3>
+        <ul className="upcoming">
+          {upcoming.map((e) => (
+            <li key={e.id}>
+              <span className="mono dim">
+                {new Date(e.time + 9 * 3600_000).getUTCMonth() + 1}/{new Date(e.time + 9 * 3600_000).getUTCDate()} {hm(e.time)}
+              </span>
+              <span className={`ev-kind k-${e.kind}`}>{KIND_LABEL[e.kind]}</span>
+              <span className="hl">
+                {e.title}
+                {e.timing && <em className="dim"> · {e.timing === 'BMO' ? '장 전' : '장 후'}</em>}
+              </span>
+            </li>
+          ))}
+          {!upcoming.length && <li className="dim">4개월 안에 잡힌 일정이 없어요</li>}
+        </ul>
+      </section>
+
+      {(rels.length > 0 || peers.length > 0) && (
+        <section className="hud-panel si-peers">
+          <h3>
+            <b>//</b> 함께 보면 좋은 종목
+          </h3>
+          <div className="si-peer-list">
+            {[...rels.map((r) => ({ t: r.other, why: REL[r.type] })), ...peers.slice(0, 4).map((p) => ({ t: p.ticker, why: '같은 산업' }))]
+              .filter((v, k, arr) => arr.findIndex((o) => o.t === v.t) === k && v.t in TICKER_INDEX)
+              .slice(0, 8)
+              .map(({ t, why }) => {
+                const oq = snap.quotes[TICKER_INDEX[t]];
+                return (
+                  <button key={t} className="si-peer" onClick={() => open(t)}>
+                    <span className="dim small">{why}</span>
+                    <b>{COMPANIES[TICKER_INDEX[t]].name}</b>
+                    <span className="mono small">
+                      {price(oq.price)} <em className={tone(oq.chgPct)}>{pp(oq.chgPct)}</em>
+                    </span>
+                  </button>
+                );
+              })}
+          </div>
+        </section>
+      )}
+    </>
+  );
+}
+
+function Group({ title, children }: { title: string; children: React.ReactNode }) {
+  return (
+    <div className="si-group">
+      <h4>{title}</h4>
+      <dl className="si-grid one">{children}</dl>
+    </div>
+  );
+}
+
+function Row({ k, v, hint }: { k: string; v: string; hint?: string }) {
+  return (
+    <>
+      <dt title={hint}>{k}</dt>
+      <dd className="mono">{v}</dd>
+    </>
+  );
+}

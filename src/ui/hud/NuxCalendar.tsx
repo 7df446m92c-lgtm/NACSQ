@@ -7,6 +7,7 @@ import type { EngineView } from '../useEngine';
 import { hm, int } from '../format';
 import { Nav } from './Nav';
 import { useArchive } from './useArchive';
+import { useOpenNews } from './NewsDetail';
 
 const DAY = 86400_000;
 const KST = 9 * 3600_000;
@@ -207,6 +208,7 @@ export function NuxCalendar({ eng, open }: { eng: EngineView; open: (t: string) 
 
 function EventRow({ e, eng, info, open }: { e: CalEvent; eng: EngineView; info?: { preview?: NewsItem; result?: NewsItem }; open: (t: string) => void }) {
   const snap = eng.snap!;
+  const openNews = useOpenNews();
   const done = e.time <= snap.now;
   const res = info?.result;
   let expect: string | null = null;
@@ -230,7 +232,15 @@ function EventRow({ e, eng, info, open }: { e: CalEvent; eng: EngineView; info?:
           {e.timing && <em className="dim"> · {e.timing === 'BMO' ? '장 전' : '장 후'}</em>}
           {e.sector && e.kind === 'conference' && <em className="dim"> · {SECTORS[e.sector]}</em>}
         </div>
-        <div className="small dim">{res ? res.headline : `${e.detail}${expect ? ` · ${expect}` : ''}`}</div>
+        <div className="small dim">
+          {res ? (
+            <button className="ev-news" onClick={() => openNews(res)}>
+              {res.headline} ›
+            </button>
+          ) : (
+            `${e.detail}${expect ? ` · ${expect}` : ''}`
+          )}
+        </div>
         {e.tickers.length > 0 && e.tickers.length <= 8 && (
           <div className="ev-tk">
             {e.tickers.map((t) => (

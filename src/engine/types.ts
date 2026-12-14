@@ -186,6 +186,21 @@ export interface Post {
   badge?: string;
   /** 보유 인증: 이 종목 보유 수익률 (%) */
   hold?: number;
+  /** 거래 인증 (토스식): 구매·판매·보유 내역 */
+  proof?: TradeProof;
+  /** 말투: 토스식 / 주식 갤러리식 */
+  voice?: 'toss' | 'gall';
+}
+
+export interface TradeProof {
+  kind: 'buy' | 'sell' | 'hold';
+  shares: number;
+  /** 평균 매수가 */
+  avg: number;
+  /** 체결가(구매·판매) 또는 현재가(보유) */
+  price: number;
+  /** 손익 NUD (판매: 실현, 보유: 평가) */
+  pnl?: number;
 }
 
 export interface Bar {

@@ -89,6 +89,8 @@ export interface Quote {
   haltReason: string;
   /** 거래 열기 배수 (평소 = 1). 뉴스·실적 때 커진다 */
   heat: number;
+  /** 적정가치 (실적이 쌓이며 움직인다. 투자 지표 계산용) */
+  fair: number;
 }
 
 export interface PositionView {
@@ -470,6 +472,7 @@ export class Engine {
         halted,
         haltReason: halted ? s.haltReason || '정지' : '',
         heat: 1 + (s.volHeat ?? 0),
+        fair: Math.exp(s.lnV),
       };
     });
     const level = c && c.indexTicks && k >= 0 ? c.indexTicks[k] : this.state.index.level;
