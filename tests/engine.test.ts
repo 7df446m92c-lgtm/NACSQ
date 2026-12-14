@@ -102,3 +102,18 @@ describe('엔진', () => {
     console.log(sample.join('\n'));
   }, 120_000);
 });
+
+describe('기사·글 보관', () => {
+  it('다시 열어도 이전 기사와 글이 남는다', async () => {
+    const kv = new MemoryKV();
+    const t0 = Date.parse('2026-12-10T15:00:00Z');
+    const e = await Engine.open(kv, { now: t0, seed: 11 });
+    e.tick(t0 + 6 * 3600_000);
+    await e.save();
+    const oldest = e.news[e.news.length - 1]?.id;
+    const firstPosts = e.posts.slice(-5).map((p) => p.id);
+    const e2 = await Engine.open(kv, { now: t0 + 30 * 3600_000 });
+    expect(e2.news.some((n) => n.id === oldest)).toBe(true);
+    for (const id of firstPosts) expect(e2.posts.some((p) => p.id === id)).toBe(true);
+  });
+});
