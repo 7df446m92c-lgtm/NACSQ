@@ -31,6 +31,8 @@ export interface StockState {
   moveFlag: number;
   /** 가장 최근 직접 뉴스 제목 (시황 설명용) */
   lastHeadline: string;
+  /** 거래량 열기: 뉴스·실적 같은 사건이 생기면 올라가고 장중에 식는다 (거래량 배수 = 1 + 열기) */
+  volHeat?: number;
 }
 
 export interface CommodityState {
@@ -84,6 +86,10 @@ export interface Schedule {
   rdaGuidanceAt: number;
   /** 후속 뉴스 (루머 부인 등) */
   followUps: FollowUp[];
+  /** 연합준비은행 기준금리 (%) */
+  policyRate?: number;
+  /** 다음 금리 결정 컨센서스 (예고 기사 때 정함) */
+  rateConsensus?: { id: string; move: number } | null;
 }
 
 export interface FollowUp {
@@ -136,6 +142,8 @@ export interface MarketState {
   schedule: Schedule;
   newsSeq: number;
   postSeq: number;
+  /** 최근 NUX Space 글 문장 해시 (같은 글이 또 올라오지 않게) */
+  recentPostKeys?: number[];
 }
 
 export interface NewsItem {
@@ -151,6 +159,9 @@ export interface NewsItem {
   certainty: '공식' | '보도' | '루머';
   importance: 1 | 2 | 3;
   arc?: string;
+  /** NUX Calendar 일정과 연결 */
+  eventId?: string;
+  eventPhase?: 'preview' | 'result';
 }
 
 export interface Comment {

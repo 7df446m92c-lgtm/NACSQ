@@ -874,3 +874,462 @@ body {
     order: 9;
   }
 }
+
+/* ── 탭 ── */
+.hud-nav {
+  display: flex;
+  gap: 4px;
+  font-family: var(--mono);
+  font-size: 11.5px;
+  letter-spacing: 0.12em;
+}
+.hud-nav a {
+  padding: 6px 14px;
+  color: var(--hud);
+  text-decoration: none;
+  border: 1px solid var(--hud-faint);
+  background: rgba(108, 200, 255, 0.04);
+  clip-path: polygon(8px 0, 100% 0, calc(100% - 8px) 100%, 0 100%);
+}
+.hud-nav a.on {
+  color: #fff;
+  background: rgba(108, 200, 255, 0.18);
+  border-color: var(--hud);
+  text-shadow: 0 0 8px var(--hud);
+}
+.hud-top .hud-nav {
+  grid-column: 2;
+  grid-row: 2;
+  justify-self: center;
+}
+.hud-top .hud-compass {
+  grid-column: 2;
+  grid-row: 1;
+}
+.hud-top .hud-clock {
+  grid-column: 3;
+  grid-row: 1 / span 2;
+}
+.detail-nav {
+  display: flex;
+  justify-content: flex-end;
+  margin-bottom: 10px;
+}
+.page-top {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 12px;
+  padding-bottom: 12px;
+  border-bottom: 1px solid var(--hud-faint);
+}
+.small-logo {
+  font-size: 24px;
+  letter-spacing: 0.18em;
+}
+.upcoming {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  font-size: 12px;
+}
+.upcoming li {
+  display: flex;
+  gap: 6px;
+  align-items: baseline;
+  padding: 4px 0;
+  border-bottom: 1px dashed rgba(108, 200, 255, 0.08);
+}
+.upcoming .hl {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.hud-panel h3 a {
+  color: var(--hud);
+  text-decoration: none;
+}
+.ev-kind {
+  flex: none;
+  font-size: 10.5px;
+  padding: 0 5px;
+  border-radius: 2px;
+  border: 1px solid currentColor;
+  white-space: nowrap;
+}
+.ev-kind.k-earnings {
+  color: var(--amber);
+}
+.ev-kind.k-macro {
+  color: #7fe0c4;
+}
+.ev-kind.k-rate,
+.ev-kind.k-minutes {
+  color: #ff8fb1;
+}
+.ev-kind.k-company,
+.ev-kind.k-conference {
+  color: #b9a4ff;
+}
+.ev-kind.k-commodity {
+  color: #f2c46d;
+}
+.co-events {
+  margin-top: 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+/* ── NUX Space ── */
+.nux-grid,
+.cal-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 320px;
+  gap: 16px;
+  margin-top: 14px;
+  align-items: start;
+}
+.cal-grid {
+  grid-template-columns: 320px minmax(0, 1fr);
+}
+.nux-tabs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  margin-bottom: 8px;
+}
+.nux-tabs button,
+.week-nav button,
+.month-nav button,
+.more {
+  background: rgba(108, 200, 255, 0.05);
+  border: 1px solid var(--hud-faint);
+  color: #d6ecff;
+  padding: 4px 12px;
+  border-radius: 2px;
+}
+.nux-tabs button.on {
+  border-color: var(--hud);
+  color: #fff;
+  background: rgba(108, 200, 255, 0.18);
+}
+.nux-filters {
+  display: flex;
+  gap: 6px;
+  margin-bottom: 8px;
+}
+.nux-filters select,
+.nux-filters input,
+.cal-filters select {
+  background: rgba(5, 20, 45, 0.8);
+  border: 1px solid var(--hud-faint);
+  color: #d6ecff;
+  padding: 5px 8px;
+  border-radius: 2px;
+  min-width: 0;
+}
+.nux-filters input {
+  flex: 1;
+}
+.nux-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+.nux-row {
+  border-bottom: 1px solid rgba(108, 200, 255, 0.08);
+}
+.nux-line {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) 130px 64px 34px;
+  gap: 8px;
+  align-items: center;
+  padding: 7px 4px;
+  cursor: pointer;
+  font-size: 13px;
+}
+.nux-line:hover {
+  background: rgba(108, 200, 255, 0.05);
+}
+.nux-row.best .nux-title {
+  font-weight: 600;
+  color: #fff;
+}
+.nux-title {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.nux-row.open .nux-title {
+  white-space: normal;
+}
+.nux-title .cnt {
+  font-style: normal;
+  color: var(--amber);
+  font-size: 12px;
+}
+.nux-line .author {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 12px;
+}
+.nux-time,
+.nux-up {
+  font-size: 11.5px;
+  text-align: right;
+}
+.nux-up {
+  color: var(--up);
+}
+.nux-body {
+  padding: 4px 10px 12px 14px;
+  border-left: 2px solid var(--hud-dim);
+  margin: 0 0 8px 6px;
+}
+.nux-body > p {
+  font-size: 14px;
+  margin: 6px 0;
+}
+.nux-body .post-foot {
+  display: flex;
+  gap: 12px;
+  align-items: center;
+  flex-wrap: wrap;
+}
+.more {
+  display: block;
+  width: 100%;
+  margin-top: 10px;
+  padding: 8px;
+}
+.rank {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  font-size: 12.5px;
+}
+.rank li {
+  display: flex;
+  gap: 6px;
+  align-items: baseline;
+  padding: 5px 0;
+  border-bottom: 1px dashed rgba(108, 200, 255, 0.08);
+  cursor: pointer;
+}
+.rank li .dim {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  flex: 1;
+}
+.rank li i {
+  font-style: normal;
+  color: var(--amber);
+  width: 16px;
+}
+.rank li em {
+  font-style: normal;
+  margin-left: 6px;
+}
+.nux-side {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+.nux-note {
+  line-height: 1.6;
+}
+
+/* ── NUX Calendar ── */
+.cal-side {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+.month {
+  display: grid;
+  grid-template-columns: repeat(7, 1fr);
+  gap: 2px;
+  text-align: center;
+  font-size: 12px;
+}
+.month > b {
+  font-weight: 500;
+  color: var(--hud-dim);
+  padding: 2px 0;
+}
+.mday {
+  position: relative;
+  background: rgba(108, 200, 255, 0.03);
+  border: 1px solid transparent;
+  color: #d6ecff;
+  padding: 6px 0 14px;
+  font-family: var(--mono);
+}
+.mday.out {
+  opacity: 0.35;
+}
+.mday.wk {
+  border-color: var(--hud-dim);
+  background: rgba(108, 200, 255, 0.1);
+}
+.mday.today {
+  color: var(--amber);
+  font-weight: 700;
+}
+.mday i {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 1px;
+  font-style: normal;
+  font-size: 9.5px;
+  color: var(--hud);
+}
+.mday i.earn {
+  color: var(--amber);
+}
+.mday i.big {
+  color: #ff8fb1;
+}
+.month-nav,
+.week-nav {
+  display: flex;
+  gap: 6px;
+  margin-top: 8px;
+  align-items: center;
+  flex-wrap: wrap;
+}
+.week-nav {
+  margin: 0 0 10px;
+}
+.week-nav b {
+  font-family: var(--mono);
+  margin: 0 8px;
+}
+.cal-filters {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  font-size: 12.5px;
+}
+.cal-day {
+  border: 1px solid var(--hud-faint);
+  border-radius: 2px;
+  margin-bottom: 8px;
+  background: rgba(10, 25, 55, 0.2);
+}
+.cal-day.today {
+  border-color: var(--amber);
+}
+.cal-date {
+  padding: 6px 10px;
+  border-bottom: 1px solid var(--hud-faint);
+  display: flex;
+  gap: 6px;
+  align-items: center;
+}
+.cal-day ul {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+.cal-empty {
+  padding: 6px 10px;
+}
+.ev {
+  display: grid;
+  grid-template-columns: 46px auto minmax(0, 1fr);
+  gap: 8px;
+  align-items: start;
+  padding: 7px 10px;
+  border-bottom: 1px dashed rgba(108, 200, 255, 0.07);
+  font-size: 13px;
+}
+.ev.done {
+  opacity: 0.8;
+}
+.ev.imp-3 .ev-title {
+  font-weight: 600;
+  color: #fff;
+}
+.ev-time {
+  font-size: 12px;
+  color: #bcdcff;
+}
+.ev-title em {
+  font-style: normal;
+  font-weight: 400;
+}
+.ev-tk {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  margin-top: 3px;
+  align-items: center;
+  font-size: 12px;
+}
+
+@media (max-width: 900px) {
+  .hud-top {
+    grid-template-columns: 1fr auto;
+  }
+  .hud-top .hud-nav {
+    grid-column: 1 / -1;
+    grid-row: 2;
+    justify-self: stretch;
+  }
+  .hud-top .hud-clock {
+    grid-column: 2;
+    grid-row: 1;
+  }
+  .hud-nav {
+    width: 100%;
+  }
+  .hud-nav a {
+    flex: 1;
+    text-align: center;
+    padding: 7px 4px;
+    font-size: 11px;
+    letter-spacing: 0.04em;
+  }
+  .nux-grid,
+  .cal-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .nux-side {
+    order: -1;
+  }
+  .nux-side .hud-panel:nth-child(2),
+  .nux-note {
+    display: none;
+  }
+  .nux-line {
+    grid-template-columns: auto minmax(0, 1fr) 40px 28px;
+  }
+  .nux-line .author {
+    display: none;
+  }
+  .nux-filters select,
+  .nux-filters input,
+  .cal-filters select {
+    font-size: 16px;
+  }
+  .page-top .hud-nav {
+    order: 3;
+  }
+  .ev {
+    grid-template-columns: 40px minmax(0, 1fr);
+  }
+  .ev .ev-kind {
+    display: none;
+  }
+}
+@media (max-width: 900px) {
+  .nux-filters {
+    flex-direction: column;
+  }
+}

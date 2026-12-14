@@ -7,6 +7,9 @@ import type { EngineView } from '../useEngine';
 import { ago, big, clock, countdown, hm, int, pp, price, tone } from '../format';
 import { HoloGlobe } from './HoloGlobe';
 import { SavePanel } from './SavePanel';
+import { Nav } from './Nav';
+import { eventsBetween } from '../../engine/events';
+import { KIND_LABEL } from './NuxCalendar';
 
 const DOW = ['SUN', 'MON', 'TUE', 'WED', 'THU', 'FRI', 'SAT'];
 const SESSION_EN: Record<string, string> = { day: 'DAY MARKET', pre: 'PRE-MARKET', regular: 'REGULAR', closed: 'CLOSED', after: 'AFTER-HOURS' };
@@ -62,6 +65,7 @@ export function MainHud({ eng, open }: { eng: EngineView; open: (ticker: string)
   const chatter = eng.posts.slice(0, 5);
   const uptime = Math.floor((Date.now() - bootAt.current) / 1000);
   const totalValue = snap.quotes.reduce((s, q) => s + q.value, 0);
+  const upcoming = useMemo(() => eventsBetween(snap.now, snap.now + 7 * 86400_000).filter((e) => e.importance >= 2).slice(0, 6), [Math.floor(snap.now / 60_000)]);
 
   return (
     <div className="hud">
@@ -73,6 +77,7 @@ export function MainHud({ eng, open }: { eng: EngineView; open: (ticker: string)
             <i /> ENGINE ONLINE · {SESSION_EN[snap.session] ?? snap.session.toUpperCase()}
           </div>
         </div>
+        <Nav page="main" />
         <div className="hud-compass mono" aria-hidden>
           {Array.from({ length: 13 }, (_, k) => (
             <span key={k}>{String(((k - 6) * 15 + 360 + Math.round((snap.now / 1000) % 360)) % 360).padStart(3, '0')}</span>
@@ -124,6 +129,24 @@ export function MainHud({ eng, open }: { eng: EngineView; open: (ticker: string)
               {snap.pandora.stage !== '휴면' && <span className="tag hot">판도라 {snap.pandora.stage}</span>}
               {snap.cb.level > 0 && <span className="tag warn">서킷브레이커 {snap.cb.level}단계</span>}
             </div>
+          </section>
+
+          <section className="hud-panel">
+            <h3>
+              <b>//</b> UPCOMING <span>
+                <a href="#/cal">NUX Calendar →</a>
+              </span>
+            </h3>
+            <ul className="upcoming">
+              {upcoming.map((e) => (
+                <li key={e.id} className={e.tickers.length === 1 ? 'link' : ''} onClick={() => e.tickers.length === 1 && open(e.tickers[0])}>
+                  <span className="mono dim">{dayLabel(e.time, snap.now)} {hm(e.time)}</span>
+                  <span className={`ev-kind k-${e.kind}`}>{KIND_LABEL[e.kind]}</span>
+                  <span className="hl">{e.title}</span>
+                </li>
+              ))}
+              {!upcoming.length && <li className="dim">일주일 안에 큰 일정이 없어요</li>}
+            </ul>
           </section>
 
           <section className="hud-panel ai">
@@ -265,6 +288,14 @@ export function MainHud({ eng, open }: { eng: EngineView; open: (ticker: string)
       </section>
     </div>
   );
+}
+
+function dayLabel(t: number, now: number): string {
+  const d = Math.floor((t + 9 * 3600_000) / 86400_000) - Math.floor((now + 9 * 3600_000) / 86400_000);
+  if (d === 0) return '오늘';
+  if (d === 1) return '내일';
+  const k = new Date(t + 9 * 3600_000);
+  return `${k.getUTCMonth() + 1}/${k.getUTCDate()}`;
 }
 
 function Tile({ q, onClick }: { q: Quote; onClick: () => void }) {
