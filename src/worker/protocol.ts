@@ -18,6 +18,10 @@ export type Request =
   | { kind: 'cancel'; id: string }
   | { kind: 'chart'; target: string; tf: Timeframe }
   | { kind: 'book'; ticker: string }
+  | { kind: 'feed'; ticker: string | null; limit?: number }
+  | { kind: 'save' }
+  | { kind: 'export' }
+  | { kind: 'import'; data: SaveFile }
   | { kind: 'resetAccount' }
   | { kind: 'resetWorld' };
 
@@ -26,7 +30,23 @@ export type Response =
   | { kind: 'cancel'; ok: boolean }
   | { kind: 'chart'; bars: ChartBar[]; markers: ChartMarker[] }
   | { kind: 'book'; book: Book; price: number }
+  | { kind: 'feed'; news: NewsItem[]; posts: Post[] }
+  | { kind: 'save'; savedAt: number; stored: Stored }
+  | { kind: 'export'; data: SaveFile }
   | { kind: 'ok' };
+
+/** 저장 파일 (기기 옮길 때) */
+export interface SaveFile {
+  app: 'nacsq';
+  exportedAt: number;
+  entries: [string, unknown][];
+}
+
+export interface Stored {
+  news: number;
+  posts: number;
+  since: number | null;
+}
 
 export type ToWorker = { type: 'init'; opts: InitOptions } | { type: 'req'; id: number; body: Request };
 
@@ -34,5 +54,6 @@ export type FromWorker =
   | { type: 'progress'; stage: string; p: number }
   | { type: 'ready'; seed: number; genesis: number; away: AwaySummary | null; news: NewsItem[]; posts: Post[]; snap: Snapshot }
   | { type: 'tick'; snap: Snapshot }
+  | { type: 'saved'; savedAt: number; stored: Stored; persisted?: boolean }
   | { type: 'res'; id: number; body: Response }
   | { type: 'error'; message: string };

@@ -72,7 +72,7 @@ export function generatePosts(inp: CommunityInput): Post[] {
   const maxMove = Math.max(...changes.map(Math.abs));
   const spike = Math.min(6, 1 + Math.max(0, maxMove - 0.05) * 40 + Math.max(0, Math.abs(idxChange) - 0.02) * 100);
   const open = session !== 'closed';
-  const count = rng.poisson(rateFor(session, t0) * 5 * (open ? spike : 1));
+  const count = rng.poisson(rateFor(session, t0) * 2 * (open ? spike : 1));
   const movers = open ? changes.map((c, i) => [c, i] as [number, number]).filter(([c]) => Math.abs(c) >= 0.03) : [];
   const posts: Post[] = [];
 

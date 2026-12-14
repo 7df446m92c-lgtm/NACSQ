@@ -3,10 +3,10 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import type { AwaySummary, Snapshot } from '../engine/engine';
 import type { NewsItem, Post } from '../engine/types';
 import type { Fill } from '../engine/account';
-import type { FromWorker, InitOptions, Request, Response } from '../worker/protocol';
+import type { FromWorker, InitOptions, Request, Response, Stored } from '../worker/protocol';
 
-const MAX_NEWS = 300;
-const MAX_POSTS = 300;
+const MAX_NEWS = 500;
+const MAX_POSTS = 500;
 
 export interface EngineView {
   status: 'loading' | 'ready' | 'error';
@@ -21,6 +21,11 @@ export interface EngineView {
   /** 시계 보정이 걸려 있으면 그 값 (ms) */
   offset: number;
   memory: boolean;
+  /** 마지막 저장 시각 */
+  savedAt: number | null;
+  stored: Stored | null;
+  /** 브라우저가 저장소를 지우지 않도록 '영구 저장'을 허락했는지 */
+  persisted: boolean | null;
   dismissAway: () => void;
   request: <K extends Request['kind']>(body: Extract<Request, { kind: K }>) => Promise<Extract<Response, { kind: K | 'ok' }>>;
 }
@@ -53,6 +58,9 @@ export function useEngine(): EngineView {
   const [fills, setFills] = useState<Fill[]>([]);
   const [away, setAway] = useState<AwaySummary | null>(null);
   const [seed, setSeed] = useState<number | null>(null);
+  const [savedAt, setSavedAt] = useState<number | null>(null);
+  const [stored, setStored] = useState<Stored | null>(null);
+  const [persisted, setPersisted] = useState<boolean | null>(null);
   const opts = useRef(readInitOptions());
   const worker = useRef<Worker | null>(null);
   const waiting = useRef(new Map<number, (r: Response) => void>());
@@ -78,7 +86,10 @@ export function useEngine(): EngineView {
         absorb({ ...m.snap, news: [], posts: [] });
         setStatus('ready');
       } else if (m.type === 'tick') absorb(m.snap);
-      else if (m.type === 'res') {
+      else if (m.type === 'saved') {
+        setSavedAt(m.savedAt);
+        setStored(m.stored);
+      } else if (m.type === 'res') {
         const f = waiting.current.get(m.id);
         waiting.current.delete(m.id);
         f?.(m.body);
@@ -89,7 +100,26 @@ export function useEngine(): EngineView {
       }
     };
     w.postMessage({ type: 'init', opts: opts.current });
-    return () => w.terminate();
+    // 화면을 숨기거나 닫을 때 바로 저장 (모바일은 탭 전환이 곧 종료일 수 있다)
+    let reqId = -1;
+    const flush = () => {
+      if (document.visibilityState === 'hidden' || !document.hasFocus()) w.postMessage({ type: 'req', id: reqId--, body: { kind: 'save' } });
+    };
+    document.addEventListener('visibilitychange', flush);
+    window.addEventListener('pagehide', flush);
+    // 브라우저가 공간이 모자랄 때 이 사이트 저장소를 지우지 않도록 요청
+    if (!opts.current.memory && navigator.storage?.persist) {
+      navigator.storage
+        .persisted()
+        .then((p) => (p ? true : navigator.storage.persist()))
+        .then(setPersisted)
+        .catch(() => setPersisted(false));
+    }
+    return () => {
+      document.removeEventListener('visibilitychange', flush);
+      window.removeEventListener('pagehide', flush);
+      w.terminate();
+    };
   }, []);
 
   const request = useCallback(<K extends Request['kind']>(body: Extract<Request, { kind: K }>) => {
@@ -112,6 +142,9 @@ export function useEngine(): EngineView {
     seed,
     offset: opts.current.offset,
     memory: opts.current.memory,
+    savedAt,
+    stored,
+    persisted,
     dismissAway: () => setAway(null),
     request,
   };

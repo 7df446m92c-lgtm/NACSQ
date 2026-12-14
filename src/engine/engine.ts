@@ -171,6 +171,9 @@ const KST = 9 * HOUR;
 const FULL_CATCHUP_BARS = (7 * DAY) / BAR_MS;
 const COMMUNITY_BARS = 24;
 const KEEP_5M = 7 * DAY;
+/** 기사·글 보관 개수. 다시 접속해도 지난 기사와 댓글이 남도록 넉넉히 둔다 */
+export const NEWS_KEEP = 3000;
+export const POSTS_KEEP = 2000;
 
 /** now 이전 마지막 정규장 마감 */
 export function lastRegularClose(now: number): { time: number; day: string } {
@@ -377,7 +380,8 @@ export class Engine {
       if (ready.length) {
         this.pendingNews = this.pendingNews.filter((n) => n.time > now);
         ready.sort((a, b) => a.time - b.time);
-        this.news = [...ready.reverse(), ...this.news].slice(0, 600);
+        this.news = [...ready.reverse(), ...this.news].slice(0, NEWS_KEEP);
+        this.dirty = true;
         this.outNews.push(...ready);
       }
     }
@@ -386,7 +390,8 @@ export class Engine {
       if (ready.length) {
         this.pendingPosts = this.pendingPosts.filter((p) => p.time > now);
         ready.sort((a, b) => a.time - b.time);
-        this.posts = [...ready.reverse(), ...this.posts].slice(0, 300);
+        this.posts = [...ready.reverse(), ...this.posts].slice(0, POSTS_KEEP);
+        this.dirty = true;
         this.outPosts.push(...ready);
       }
     }
@@ -749,14 +754,27 @@ export class Engine {
       this.kv.set('account', this.account),
       this.kv.set('bars5', this.bars5),
       this.kv.set('daily', this.daily),
-      this.kv.set('news', this.news.filter((n) => n.time < curStart).slice(0, 600)),
-      this.kv.set('posts', this.posts.filter((p) => p.time < curStart).slice(0, 300)),
+      this.kv.set('news', this.news.filter((n) => n.time < curStart).slice(0, NEWS_KEEP)),
+      this.kv.set('posts', this.posts.filter((p) => p.time < curStart).slice(0, POSTS_KEEP)),
     ]);
     this.dirty = false;
   }
 
   needsSave(): boolean {
     return this.dirty;
+  }
+
+  /** 종목별 기사·글 (보관 전체에서 찾는다) */
+  feed(ticker: string | null, limit = 200): { news: NewsItem[]; posts: Post[] } {
+    const news = ticker ? this.news.filter((n) => n.tickers.includes(ticker) || ticker in n.impact) : this.news;
+    const posts = ticker ? this.posts.filter((p) => p.ticker === ticker) : this.posts;
+    return { news: news.slice(0, limit), posts: posts.slice(0, limit) };
+  }
+
+  /** 보관 현황 */
+  storedCounts(): { news: number; posts: number; since: number | null } {
+    const last = this.news[this.news.length - 1];
+    return { news: this.news.length, posts: this.posts.length, since: last ? last.time : null };
   }
 
   async saveAccount(): Promise<void> {

@@ -4,6 +4,8 @@ export interface KV {
   get<T>(key: string): Promise<T | undefined>;
   set(key: string, value: unknown): Promise<void>;
   clear(): Promise<void>;
+  /** 저장된 전체 (내보내기용) */
+  entries(): Promise<[string, unknown][]>;
 }
 
 export class MemoryKV implements KV {
@@ -17,6 +19,9 @@ export class MemoryKV implements KV {
   }
   async clear(): Promise<void> {
     this.m.clear();
+  }
+  async entries(): Promise<[string, unknown][]> {
+    return [...this.m.entries()].map(([k, v]) => [k, structuredClone(v)]);
   }
 }
 
@@ -47,5 +52,10 @@ export class IdbKV implements KV {
   }
   async clear(): Promise<void> {
     await this.tx('readwrite', (s) => s.clear());
+  }
+  async entries(): Promise<[string, unknown][]> {
+    const keys = await this.tx<IDBValidKey[]>('readonly', (s) => s.getAllKeys());
+    const vals = await this.tx<unknown[]>('readonly', (s) => s.getAll());
+    return keys.map((k, i) => [String(k), vals[i]]);
   }
 }

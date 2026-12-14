@@ -1,0 +1,876 @@
+/* 홀로그램 HUD: 파란 계기판 + 금색 지구 */
+:root {
+  --hud: #6cc8ff;
+  --hud-hi: #b9e6ff;
+  --hud-dim: rgba(108, 200, 255, 0.45);
+  --hud-faint: rgba(108, 200, 255, 0.14);
+  --hud-bg: #020816;
+  --amber: #ffb547;
+}
+
+body {
+  background: var(--hud-bg);
+}
+
+.hud,
+.detail {
+  position: relative;
+  min-height: 100vh;
+  color: #d6ecff;
+  padding: calc(14px + env(safe-area-inset-top)) calc(22px + env(safe-area-inset-right)) calc(18px + env(safe-area-inset-bottom))
+    calc(22px + env(safe-area-inset-left));
+  overflow-x: hidden;
+}
+.hud-bg {
+  position: fixed;
+  inset: 0;
+  z-index: -1;
+  background:
+    radial-gradient(900px 640px at 50% 42%, rgba(40, 110, 220, 0.28), transparent 70%),
+    radial-gradient(1400px 900px at 50% 120%, rgba(30, 90, 200, 0.2), transparent 60%),
+    linear-gradient(rgba(108, 200, 255, 0.04) 1px, transparent 1px) 0 0 / 100% 4px,
+    var(--hud-bg);
+}
+.hud-bg::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background-image:
+    linear-gradient(rgba(108, 200, 255, 0.05) 1px, transparent 1px),
+    linear-gradient(90deg, rgba(108, 200, 255, 0.05) 1px, transparent 1px);
+  background-size: 64px 64px;
+  mask-image: radial-gradient(ellipse at center, black 30%, transparent 80%);
+}
+.dim {
+  color: rgba(185, 220, 255, 0.55);
+}
+
+/* 머리 */
+.hud-top {
+  display: grid;
+  grid-template-columns: 1fr auto 1fr;
+  align-items: start;
+  gap: 16px;
+}
+.hud-logo {
+  font-family: var(--mono);
+  font-size: 30px;
+  letter-spacing: 0.32em;
+  color: #eaf6ff;
+  font-weight: 300;
+  text-shadow: 0 0 18px rgba(108, 200, 255, 0.6);
+}
+.hud-online {
+  font-family: var(--mono);
+  font-size: 11px;
+  letter-spacing: 0.18em;
+  color: var(--hud);
+  margin-top: 2px;
+}
+.hud-online i {
+  display: inline-block;
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--amber);
+  box-shadow: 0 0 8px var(--amber);
+  margin-right: 6px;
+  vertical-align: 1px;
+  animation: blink 1.6s infinite;
+}
+@keyframes blink {
+  50% {
+    opacity: 0.25;
+  }
+}
+.hud-compass {
+  display: flex;
+  gap: 18px;
+  font-size: 10px;
+  color: var(--hud-dim);
+  border-top: 1px solid var(--hud-faint);
+  padding-top: 6px;
+}
+.hud-compass span:nth-child(7) {
+  color: #fff;
+  text-shadow: 0 0 6px var(--hud);
+}
+.hud-clock {
+  text-align: right;
+}
+.big-clock {
+  font-size: 30px;
+  color: #eaf6ff;
+  letter-spacing: 0.06em;
+  text-shadow: 0 0 14px rgba(108, 200, 255, 0.5);
+}
+.hud-clock .dim {
+  font-size: 11px;
+  letter-spacing: 0.16em;
+}
+
+/* 본문 격자 */
+.hud-grid {
+  display: grid;
+  grid-template-columns: minmax(260px, 320px) minmax(0, 1fr) minmax(280px, 340px);
+  gap: 18px;
+  margin-top: 12px;
+  min-height: calc(100vh - 210px);
+}
+.hud-col {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  min-width: 0;
+}
+.hud-log {
+  margin: 0;
+  font-size: 10.5px;
+  line-height: 1.55;
+  color: rgba(150, 205, 255, 0.55);
+  height: calc(1.55em * 7);
+  overflow: hidden;
+  white-space: pre;
+  border-bottom: 1px dashed var(--hud-faint);
+  padding-bottom: 6px;
+}
+.hud-panel {
+  position: relative;
+  padding: 10px 12px 12px;
+  background: linear-gradient(180deg, rgba(20, 50, 100, 0.22), rgba(10, 25, 55, 0.12));
+  border: 1px solid var(--hud-faint);
+  border-radius: 2px;
+}
+.hud-panel::before,
+.hud-panel::after {
+  content: '';
+  position: absolute;
+  width: 10px;
+  height: 10px;
+  border: 1px solid var(--hud);
+  opacity: 0.7;
+}
+.hud-panel::before {
+  top: -1px;
+  left: -1px;
+  border-right: 0;
+  border-bottom: 0;
+}
+.hud-panel::after {
+  bottom: -1px;
+  right: -1px;
+  border-left: 0;
+  border-top: 0;
+}
+.hud-panel h3 {
+  margin: 0 0 8px;
+  font-family: var(--mono);
+  font-size: 11.5px;
+  letter-spacing: 0.16em;
+  color: #e6f4ff;
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  border-bottom: 1px solid var(--hud-faint);
+  padding-bottom: 6px;
+}
+.hud-panel h3 b {
+  color: var(--amber);
+}
+.hud-panel h3 span {
+  margin-left: auto;
+  color: var(--hud-dim);
+  letter-spacing: 0.06em;
+}
+.ix-name {
+  font-family: var(--mono);
+  font-size: 11px;
+  letter-spacing: 0.1em;
+  color: var(--hud);
+}
+.ix-level {
+  font-size: 28px;
+  font-weight: 600;
+  line-height: 1.15;
+}
+.ix-level small {
+  font-size: 14px;
+  margin-left: 6px;
+}
+.ix-rows {
+  display: flex;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 4px 10px;
+  font-size: 11px;
+  color: #bcdcff;
+  margin-top: 4px;
+}
+.ix-rows i {
+  font-style: normal;
+}
+.ix-session {
+  margin-top: 8px;
+  font-size: 11.5px;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  align-items: center;
+}
+.spark {
+  width: 100%;
+  height: 54px;
+  margin-top: 6px;
+  display: block;
+}
+.spark-prev {
+  stroke: rgba(185, 220, 255, 0.3);
+  stroke-dasharray: 3 3;
+  stroke-width: 1;
+}
+.spark-line {
+  fill: none;
+  stroke-width: 1.5;
+  vector-effect: non-scaling-stroke;
+}
+.spark-line.up {
+  stroke: var(--up);
+}
+.spark-line.down {
+  stroke: var(--down);
+}
+.spark-fill {
+  stroke: none;
+  opacity: 0.16;
+}
+.spark-fill.up {
+  fill: var(--up);
+}
+.spark-fill.down {
+  fill: var(--down);
+}
+
+.ai h3 b {
+  color: var(--hud);
+}
+.nova h3 b {
+  color: var(--amber);
+}
+.ai-lines {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  font-size: 12.5px;
+}
+.ai-lines li {
+  line-height: 1.4;
+}
+.ai-lines li i {
+  font-style: normal;
+  font-family: var(--mono);
+  color: var(--hud-dim);
+}
+.nova .ai-lines li i {
+  color: rgba(255, 181, 71, 0.6);
+}
+.ai-lines em {
+  font-style: normal;
+  font-size: 11px;
+}
+.link {
+  cursor: pointer;
+}
+.link:hover {
+  color: #fff;
+  text-shadow: 0 0 8px rgba(108, 200, 255, 0.6);
+}
+
+/* 가운데 지구 */
+.hud-center {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  min-width: 0;
+}
+.holo-wrap {
+  position: relative;
+  width: min(100%, 72vh, 760px);
+  aspect-ratio: 1;
+}
+.holo-canvas {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  cursor: crosshair;
+}
+.holo-ring {
+  position: absolute;
+  border-radius: 50%;
+  pointer-events: none;
+}
+.holo-ring.ra {
+  inset: 6%;
+  border: 1px solid rgba(108, 200, 255, 0.35);
+  border-left-color: transparent;
+  border-right-color: rgba(255, 181, 71, 0.5);
+  animation: spin 40s linear infinite;
+  transform: none;
+}
+.holo-ring.rb {
+  inset: 10%;
+  border: 2px dashed rgba(108, 200, 255, 0.18);
+  animation: spin 70s linear infinite reverse;
+}
+.holo-ring.rc {
+  inset: 1%;
+  border: 1px solid rgba(108, 200, 255, 0.12);
+  background: none;
+  box-shadow: 0 0 60px rgba(60, 140, 255, 0.12) inset;
+}
+@keyframes spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+.holo-dial {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+}
+.holo-dial span {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  width: 0;
+  height: 50%;
+  transform-origin: 0 0;
+}
+.holo-dial em {
+  position: absolute;
+  top: -50%;
+  left: -10px;
+  width: 20px;
+  text-align: center;
+  font-style: normal;
+  font-family: var(--mono);
+  font-size: 9px;
+  color: var(--hud-dim);
+}
+.holo-base {
+  position: absolute;
+  left: 18%;
+  right: 18%;
+  bottom: -4%;
+  height: 12%;
+  border-radius: 50%;
+  border: 1px solid rgba(108, 200, 255, 0.4);
+  background: radial-gradient(ellipse at center, rgba(108, 200, 255, 0.35), rgba(108, 200, 255, 0.04) 60%, transparent 70%);
+  box-shadow: 0 0 40px rgba(108, 200, 255, 0.25);
+  pointer-events: none;
+}
+.holo-caption {
+  display: flex;
+  justify-content: space-between;
+  width: min(100%, 560px);
+  margin-top: 16px;
+  font-size: 10.5px;
+  letter-spacing: 0.12em;
+  color: var(--hud-dim);
+}
+
+/* 스펙트럼 */
+.spectrum {
+  position: relative;
+  display: flex;
+  align-items: stretch;
+  gap: 2px;
+  height: 110px;
+}
+.spectrum .sbar {
+  position: relative;
+  flex: 1;
+  background: none;
+  border: 0;
+  padding: 0;
+}
+.spectrum .sbar:hover {
+  background: rgba(108, 200, 255, 0.08);
+}
+.spectrum .sbar i {
+  position: absolute;
+  left: 15%;
+  right: 15%;
+  border-radius: 1px;
+}
+.spectrum .sbar i.up {
+  background: var(--up);
+  box-shadow: 0 0 6px rgba(255, 93, 108, 0.6);
+}
+.spectrum .sbar i.down {
+  background: var(--down);
+  box-shadow: 0 0 6px rgba(76, 141, 255, 0.6);
+}
+.spectrum-axis {
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: 50%;
+  border-top: 1px solid rgba(185, 220, 255, 0.35);
+  pointer-events: none;
+}
+.movers {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 4px;
+  margin-top: 8px;
+}
+.mover {
+  display: flex;
+  justify-content: space-between;
+  gap: 4px;
+  padding: 3px 6px;
+  font-size: 11px;
+  background: rgba(108, 200, 255, 0.05);
+  border: 1px solid var(--hud-faint);
+  border-radius: 2px;
+}
+
+.wire ul {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  max-height: 290px;
+  overflow-y: auto;
+  scrollbar-width: thin;
+}
+.wire li {
+  display: flex;
+  gap: 6px;
+  align-items: baseline;
+  padding: 4px 0;
+  border-bottom: 1px dashed rgba(108, 200, 255, 0.08);
+  font-size: 12px;
+}
+.wire li .hl {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.wire li.imp-3 .hl {
+  color: #fff;
+  font-weight: 600;
+}
+.wire li.imp-1 .hl {
+  color: rgba(214, 236, 255, 0.7);
+}
+
+/* 아래 띠 */
+.hud-bottom {
+  margin-top: 14px;
+  font-size: 11px;
+}
+.tape {
+  overflow: hidden;
+  border-top: 1px solid var(--hud-faint);
+  border-bottom: 1px solid var(--hud-faint);
+  mask-image: linear-gradient(90deg, transparent, black 6%, black 94%, transparent);
+}
+.tape-inner {
+  display: flex;
+  width: max-content;
+  animation: tape 90s linear infinite;
+}
+.tape:hover .tape-inner {
+  animation-play-state: paused;
+}
+.tape button {
+  background: none;
+  border: 0;
+  padding: 6px 14px;
+  white-space: nowrap;
+  color: #cfe7ff;
+}
+.tape button i {
+  font-style: normal;
+}
+@keyframes tape {
+  to {
+    transform: translateX(-50%);
+  }
+}
+.hud-stats {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 24px;
+  padding-top: 8px;
+  color: #cfe7ff;
+}
+.kv i {
+  font-style: normal;
+  color: var(--hud);
+  letter-spacing: 0.14em;
+  margin-right: 8px;
+}
+.meter {
+  display: inline-flex;
+  align-items: center;
+}
+.meter-bar {
+  display: inline-block;
+  width: 90px;
+  height: 6px;
+  margin-right: 8px;
+  background: repeating-linear-gradient(90deg, rgba(108, 200, 255, 0.18) 0 3px, transparent 3px 5px);
+}
+.meter-bar em {
+  display: block;
+  height: 100%;
+  background: repeating-linear-gradient(90deg, var(--hud) 0 3px, transparent 3px 5px);
+  transition: width 0.5s;
+}
+
+/* 전체 종목 판 */
+.board {
+  margin-top: 26px;
+}
+.board h2 {
+  font-family: var(--mono);
+  font-size: 14px;
+  letter-spacing: 0.12em;
+  font-weight: 500;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  align-items: baseline;
+}
+.board h2 b {
+  color: var(--amber);
+}
+.board h2 .dim {
+  font-family: var(--sans);
+  letter-spacing: 0;
+  font-size: 12px;
+}
+.board-sector h4 {
+  margin: 14px 0 6px;
+  font-size: 11.5px;
+  color: var(--hud);
+  font-weight: 500;
+  letter-spacing: 0.08em;
+}
+.board-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(170px, 1fr));
+  gap: 6px;
+}
+.tile {
+  text-align: left;
+  padding: 8px 10px;
+  border: 1px solid var(--hud-faint);
+  border-radius: 2px;
+  color: #d6ecff;
+  transition: border-color 0.15s;
+}
+.tile:hover {
+  border-color: var(--hud);
+}
+.tile-top {
+  display: flex;
+  justify-content: space-between;
+  font-family: var(--mono);
+}
+.tile-name {
+  font-size: 11.5px;
+  color: rgba(214, 236, 255, 0.7);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.tile-px {
+  font-size: 12px;
+  margin-top: 2px;
+}
+
+.save-panel {
+  margin-top: 24px;
+  padding: 12px 14px;
+  border: 1px dashed var(--hud-faint);
+  max-width: 720px;
+}
+.save-panel h4 {
+  margin: 0 0 4px;
+  color: var(--hud);
+  font-weight: 500;
+}
+.save-panel p {
+  margin: 4px 0;
+  font-size: 12px;
+}
+.save-actions {
+  display: flex;
+  gap: 8px;
+  flex-wrap: wrap;
+  margin-top: 6px;
+}
+.save-actions button,
+.back {
+  background: rgba(108, 200, 255, 0.08);
+  border: 1px solid var(--hud-dim);
+  color: #e6f4ff;
+  padding: 6px 12px;
+  border-radius: 2px;
+}
+.save-actions button:disabled {
+  opacity: 0.4;
+}
+.save-msg {
+  color: var(--amber);
+}
+
+/* ── 종목 상세 ── */
+.detail-top {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  flex-wrap: wrap;
+  padding-bottom: 12px;
+  border-bottom: 1px solid var(--hud-faint);
+}
+.detail-title {
+  flex: 1;
+  min-width: 220px;
+}
+.detail-title > div:first-child {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+  font-size: 18px;
+}
+.tk-big {
+  font-family: var(--mono);
+  font-size: 24px;
+  letter-spacing: 0.1em;
+  color: #fff;
+  text-shadow: 0 0 12px rgba(108, 200, 255, 0.6);
+}
+.detail-price {
+  font-size: 30px;
+  font-weight: 600;
+  text-align: right;
+  line-height: 1.1;
+}
+.detail-price small {
+  display: block;
+  font-size: 14px;
+  font-weight: 400;
+}
+.detail-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(320px, 420px);
+  gap: 16px;
+  margin-top: 14px;
+}
+.detail-main {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  min-width: 0;
+}
+.stat-strip {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px 18px;
+  color: #d6ecff;
+}
+.stat-strip .stat i {
+  color: var(--hud-dim);
+}
+.detail .chart-panel {
+  height: 460px;
+  background: rgba(10, 25, 55, 0.25);
+  border: 1px solid var(--hud-faint);
+}
+.company .role {
+  margin: 0 0 10px;
+  font-size: 14px;
+  line-height: 1.6;
+}
+.facts {
+  display: grid;
+  grid-template-columns: max-content 1fr max-content 1fr;
+  gap: 6px 14px;
+  margin: 0;
+  font-size: 12.5px;
+}
+.facts dt {
+  color: var(--hud);
+}
+.facts dd {
+  margin: 0;
+}
+.rels {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  align-items: center;
+  margin-top: 12px;
+}
+.rels .chip i {
+  font-style: normal;
+}
+.detail-side {
+  display: flex;
+  flex-direction: column;
+  max-height: calc(100vh - 140px);
+  position: sticky;
+  top: 12px;
+}
+.detail-side .tabs {
+  display: flex;
+  gap: 4px;
+  margin-bottom: 8px;
+}
+.detail-side .tabs button {
+  flex: 1;
+}
+.side-scroll {
+  overflow-y: auto;
+  flex: 1;
+  scrollbar-width: thin;
+}
+.detail .news,
+.detail .post {
+  border-color: rgba(108, 200, 255, 0.1);
+}
+.detail .news h4 {
+  cursor: pointer;
+}
+.detail .news .body {
+  font-size: 13px;
+  line-height: 1.6;
+  color: #cfe3f5;
+}
+.chip.self {
+  outline: 1px solid currentColor;
+}
+.cmt-toggle {
+  margin-top: 6px;
+  background: none;
+  border: 0;
+  padding: 2px 0;
+  color: var(--hud);
+}
+.art-comments {
+  list-style: none;
+  margin: 6px 0 0;
+  padding: 0 0 0 8px;
+  border-left: 2px solid rgba(108, 200, 255, 0.2);
+}
+.art-comments li {
+  padding: 6px 0;
+  border-bottom: 1px dashed rgba(108, 200, 255, 0.08);
+}
+.art-comments li > div {
+  display: flex;
+  gap: 4px;
+}
+.art-comments li p {
+  margin: 2px 0 0;
+  font-size: 13px;
+}
+.art-comments li.reply {
+  padding-left: 14px;
+}
+
+/* 넓지 않은 화면 */
+@media (max-width: 1180px) {
+  .hud-grid {
+    grid-template-columns: minmax(240px, 300px) minmax(0, 1fr);
+  }
+  .hud-right {
+    grid-column: 1 / -1;
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(280px, 1fr));
+  }
+}
+@media (max-width: 900px) {
+  .hud,
+  .detail {
+    padding-left: calc(12px + env(safe-area-inset-left));
+    padding-right: calc(12px + env(safe-area-inset-right));
+  }
+  .hud-top {
+    grid-template-columns: 1fr auto;
+  }
+  .hud-compass {
+    display: none;
+  }
+  .hud-logo,
+  .big-clock {
+    font-size: 22px;
+  }
+  .hud-grid {
+    display: flex;
+    flex-direction: column;
+    min-height: 0;
+  }
+  .hud-center {
+    order: -1;
+  }
+  .holo-wrap {
+    width: min(100%, 520px);
+  }
+  .hud-log {
+    height: calc(1.55em * 3);
+  }
+  .hud-right {
+    display: flex;
+  }
+  .wire ul {
+    max-height: 260px;
+  }
+  .detail-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .detail-side {
+    position: static;
+    max-height: none;
+  }
+  .side-scroll {
+    max-height: 70vh;
+  }
+  .detail .chart-panel {
+    height: 360px;
+  }
+  .facts {
+    grid-template-columns: max-content 1fr;
+  }
+  .detail-price {
+    font-size: 24px;
+    text-align: left;
+  }
+  .board-grid {
+    grid-template-columns: repeat(auto-fill, minmax(140px, 1fr));
+  }
+}
+
+.hud .link,
+.detail .link {
+  text-decoration: none;
+  color: inherit;
+}
+.hud .cert,
+.detail .cert {
+  white-space: nowrap;
+}
+@media (max-width: 900px) {
+  .hud-left .hud-log {
+    order: 9;
+  }
+}

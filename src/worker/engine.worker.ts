@@ -29,9 +29,10 @@ async function start(o: InitOptions) {
     onProgress: (p) => post({ type: 'progress', stage: '꺼져 있던 동안의 시장을 따라잡는 중', p }),
   });
   const snap = engine.tick(now());
-  post({ type: 'ready', seed: engine.meta.seed, genesis: engine.meta.genesis, away: engine.away, news: engine.news.slice(0, 150), posts: engine.posts.slice(0, 150), snap });
+  post({ type: 'ready', seed: engine.meta.seed, genesis: engine.meta.genesis, away: engine.away, news: engine.news.slice(0, 400), posts: engine.posts.slice(0, 400), snap });
   engine.away = null;
   lastSave = Date.now();
+  post({ type: 'saved', savedAt: lastSave, stored: engine.storedCounts() });
   if (timer) clearInterval(timer);
   timer = setInterval(loop, 1000);
 }
@@ -41,13 +42,18 @@ function loop() {
   try {
     const snap = engine.tick(now());
     post({ type: 'tick', snap });
-    if (engine.needsSave() && Date.now() - lastSave > 30_000) {
-      lastSave = Date.now();
-      void engine.save();
-    }
+    if (engine.needsSave() && Date.now() - lastSave > 30_000) void saveNow();
   } catch (e) {
     post({ type: 'error', message: String((e as Error)?.stack ?? e) });
   }
+}
+
+async function saveNow(): Promise<number> {
+  if (!engine) return lastSave;
+  lastSave = Date.now();
+  await engine.save();
+  post({ type: 'saved', savedAt: lastSave, stored: engine.storedCounts() });
+  return lastSave;
 }
 
 async function handle(body: Request): Promise<Response> {
@@ -70,6 +76,27 @@ async function handle(body: Request): Promise<Response> {
     }
     case 'book':
       return { kind: 'book', book: e.book(body.ticker, t), price: e.priceOf(TICKER_INDEX[body.ticker], t) };
+    case 'feed': {
+      const r = e.feed(body.ticker, body.limit);
+      return { kind: 'feed', news: r.news, posts: r.posts };
+    }
+    case 'save': {
+      const savedAt = await saveNow();
+      return { kind: 'save', savedAt, stored: e.storedCounts() };
+    }
+    case 'export': {
+      await saveNow();
+      return { kind: 'export', data: { app: 'nacsq', exportedAt: Date.now(), entries: await kv!.entries() } };
+    }
+    case 'import': {
+      if (body.data?.app !== 'nacsq' || !Array.isArray(body.data.entries) || !body.data.entries.some(([k]) => k === 'meta')) throw new Error('NACSQ 저장 파일이 아니에요');
+      if (timer) clearInterval(timer);
+      engine = null;
+      await kv!.clear();
+      for (const [k, v] of body.data.entries) await kv!.set(k, v);
+      await start({ ...opts!, reset: false, seed: undefined });
+      return { kind: 'ok' };
+    }
     case 'resetAccount':
       e.resetAccount(t);
       await e.saveAccount();
@@ -96,4 +123,4 @@ self.onmessage = async (ev: MessageEvent<ToWorker>) => {
   }
 };
 
-// 탭을 닫기 직전 저장은 메인 스레드가 알려 줄 수 없으니, 주기 저장(30초)과 주문 직후 저장에 맡긴다.
+// 주기 저장(바뀐 게 있으면 30초마다)에 더해, 화면이 숨겨지거나 닫힐 때 메인 스레드가 'save'를 보낸다.
