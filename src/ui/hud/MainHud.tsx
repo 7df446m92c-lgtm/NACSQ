@@ -8,6 +8,7 @@ import { ago, big, clock, countdown, hm, int, pp, price, tone } from '../format'
 import { HoloGlobe } from './HoloGlobe';
 import { SavePanel } from './SavePanel';
 import { Nav } from './Nav';
+import { useOpenNews } from './NewsDetail';
 import { eventsBetween } from '../../engine/events';
 import { KIND_LABEL } from './NuxCalendar';
 
@@ -20,6 +21,7 @@ function hex(n: number, len = 6): string {
 
 export function MainHud({ eng, open }: { eng: EngineView; open: (ticker: string) => void }) {
   const snap = eng.snap!;
+  const openNews = useOpenNews();
   const [spark, setSpark] = useState<number[]>([]);
   const ticks = useRef(0);
   const [log, setLog] = useState<string[]>([]);
@@ -155,9 +157,8 @@ export function MainHud({ eng, open }: { eng: EngineView; open: (ticker: string)
             </h3>
             <ol className="ai-lines">
               {keyNews.map((n, k) => {
-                const t = n.tickers[0] ?? Object.keys(n.impact).find((x) => x in TICKER_INDEX);
                 return (
-                  <li key={n.id} onClick={() => t && open(t)} className={t ? 'link' : ''}>
+                  <li key={n.id} onClick={() => openNews(n)} className="link">
                     <i>{String(k * 2 + 1).padStart(2, '0')}</i> › {n.headline}
                     <em className="dim"> {ago(n.time, snap.now)}</em>
                   </li>
@@ -215,9 +216,8 @@ export function MainHud({ eng, open }: { eng: EngineView; open: (ticker: string)
             </h3>
             <ul>
               {wire.map((n) => {
-                const t = n.tickers[0] ?? Object.keys(n.impact).find((x) => x in TICKER_INDEX);
                 return (
-                  <li key={n.id} className={`imp-${n.importance} ${t ? 'link' : ''}`} onClick={() => t && open(t)}>
+                  <li key={n.id} className={`imp-${n.importance} link`} onClick={() => openNews(n)}>
                     <span className="mono dim">{hm(n.time)}</span>
                     {n.certainty === '루머' && <span className="cert rumor">루머</span>}
                     <span className="hl">{n.headline}</span>

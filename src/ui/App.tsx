@@ -1,6 +1,7 @@
 // 화면: 메인 홀로그램 HUD(#/), 실시간 순위(#/rank), 히트맵(#/map), 골라보기(#/screen), NUX Space(#/nux), 캘린더(#/cal), 종목 상세(#/s/티커).
 // 매매(주문·계좌)는 이번 버전에서 화면에서 뺐다. 엔진과 컴포넌트(OrderPanel·AccountPanel)는 남겨 두고 다듬은 뒤 다시 붙인다.
-import { useEffect, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
+import type { NewsItem } from '../engine/types';
 import { TICKER_INDEX } from '../engine/data/companies';
 import { useEngine } from './useEngine';
 import { AwayModal } from './components/AwayModal';
@@ -12,6 +13,7 @@ import { NuxCalendar } from './hud/NuxCalendar';
 import { Ranking } from './hud/Ranking';
 import { Heatmap } from './hud/Heatmap';
 import { Screener } from './hud/Screener';
+import { NewsDetail, NewsOpen } from './hud/NewsDetail';
 import './hud/hud.css';
 
 let internalNav = false;
@@ -32,6 +34,28 @@ export function App() {
   const eng = useEngine();
   const [ticker, setTicker] = useState<string | null>(readRoute);
   const [page, setPage] = useState(readPage);
+  // 뉴스 상세는 화면 위에 겹쳐 띄운다. 뒤로 가기로 닫힌다
+  const [news, setNews] = useState<NewsItem | null>(null);
+  const openNews = useCallback((n: NewsItem) => {
+    setNews((cur) => {
+      if (!cur) history.pushState({ news: true }, '');
+      return n;
+    });
+  }, []);
+  const closeNews = useCallback((then?: () => void) => {
+    if (history.state?.news) {
+      if (then) window.addEventListener('popstate', () => setTimeout(then, 0), { once: true });
+      history.back();
+    } else {
+      setNews(null);
+      then?.();
+    }
+  }, []);
+  useEffect(() => {
+    const on = () => setNews(null);
+    window.addEventListener('popstate', on);
+    return () => window.removeEventListener('popstate', on);
+  }, []);
 
   useEffect(() => {
     const on = () => {
@@ -56,7 +80,7 @@ export function App() {
   };
 
   return (
-    <>
+    <NewsOpen.Provider value={openNews}>
       {ticker ? (
         <StockDetail eng={eng} ticker={ticker} back={back} open={open} />
       ) : page === 'nux' ? (
@@ -72,7 +96,8 @@ export function App() {
       ) : (
         <MainHud eng={eng} open={open} />
       )}
+      {news && <NewsDetail n={news} eng={eng} open={open} close={closeNews} />}
       {eng.away && <AwayModal away={eng.away} onClose={eng.dismissAway} />}
-    </>
+    </NewsOpen.Provider>
   );
 }

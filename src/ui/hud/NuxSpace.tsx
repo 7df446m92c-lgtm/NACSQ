@@ -7,8 +7,8 @@ import { PageTop } from './Nav';
 import { PostCard } from './PostCard';
 import { useArchive } from './useArchive';
 
-type Tab = '인기' | '최신' | '보유자' | '수익 인증' | '질문';
-const TABS: Tab[] = ['인기', '최신', '보유자', '수익 인증', '질문'];
+type Tab = '인기' | '최신' | '보유자' | '인증' | '질문';
+const TABS: Tab[] = ['인기', '최신', '보유자', '인증', '질문'];
 const PAGE = 30;
 
 export function NuxSpace({ eng, open }: { eng: EngineView; open: (t: string) => void }) {
@@ -23,7 +23,7 @@ export function NuxSpace({ eng, open }: { eng: EngineView; open: (t: string) => 
     const qq = q.trim().toLowerCase();
     const base = posts.filter(
       (p) =>
-        (tab === '인기' ? p.time > snap.now - 86400_000 : tab === '보유자' ? p.hold !== undefined : tab === '수익 인증' ? p.tag === '인증' || (p.hold ?? 0) >= 15 : tab === '질문' ? p.tag === '질문' : true) &&
+        (tab === '인기' ? p.time > snap.now - 86400_000 : tab === '보유자' ? p.hold !== undefined || p.proof?.kind === 'hold' : tab === '인증' ? p.tag === '인증' : tab === '질문' ? p.tag === '질문' : true) &&
         (!ticker || p.ticker === ticker) &&
         (!qq || p.text.toLowerCase().includes(qq) || p.author.toLowerCase().includes(qq) || (p.ticker ?? '').toLowerCase() === qq),
     );
