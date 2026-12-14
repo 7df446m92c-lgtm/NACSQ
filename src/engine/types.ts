@@ -182,6 +182,10 @@ export interface Post {
   comments: Comment[];
   /** 숨겨진 사실 여부 (뇌피셜만) */
   truth?: boolean;
+  /** 프로필 배지 (수익 상위·자산 규모) */
+  badge?: string;
+  /** 보유 인증: 이 종목 보유 수익률 (%) */
+  hold?: number;
 }
 
 export interface Bar {

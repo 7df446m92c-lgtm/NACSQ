@@ -2,7 +2,8 @@
 // 기사가 나온 뒤 시간이 지날수록 댓글이 하나씩 붙는다.
 
 import { COMPANIES, TICKER_INDEX } from './data/companies';
-import { CITY_CODES, PERSONAS } from './data/community';
+import { PERSONAS } from './data/community';
+import { tossNick } from './community';
 import { REPLIES, TALK_ANY, TALK_ARC, TALK_COMMODITY, TALK_DOWN, TALK_MACRO, TALK_MARKET, TALK_RUMOR, TALK_UP } from './data/articleTalk';
 import { Rng, strKey } from './rng';
 import type { NewsItem } from './types';
@@ -54,7 +55,7 @@ export function allArticleComments(seed: number, n: NewsItem): ArticleComment[] 
   const meanGap = n.importance === 3 ? 2.5 * MIN : 6 * MIN;
   for (let i = 0; i < count; i++) {
     const fixed = rng.chance(0.35);
-    const author = fixed ? rng.pick(rng.pick(PERSONAS).nicks) : `ㅇㅇ(${rng.pick(CITY_CODES)}.${rng.int(10, 99)})`;
+    const author = fixed ? rng.pick(rng.pick(PERSONAS).nicks) : tossNick(rng);
     const reply = i > 0 && rng.chance(0.18);
     let text = reply ? rng.pick(REPLIES) : fill(rng.pick(rng.pick(pools)));
     // 같은 기사에 같은 말이 겹치지 않게 몇 번 다시 고른다
