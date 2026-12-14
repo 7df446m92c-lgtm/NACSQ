@@ -124,6 +124,24 @@ const IDIO_NOISE = 0.65;
  * 정규장 시간대별 거래량 배수 (평균 1). 개장 직후가 가장 많고 점심 무렵 가장 적다가 마감 전에 다시 늘고,
  * 마지막 5분(종가 단일가)에 하루 거래량의 약 15%가 몰린다 (미국 시장 마감 경매 비중 참고).
  */
+const volShapeCache = new Map<number, Float64Array>();
+/** 정규장 시간대별 분산 배수 (평균 1). 개장 직후 약 3.5배 → 1시간 뒤 1배 → 점심 0.8배 → 마감 전 소폭 상승 */
+export function intradayVolShape(minute: number, sessionMin: number): number {
+  const bars = Math.max(1, Math.round(sessionMin / 5));
+  let w = volShapeCache.get(bars);
+  if (!w) {
+    w = new Float64Array(bars);
+    for (let k = 0; k < bars; k++) {
+      const m = k * 5 + 2.5;
+      w[k] = 0.75 + 3.6 * Math.exp(-m / 22) + 0.9 * Math.exp(-(sessionMin - m) / 25);
+    }
+    const mean = w.reduce((a, b) => a + b, 0) / bars;
+    for (let k = 0; k < bars; k++) w[k] /= mean;
+    volShapeCache.set(bars, w);
+  }
+  return w[Math.min(bars - 1, Math.max(0, Math.floor(minute / 5)))];
+}
+
 const shapeCache = new Map<number, Float64Array>();
 export function intradayShape(minute: number, sessionMin: number): number {
   const bars = Math.max(1, Math.round(sessionMin / 5));
@@ -244,7 +262,8 @@ export function simulateBar(state: MarketState, ctx: StaticCtx, bar: number, opt
   const rNews = new Float64Array(N);
   const rBar = new Float64Array(N);
   for (let i = 0; i < N; i++) lnOpen[i] = state.stocks[i].lnP;
-  const varfrac = barVarFraction(session);
+  // 정규장 안에서도 개장 후 1시간이 가장 출렁이고 점심 무렵 잠잠하다 (하루 전체 분산은 그대로)
+  const varfrac = barVarFraction(session) * (session === 'regular' ? intradayVolShape((t0 - si.start) / MIN, (si.end - si.start) / MIN) : 1);
   if (stocksOpen) {
     const dt = 1 / OPEN_BARS_PER_YEAR;
     const mrng = Rng.of(seed, STREAM.market, bar);

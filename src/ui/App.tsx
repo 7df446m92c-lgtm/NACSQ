@@ -1,4 +1,4 @@
-// 화면 두 개: 메인 홀로그램 HUD(#/)와 종목 상세(#/s/티커).
+// 화면: 메인 홀로그램 HUD(#/), 실시간 순위(#/rank), 히트맵(#/map), 골라보기(#/screen), NUX Space(#/nux), 캘린더(#/cal), 종목 상세(#/s/티커).
 // 매매(주문·계좌)는 이번 버전에서 화면에서 뺐다. 엔진과 컴포넌트(OrderPanel·AccountPanel)는 남겨 두고 다듬은 뒤 다시 붙인다.
 import { useEffect, useState } from 'react';
 import { TICKER_INDEX } from '../engine/data/companies';
@@ -9,6 +9,9 @@ import { MainHud } from './hud/MainHud';
 import { StockDetail } from './hud/StockDetail';
 import { NuxSpace } from './hud/NuxSpace';
 import { NuxCalendar } from './hud/NuxCalendar';
+import { Ranking } from './hud/Ranking';
+import { Heatmap } from './hud/Heatmap';
+import { Screener } from './hud/Screener';
 import './hud/hud.css';
 
 let internalNav = false;
@@ -19,8 +22,10 @@ function readRoute(): string | null {
   return t && t in TICKER_INDEX ? t : null;
 }
 
-function readPage(): 'main' | 'nux' | 'cal' {
-  return location.hash.startsWith('#/nux') ? 'nux' : location.hash.startsWith('#/cal') ? 'cal' : 'main';
+type Top = 'main' | 'rank' | 'map' | 'screen' | 'nux' | 'cal';
+function readPage(): Top {
+  const m = /^#\/(rank|map|screen|nux|cal)/.exec(location.hash);
+  return (m?.[1] as Top) ?? 'main';
 }
 
 export function App() {
@@ -56,6 +61,12 @@ export function App() {
         <StockDetail eng={eng} ticker={ticker} back={back} open={open} />
       ) : page === 'nux' ? (
         <NuxSpace eng={eng} open={open} />
+      ) : page === 'rank' ? (
+        <Ranking eng={eng} open={open} />
+      ) : page === 'map' ? (
+        <Heatmap eng={eng} open={open} />
+      ) : page === 'screen' ? (
+        <Screener eng={eng} open={open} />
       ) : page === 'cal' ? (
         <NuxCalendar eng={eng} open={open} />
       ) : (

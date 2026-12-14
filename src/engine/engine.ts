@@ -87,6 +87,8 @@ export interface Quote {
   cap: number;
   halted: boolean;
   haltReason: string;
+  /** 거래 열기 배수 (평소 = 1). 뉴스·실적 때 커진다 */
+  heat: number;
 }
 
 export interface PositionView {
@@ -467,6 +469,7 @@ export class Engine {
         cap: price * this.ctx.shares[i],
         halted,
         haltReason: halted ? s.haltReason || '정지' : '',
+        heat: 1 + (s.volHeat ?? 0),
       };
     });
     const level = c && c.indexTicks && k >= 0 ? c.indexTicks[k] : this.state.index.level;

@@ -9,6 +9,7 @@ import { ChartPanel } from '../components/ChartPanel';
 import { ago, big, countdown, hm, int, pct, pp, price, signed, tone } from '../format';
 import { PLACES } from './geo';
 import { Nav } from './Nav';
+import { PostCard } from './PostCard';
 import { upcomingFor } from '../../engine/events';
 import { KIND_LABEL } from './NuxCalendar';
 
@@ -186,7 +187,7 @@ export function StockDetail({ eng, ticker, back, open }: { eng: EngineView; tick
           <div className="side-scroll">
             {tab === 'news' && news.slice(0, 150).map((n) => <Article key={n.id} n={n} seed={eng.seed ?? 0} now={snap.now} open={open} self={ticker} />)}
             {tab === 'news' && !news.length && <div className="empty">아직 이 종목 기사가 없어요.</div>}
-            {tab === 'nux' && posts.slice(0, 150).map((p) => <PostView key={p.id} p={p} now={snap.now} />)}
+            {tab === 'nux' && posts.slice(0, 150).map((p) => <PostCard key={p.id} p={p} now={snap.now} compact />)}
             {tab === 'nux' && !posts.length && <div className="empty">아직 이 종목 글이 없어요.</div>}
           </div>
         </aside>
@@ -241,33 +242,6 @@ function Article({ n, seed, now, open, self }: { n: NewsItem; seed: number; now:
             </li>
           ))}
           {!comments.length && <li className="dim small">{now - n.time < 3600_000 ? '아직 댓글이 없어요. 곧 달릴 거예요.' : '댓글이 없어요.'}</li>}
-        </ul>
-      )}
-    </article>
-  );
-}
-
-function PostView({ p, now }: { p: Post; now: number }) {
-  return (
-    <article className="post">
-      <div className="news-meta small">
-        <span className={`ptag t-${p.tag}`}>{p.tag}</span>
-        <span className={p.fixed ? 'author fixed' : 'author'}>{p.author}</span>
-        <span className="dim right">{ago(p.time, now)}</span>
-      </div>
-      <p>{p.text}</p>
-      <div className="post-foot small dim">
-        <span>추천 {p.up}</span>
-        <span>비추 {p.down}</span>
-        <span>댓글 {p.comments.length}</span>
-      </div>
-      {p.comments.length > 0 && (
-        <ul className="comments small">
-          {p.comments.map((cm, k) => (
-            <li key={k}>
-              <b>{cm.author}</b> {cm.text}
-            </li>
-          ))}
         </ul>
       )}
     </article>

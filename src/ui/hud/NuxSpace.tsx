@@ -1,35 +1,39 @@
-// NUX Space: 주식 갤러리·종목 토론방처럼 보는 커뮤니티 화면
+// NUX Space: 토스증권 커뮤니티처럼 카드로 보는 종목 이야기
 import { useMemo, useState } from 'react';
 import { COMPANIES, TICKER_INDEX } from '../../engine/data/companies';
-import type { Post } from '../../engine/types';
 import type { EngineView } from '../useEngine';
-import { ago, hm, int, pp, tone } from '../format';
-import { Nav } from './Nav';
+import { int, pp, tone } from '../format';
+import { PageTop } from './Nav';
+import { PostCard } from './PostCard';
 import { useArchive } from './useArchive';
 
-type Tab = '전체' | '개념글' | Post['tag'];
-const TABS: Tab[] = ['전체', '개념글', '잡담', '정보', '인증', '질문', '뇌피셜'];
-const BEST = 15;
-const PAGE = 40;
+type Tab = '인기' | '최신' | '보유자' | '수익 인증' | '질문';
+const TABS: Tab[] = ['인기', '최신', '보유자', '수익 인증', '질문'];
+const PAGE = 30;
 
 export function NuxSpace({ eng, open }: { eng: EngineView; open: (t: string) => void }) {
   const snap = eng.snap!;
   const { posts, loaded } = useArchive(eng, null, 2000);
-  const [tab, setTab] = useState<Tab>('전체');
+  const [tab, setTab] = useState<Tab>('인기');
   const [ticker, setTicker] = useState<string>('');
   const [q, setQ] = useState('');
   const [shown, setShown] = useState(PAGE);
-  const [openId, setOpenId] = useState<string | null>(null);
 
   const list = useMemo(() => {
     const qq = q.trim().toLowerCase();
-    return posts.filter(
+    const base = posts.filter(
       (p) =>
-        (tab === '전체' || (tab === '개념글' ? p.up >= BEST : p.tag === tab)) &&
+        (tab === '인기' ? p.time > snap.now - 86400_000 : tab === '보유자' ? p.hold !== undefined : tab === '수익 인증' ? p.tag === '인증' || (p.hold ?? 0) >= 15 : tab === '질문' ? p.tag === '질문' : true) &&
         (!ticker || p.ticker === ticker) &&
         (!qq || p.text.toLowerCase().includes(qq) || p.author.toLowerCase().includes(qq) || (p.ticker ?? '').toLowerCase() === qq),
     );
-  }, [posts, tab, ticker, q]);
+    // 인기: 좋아요·댓글 많은 순 (시간이 지나면 조금씩 밀림)
+    if (tab === '인기') {
+      const score = (p: (typeof base)[number]) => (p.up + 3 * p.comments.length) / Math.pow(1 + (snap.now - p.time) / 3600_000, 0.6);
+      return [...base].sort((a, b) => score(b) - score(a));
+    }
+    return base;
+  }, [posts, tab, ticker, q, tab === '인기' ? Math.floor(snap.now / 60_000) : 0]);
 
   // 최근 1시간 글이 많은 종목 (= 지금 사람들이 몰린 종목)
   const hot = useMemo(() => {
@@ -49,15 +53,7 @@ export function NuxSpace({ eng, open }: { eng: EngineView; open: (t: string) => 
   return (
     <div className="hud page">
       <div className="hud-bg" aria-hidden />
-      <header className="page-top">
-        <div>
-          <div className="hud-logo small-logo">NUX Space</div>
-          <div className="hud-online">
-            <i /> 최근 1시간 글 {int(lastHour)}개 · 보관 {int(posts.length)}개
-          </div>
-        </div>
-        <Nav page="nux" />
-      </header>
+      <PageTop page="nux" title="NUX Space" sub={<>최근 1시간 글 {int(lastHour)}개 · 보관 {int(posts.length)}개</>} />
 
       <div className="nux-grid">
         <section className="hud-panel nux-board">
@@ -84,15 +80,27 @@ export function NuxSpace({ eng, open }: { eng: EngineView; open: (t: string) => 
                 </option>
               ))}
             </select>
-            <input value={q} onChange={(e) => (setQ(e.target.value), setShown(PAGE))} placeholder="글·닉네임 검색" aria-label="검색" />
+            <input value={q} onChange={(e) => (setQ(e.target.value), setShown(PAGE))} placeholder="종목·글·닉네임 검색" aria-label="검색" />
           </div>
 
-          <ul className="nux-list">
+          {ticker && (
+            <div className="nux-cur">
+              <b>{COMPANIES[TICKER_INDEX[ticker]].name}</b> <span className="mono dim">{ticker}</span>{' '}
+              <span className={`mono ${tone(snap.quotes[TICKER_INDEX[ticker]].chgPct)}`}>{pp(snap.quotes[TICKER_INDEX[ticker]].chgPct)}</span>
+              <button className="chip" onClick={() => open(ticker)}>
+                종목 화면 →
+              </button>
+              <button className="chip" onClick={() => setTicker('')}>
+                ✕ 전체 보기
+              </button>
+            </div>
+          )}
+          <div className="pc-list">
             {list.slice(0, shown).map((p) => (
-              <PostRow key={p.id} p={p} now={snap.now} isOpen={openId === p.id} toggle={() => setOpenId(openId === p.id ? null : p.id)} open={open} filter={(t) => (setTicker(t), setShown(PAGE))} />
+              <PostCard key={p.id} p={p} now={snap.now} open={open} filter={(t) => (setTicker(t), setShown(PAGE))} />
             ))}
-            {!list.length && <li className="empty">{loaded ? '조건에 맞는 글이 없어요.' : '글을 불러오는 중…'}</li>}
-          </ul>
+            {!list.length && <div className="empty">{loaded ? '조건에 맞는 글이 없어요.' : '글을 불러오는 중…'}</div>}
+          </div>
           {list.length > shown && (
             <button className="more" onClick={() => setShown(shown + PAGE)}>
               더 보기 ({int(list.length - shown)}개 남음)
@@ -132,66 +140,9 @@ export function NuxSpace({ eng, open }: { eng: EngineView; open: (t: string) => 
               ))}
             </ol>
           </section>
-          <p className="dim small nux-note">글은 거래가 몰리는 종목·시간(뉴스, 실적, 장 시작과 마감)에 더 많이 올라와요. 추천 {BEST}개 이상은 개념글.</p>
+          <p className="dim small nux-note">글은 거래가 몰리는 종목·시간(뉴스, 실적, 장 시작과 마감)에 더 많이 올라와요. 보유 수익률은 글쓴이가 그 종목을 들고 있을 때만 보여요.</p>
         </aside>
       </div>
     </div>
-  );
-}
-
-function PostRow({ p, now, isOpen, toggle, open, filter }: { p: Post; now: number; isOpen: boolean; toggle: () => void; open: (t: string) => void; filter: (t: string) => void }) {
-  const title = p.text.length > 46 && !isOpen ? p.text.slice(0, 46) + '…' : p.text;
-  return (
-    <li className={`nux-row ${isOpen ? 'open' : ''} ${p.up >= BEST ? 'best' : ''}`}>
-      <div className="nux-line" onClick={toggle}>
-        <span className={`ptag t-${p.tag}`}>{p.tag}</span>
-        <span className="nux-title">
-          {p.ticker && (
-            <button
-              className="chip"
-              onClick={(e) => {
-                e.stopPropagation();
-                filter(p.ticker!);
-              }}
-            >
-              ${p.ticker}
-            </button>
-          )}{' '}
-          {title}
-          {p.comments.length > 0 && <em className="cnt"> [{p.comments.length}]</em>}
-        </span>
-        <span className={p.fixed ? 'author fixed' : 'author'}>{p.author}</span>
-        <span className="mono dim nux-time" title={ago(p.time, now)}>
-          {now - p.time < 86400_000 ? hm(p.time) : ago(p.time, now)}
-        </span>
-        <span className="mono nux-up">{p.up}</span>
-      </div>
-      {isOpen && (
-        <div className="nux-body">
-          <p>{p.text}</p>
-          <div className="post-foot small">
-            <span className="up">추천 {p.up}</span>
-            <span className="down">비추 {p.down}</span>
-            <span className="dim">{ago(p.time, now)}</span>
-            {p.ticker && (
-              <button className="chip" onClick={() => open(p.ticker!)}>
-                {p.ticker} 종목 화면 →
-              </button>
-            )}
-          </div>
-          <ul className="art-comments">
-            {p.comments.map((c, k) => (
-              <li key={k}>
-                <div className="small">
-                  <b className="author">{c.author}</b>
-                </div>
-                <p>{c.text}</p>
-              </li>
-            ))}
-            {!p.comments.length && <li className="dim small">댓글이 없어요.</li>}
-          </ul>
-        </div>
-      )}
-    </li>
   );
 }

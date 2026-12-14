@@ -5,7 +5,11 @@
 
 import { COMPANIES, N, TICKER_INDEX } from './data/companies';
 import {
-  CITY_CODES,
+  BADGES,
+  NICK_ADJ,
+  NICK_NOUN,
+  QUESTION_DOWN,
+  QUESTION_UP,
   CLOSE_TALK,
   COMMENTS,
   COMMODITY_TALK,
@@ -48,8 +52,19 @@ function rateFor(session: Session, t: number): number {
   return session === 'regular' ? 2.5 : session === 'pre' ? 1.5 : session === 'day' ? 1.0 : 0.4;
 }
 
-function anon(rng: Rng): string {
-  return `ㅇㅇ(${rng.pick(CITY_CODES)}.${rng.int(10, 99)})`;
+export function tossNick(rng: Rng): string {
+  return `${rng.pick(NICK_ADJ)} ${rng.pick(NICK_NOUN)}${rng.chance(0.4) ? rng.int(1, 999) : ''}`;
+}
+
+const anon = tossNick;
+
+function badgeOf(rng: Rng): string | undefined {
+  let r = rng.next();
+  for (const [b, p] of BADGES) {
+    if (r < p) return b;
+    r -= p;
+  }
+  return undefined;
 }
 
 function personaFor(ticker: string | undefined, rng: Rng): Persona {
@@ -150,6 +165,9 @@ export function generatePosts(inp: CommunityInput): Post[] {
       down: rng.poisson(hot ? 4 : 1),
       comments,
       truth,
+      badge: badgeOf(rng),
+      // 종목 글의 절반 정도는 보유 인증이 붙는다 (수익률은 오늘 등락 쪽으로 치우친다)
+      hold: ticker && rng.chance(0.5) ? Math.round((rng.normal() * 22 + 400 * changes[TICKER_INDEX[ticker]]) * 10) / 10 : undefined,
     });
     return true;
   };
@@ -196,7 +214,7 @@ export function generatePosts(inp: CommunityInput): Post[] {
         if ((nearOpen || nearClose) && rr < 0.2) ok = make('잡담', fill(rng.pick(nearOpen ? OPEN_TALK : CLOSE_TALK)), t);
         else if (act[i] > 2.5 && rr < 0.35) ok = make('잡담', fill(rng.pick(VOLUME_TALK)), t);
         else if (Math.abs(c) >= 0.02 && rr < 0.5) ok = make('인증', fill(rng.pick(c > 0 ? PROFIT_TEMPLATES : LOSS_TEMPLATES)), t);
-        else if (Math.abs(c) >= 0.02 && rr < 0.62) ok = make('질문', fill(rng.pick(c > 0 ? ['{t} 지금 들어가도 됨? 너무 오른 것 같은데', '{t} {pct}인데 추격 매수 각?', '{name} 오늘 왜 오름? 아는 사람'] : ['{t} 지금 사면 바닥임?', '{t} {pct}… 손절 vs 존버', '{name} 오늘 왜 빠짐?'])), t);
+        else if (Math.abs(c) >= 0.02 && rr < 0.62) ok = make('질문', fill(rng.pick(c > 0 ? QUESTION_UP : QUESTION_DOWN)), t);
         else if (Math.abs(c) < 0.006) ok = make('잡담', fill(rng.pick(FLAT_TALK)), t);
         else if (c >= 0) ok = make('잡담', fill(rng.pick(rng.chance(0.5) ? UP_TEMPLATES : UP_MORE)), t);
         else ok = make('잡담', fill(rng.pick(rng.chance(0.5) ? DOWN_TEMPLATES : DOWN_MORE)), t);
