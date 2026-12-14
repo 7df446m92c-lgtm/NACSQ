@@ -1,30 +1,46 @@
-// NUX Space 피드 생성 (엔진 12장). 가격·뉴스·아크에 반응해 글이 생긴다.
+// NUX Space 피드 생성 (엔진 12장). 가격·뉴스·아크·거래량에 반응해 글이 생긴다.
+// - 거래가 몰리는 종목(뉴스·실적·장 시작과 마감)에 글이 더 많이 올라온다.
+// - 최근에 올라온 문장은 다시 올라오지 않는다 (state.recentPostKeys).
 // 아크 전조 루머의 약 30%만 사실이다 [확정]. 플레이어는 어느 것이 진짜인지 모른다.
 
-import { COMPANIES, N } from './data/companies';
+import { COMPANIES, N, TICKER_INDEX } from './data/companies';
 import {
   CITY_CODES,
+  CLOSE_TALK,
   COMMENTS,
   COMMODITY_TALK,
+  DOWN_MORE,
   DOWN_TEMPLATES,
+  EARN_BEAT,
+  EARN_INLINE,
+  EARN_MISS,
+  EARN_PREVIEW,
+  ENDINGS,
+  FLAT_TALK,
   INDEX_DOWN,
   INDEX_UP,
   LOSS_TEMPLATES,
+  MACRO_REACT,
   NEWS_REACT,
+  OPENERS,
+  OPEN_TALK,
   PERSONAS,
   PROFIT_TEMPLATES,
   RUMOR_GENERIC,
   RUMOR_PANDORA,
   SESSION_TALK,
+  UP_MORE,
   UP_TEMPLATES,
+  VOLUME_TALK,
   type Persona,
 } from './data/community';
 import { BAR_MS, DAY, etWall, type Session } from './calendar';
 import { pandoraTransitionSoon } from './arcs';
-import { Rng, STREAM } from './rng';
+import { Rng, STREAM, strKey } from './rng';
 import type { MarketState, NewsItem, Post } from './types';
 
 const BARS_PER_DAY = DAY / BAR_MS;
+const RECENT_KEYS = 2000;
 
 function rateFor(session: Session, t: number): number {
   const d = etWall(t).dow;
@@ -62,6 +78,13 @@ export interface CommunityInput {
   session: Session;
   /** 최근 30분 뉴스 */
   recentNews: NewsItem[];
+  /** 종목별 상대 거래량 (평소 = 1) */
+  activity?: Float64Array;
+}
+
+/** 문장의 중복 판정 키: 숫자·공백·문장부호를 빼서 "같은 말"이면 같은 키 */
+export function postKey(text: string): number {
+  return strKey(text.replace(/[\d.,+\-%\s!?~…ㅋㅠ]/g, ''));
 }
 
 export function generatePosts(inp: CommunityInput): Post[] {
@@ -70,25 +93,51 @@ export function generatePosts(inp: CommunityInput): Post[] {
   const changes = state.stocks.map((s) => (s.prevClose > 0 ? s.display / s.prevClose - 1 : 0));
   const idxChange = state.index.prevClose > 0 ? state.index.level / state.index.prevClose - 1 : 0;
   const maxMove = Math.max(...changes.map(Math.abs));
-  const spike = Math.min(6, 1 + Math.max(0, maxMove - 0.05) * 40 + Math.max(0, Math.abs(idxChange) - 0.02) * 100);
   const open = session !== 'closed';
-  const count = rng.poisson(rateFor(session, t0) * 2 * (open ? spike : 1));
-  const movers = open ? changes.map((c, i) => [c, i] as [number, number]).filter(([c]) => Math.abs(c) >= 0.03) : [];
-  const posts: Post[] = [];
+  const act = inp.activity ?? new Float64Array(N).fill(1);
 
-  const make = (tag: Post['tag'], text: string, ticker?: string, persona?: Persona, truth?: boolean): void => {
+  // 종목별 관심도 = 시총 크기 × 거래 활발함. 시장 전체가 뜨거우면 글도 많아진다
+  const weights = COMPANIES.map((c, i) => Math.pow(c.capT, 0.55) * Math.pow(Math.max(0.2, act[i]), 1.3) * (1 + 6 * Math.abs(changes[i])));
+  const baseW = COMPANIES.map((c) => Math.pow(c.capT, 0.55));
+  const wSum = weights.reduce((a, b) => a + b, 0);
+  const heatMkt = open ? Math.min(5, Math.max(0.6, wSum / baseW.reduce((a, b) => a + b, 0))) : 1;
+  const spike = Math.min(3, 1 + Math.max(0, maxMove - 0.05) * 25 + Math.max(0, Math.abs(idxChange) - 0.02) * 60);
+  const count = rng.poisson(rateFor(session, t0) * 1.6 * (open ? heatMkt * spike : 1));
+
+  const recent = state.recentPostKeys ?? (state.recentPostKeys = []);
+  const seen = new Set(recent);
+  const posts: Post[] = [];
+  const pickTicker = (): number => {
+    let r = rng.next() * wSum;
+    for (let i = 0; i < N; i++) {
+      r -= weights[i];
+      if (r <= 0) return i;
+    }
+    return N - 1;
+  };
+
+  const make = (tag: Post['tag'], core: string, ticker?: string, persona?: Persona, truth?: boolean): boolean => {
+    const key = postKey(core);
+    if (seen.has(key)) return false;
+    seen.add(key);
+    recent.push(key);
+    if (recent.length > RECENT_KEYS) recent.splice(0, recent.length - RECENT_KEYS);
     const fixed = persona !== undefined || rng.chance(0.3);
     const p = persona ?? personaFor(ticker, rng);
     const author = fixed ? rng.pick(p.nicks) : anon(rng);
-    let body = text;
-    if (fixed && rng.chance(0.5)) body += rng.pick(p.tails);
+    let body = tag === '뇌피셜' || tag === '정보' ? core : rng.pick(OPENERS) + core + rng.pick(ENDINGS);
+    if (fixed && rng.chance(0.4)) body += rng.pick(p.tails);
     body = typo(body, rng);
-    const hot = Math.abs(maxMove) > 0.08 || tag === '뇌피셜' || tag === '인증';
-    const nComments = rng.poisson(hot ? 1.8 : 0.6);
-    const comments = Array.from({ length: Math.min(4, nComments) }, () => ({
-      author: rng.chance(0.25) ? rng.pick(rng.pick(PERSONAS).nicks) : anon(rng),
-      text: rng.pick(COMMENTS),
-    }));
+    const hot = Math.abs(maxMove) > 0.08 || tag === '뇌피셜' || tag === '인증' || (ticker ? act[TICKER_INDEX[ticker]] > 3 : false);
+    const nComments = rng.poisson(hot ? 2.2 : 0.7);
+    const used = new Set<string>();
+    const comments = [];
+    for (let k = 0; k < Math.min(5, nComments); k++) {
+      const text = rng.pick(COMMENTS);
+      if (used.has(text)) continue;
+      used.add(text);
+      comments.push({ author: rng.chance(0.25) ? rng.pick(rng.pick(PERSONAS).nicks) : anon(rng), text });
+    }
     posts.push({
       id: `p${state.postSeq++}`,
       time: t0 + rng.int(0, 299) * 1000,
@@ -97,41 +146,77 @@ export function generatePosts(inp: CommunityInput): Post[] {
       fixed,
       text: body,
       ticker,
-      up: rng.poisson(hot ? 12 : 3),
+      up: rng.poisson(hot ? 14 : 3),
       down: rng.poisson(hot ? 4 : 1),
       comments,
       truth,
     });
+    return true;
   };
 
+  const fillFor = (i: number) => (s: string) =>
+    s
+      .replaceAll('{t}', COMPANIES[i].ticker)
+      .replaceAll('{name}', COMPANIES[i].name)
+      .replaceAll('{pct}', pctStr(changes[i]))
+      .replaceAll('{abs}', String(Math.abs(Math.round(changes[i] * 1000) / 10)))
+      .replaceAll('{x}', String(Math.max(2, Math.round(act[i]))));
+
+  // 뉴스 반응: 실적·지표는 전용 말투
+  const reactTo = (n: NewsItem): boolean => {
+    const ti = n.tickers[0] ?? (n.impact.UNO ? 'RDA' : undefined);
+    const i = ti && ti in TICKER_INDEX ? TICKER_INDEX[ti] : rng.int(0, N - 1);
+    const fill = fillFor(i);
+    const headline = n.headline.replace('[루머] ', '').slice(0, 30);
+    if (n.eventId?.startsWith('earn-')) {
+      if (n.eventPhase === 'preview') return make('잡담', fill(rng.pick(EARN_PREVIEW)).replace('{when}', n.headline.includes('내일') ? '내일' : '오늘'), COMPANIES[i].ticker);
+      const A = n.impact[COMPANIES[i].ticker] ?? 0;
+      const pool = A > 3 ? EARN_BEAT : A < -3 ? EARN_MISS : EARN_INLINE;
+      return make(rng.chance(0.3) ? '정보' : '잡담', fill(rng.pick(pool)), COMPANIES[i].ticker);
+    }
+    if (n.category === 'macro') return make('잡담', rng.pick(MACRO_REACT).replaceAll('{headline}', headline));
+    return make(rng.chance(0.4) ? '정보' : '잡담', rng.pick(NEWS_REACT).replaceAll('{headline}', headline).replaceAll('{t}', COMPANIES[i].ticker), n.tickers[0]);
+  };
+
+  const etMin = etWall(t0).minuteOfDay;
+  const nearOpen = session === 'regular' && etMin < 9 * 60 + 30 + 20;
+  const nearClose = session === 'regular' && etMin >= 15 * 60 + 40;
+
   for (let k = 0; k < count; k++) {
-    const r = rng.next();
-    if (movers.length && r < 0.38) {
-      const [c, i] = rng.pick(movers);
-      const co = COMPANIES[i];
-      const fill = (s: string) => s.replaceAll('{t}', co.ticker).replaceAll('{name}', co.name).replaceAll('{pct}', pctStr(c)).replaceAll('{abs}', String(Math.abs(Math.round(c * 1000) / 10)));
-      if (rng.chance(0.25)) make('인증', fill(rng.pick(c > 0 ? PROFIT_TEMPLATES : LOSS_TEMPLATES)), co.ticker);
-      else if (rng.chance(0.25)) make('질문', fill(c > 0 ? '{t} 지금 들어가도 됨? 너무 오른 것 같은데' : '{t} 지금 사면 바닥임?'), co.ticker);
-      else make('잡담', fill(rng.pick(c > 0 ? UP_TEMPLATES : DOWN_TEMPLATES)), co.ticker);
-    } else if (inp.recentNews.length && r < 0.58) {
-      const n = rng.pick(inp.recentNews);
-      const t = n.tickers[0] ?? (n.impact.UNO ? 'RDA' : COMPANIES[rng.int(0, N - 1)].ticker);
-      const headline = n.headline.replace('[루머] ', '').slice(0, 30);
-      make(rng.chance(0.4) ? '정보' : '잡담', rng.pick(NEWS_REACT).replaceAll('{headline}', headline).replaceAll('{t}', t), n.tickers[0]);
-    } else if (open && r < 0.68) {
-      make('잡담', rng.pick(idxChange >= 0 ? INDEX_UP : INDEX_DOWN));
-    } else if (r < 0.84) {
-      const p = rng.pick(PERSONAS);
-      make('잡담', rng.pick(p.chatter), p.tickers[0], p);
-    } else if (r < 0.92) {
-      const text = rng
-        .pick(COMMODITY_TALK)
-        .replace('{vib}', Math.round(state.vib.display).toLocaleString('en-US'))
-        .replace('{uno}', Math.round(state.uno.display).toLocaleString('en-US'));
-      make(rng.chance(0.5) ? '정보' : '잡담', text, 'RDA');
-    } else {
-      const talk = SESSION_TALK[session];
-      make('잡담', rng.pick(talk).replace('{t}', COMPANIES[rng.int(0, N - 1)].ticker));
+    // 같은 말이 걸리면 몇 번 다시 고른다. 그래도 안 되면 그 글은 건너뛴다
+    for (let tries = 0; tries < 5; tries++) {
+      const r = rng.next();
+      let ok = false;
+      if (open && r < 0.5) {
+        const i = pickTicker();
+        const c = changes[i];
+        const fill = fillFor(i);
+        const t = COMPANIES[i].ticker;
+        const rr = rng.next();
+        if ((nearOpen || nearClose) && rr < 0.2) ok = make('잡담', fill(rng.pick(nearOpen ? OPEN_TALK : CLOSE_TALK)), t);
+        else if (act[i] > 2.5 && rr < 0.35) ok = make('잡담', fill(rng.pick(VOLUME_TALK)), t);
+        else if (Math.abs(c) >= 0.02 && rr < 0.5) ok = make('인증', fill(rng.pick(c > 0 ? PROFIT_TEMPLATES : LOSS_TEMPLATES)), t);
+        else if (Math.abs(c) >= 0.02 && rr < 0.62) ok = make('질문', fill(rng.pick(c > 0 ? ['{t} 지금 들어가도 됨? 너무 오른 것 같은데', '{t} {pct}인데 추격 매수 각?', '{name} 오늘 왜 오름? 아는 사람'] : ['{t} 지금 사면 바닥임?', '{t} {pct}… 손절 vs 존버', '{name} 오늘 왜 빠짐?'])), t);
+        else if (Math.abs(c) < 0.006) ok = make('잡담', fill(rng.pick(FLAT_TALK)), t);
+        else if (c >= 0) ok = make('잡담', fill(rng.pick(rng.chance(0.5) ? UP_TEMPLATES : UP_MORE)), t);
+        else ok = make('잡담', fill(rng.pick(rng.chance(0.5) ? DOWN_TEMPLATES : DOWN_MORE)), t);
+      } else if (inp.recentNews.length && r < 0.72) {
+        ok = reactTo(rng.pick(inp.recentNews));
+      } else if (open && r < 0.78) {
+        ok = make('잡담', rng.pick(idxChange >= 0 ? INDEX_UP : INDEX_DOWN));
+      } else if (r < 0.88) {
+        const p = rng.pick(PERSONAS);
+        ok = make('잡담', rng.pick(p.chatter), p.tickers[0], p);
+      } else if (r < 0.94) {
+        const text = rng
+          .pick(COMMODITY_TALK)
+          .replace('{vib}', Math.round(state.vib.display).toLocaleString('en-US'))
+          .replace('{uno}', Math.round(state.uno.display).toLocaleString('en-US'));
+        ok = make(rng.chance(0.5) ? '정보' : '잡담', text, 'RDA');
+      } else {
+        ok = make('잡담', rng.pick(SESSION_TALK[session]).replace('{t}', COMPANIES[pickTicker()].ticker));
+      }
+      if (ok) break;
     }
   }
 

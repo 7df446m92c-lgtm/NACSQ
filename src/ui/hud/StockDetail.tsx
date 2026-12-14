@@ -6,8 +6,11 @@ import { articleComments } from '../../engine/articleComments';
 import type { NewsItem, Post } from '../../engine/types';
 import type { EngineView } from '../useEngine';
 import { ChartPanel } from '../components/ChartPanel';
-import { ago, big, countdown, int, pct, pp, price, signed, tone } from '../format';
+import { ago, big, countdown, hm, int, pct, pp, price, signed, tone } from '../format';
 import { PLACES } from './geo';
+import { Nav } from './Nav';
+import { upcomingFor } from '../../engine/events';
+import { KIND_LABEL } from './NuxCalendar';
 
 const EXPO: Record<string, string> = { 생산: '생산', 높음: '많이 씀', 중간: '조금 씀', 낮음: '거의 안 씀' };
 const REL: Record<RelType, string> = {
@@ -58,13 +61,18 @@ export function StockDetail({ eng, ticker, back, open }: { eng: EngineView; tick
   const shares = (c.capT * 1e12) / c.price;
   const place = PLACES[i];
   const left = snap.sessionEnd - snap.now;
+  const upcoming = useMemo(() => upcomingFor(ticker, snap.now).slice(0, 4), [ticker, Math.floor(snap.now / 60_000)]);
+  const pastEarn = news.filter((n) => n.eventPhase === 'result' && n.eventId?.startsWith(`earn-${ticker}-`)).slice(0, 4);
 
   return (
     <div className="detail">
       <div className="hud-bg" aria-hidden />
+      <div className="detail-nav">
+        <Nav page="stock" />
+      </div>
       <header className="detail-top">
         <button className="back" onClick={back}>
-          ← 메인
+          ← 뒤로
         </button>
         <div className="detail-title">
           <div>
@@ -119,6 +127,37 @@ export function StockDetail({ eng, ticker, back, open }: { eng: EngineView; tick
               <F k="비브라늄" v={EXPO[c.vib]} />
               <F k="언옵테늄" v={EXPO[c.uno]} />
             </dl>
+            <div className="co-events">
+              <span className="dim small">다가오는 일정</span>
+              <ul className="upcoming">
+                {upcoming.map((e) => (
+                  <li key={e.id}>
+                    <span className="mono dim">
+                      {new Date(e.time + 9 * 3600_000).getUTCMonth() + 1}/{new Date(e.time + 9 * 3600_000).getUTCDate()} {hm(e.time)}
+                    </span>
+                    <span className={`ev-kind k-${e.kind}`}>{KIND_LABEL[e.kind]}</span>
+                    <span className="hl">
+                      {e.title}
+                      {e.timing && <em className="dim"> · {e.timing === 'BMO' ? '장 전' : '장 후'}</em>}
+                    </span>
+                  </li>
+                ))}
+                {!upcoming.length && <li className="dim">4개월 안에 잡힌 일정이 없어요</li>}
+              </ul>
+              {pastEarn.length > 0 && (
+                <>
+                  <span className="dim small">지난 실적</span>
+                  <ul className="upcoming">
+                    {pastEarn.map((n) => (
+                      <li key={n.id}>
+                        <span className={`mono ${tone(n.impact[ticker] ?? 0)}`}>{pp(n.impact[ticker] ?? 0, 1)}</span>
+                        <span className="hl">{n.headline}</span>
+                      </li>
+                    ))}
+                  </ul>
+                </>
+              )}
+            </div>
             {rels.length > 0 && (
               <div className="rels">
                 <span className="dim small">연결된 기업</span>

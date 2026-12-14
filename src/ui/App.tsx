@@ -7,6 +7,8 @@ import { AwayModal } from './components/AwayModal';
 import { Loading } from './components/Loading';
 import { MainHud } from './hud/MainHud';
 import { StockDetail } from './hud/StockDetail';
+import { NuxSpace } from './hud/NuxSpace';
+import { NuxCalendar } from './hud/NuxCalendar';
 import './hud/hud.css';
 
 let internalNav = false;
@@ -17,12 +19,21 @@ function readRoute(): string | null {
   return t && t in TICKER_INDEX ? t : null;
 }
 
+function readPage(): 'main' | 'nux' | 'cal' {
+  return location.hash.startsWith('#/nux') ? 'nux' : location.hash.startsWith('#/cal') ? 'cal' : 'main';
+}
+
 export function App() {
   const eng = useEngine();
   const [ticker, setTicker] = useState<string | null>(readRoute);
+  const [page, setPage] = useState(readPage);
 
   useEffect(() => {
-    const on = () => setTicker(readRoute());
+    const on = () => {
+      setTicker(readRoute());
+      setPage(readPage());
+      window.scrollTo(0, 0);
+    };
     window.addEventListener('hashchange', on);
     return () => window.removeEventListener('hashchange', on);
   }, []);
@@ -41,7 +52,15 @@ export function App() {
 
   return (
     <>
-      {ticker ? <StockDetail eng={eng} ticker={ticker} back={back} open={open} /> : <MainHud eng={eng} open={open} />}
+      {ticker ? (
+        <StockDetail eng={eng} ticker={ticker} back={back} open={open} />
+      ) : page === 'nux' ? (
+        <NuxSpace eng={eng} open={open} />
+      ) : page === 'cal' ? (
+        <NuxCalendar eng={eng} open={open} />
+      ) : (
+        <MainHud eng={eng} open={open} />
+      )}
       {eng.away && <AwayModal away={eng.away} onClose={eng.dismissAway} />}
     </>
   );

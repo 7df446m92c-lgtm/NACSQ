@@ -4,9 +4,10 @@
 import { COMPANIES, N, TICKER_INDEX, idx } from './data/companies';
 import { COMPANY_SPECIFIC, GENERIC_COMPANY, MACRO_NEWS, SECTOR_NEWS, type CompanyTemplate } from './data/newsTemplates';
 import type { Tag } from './data/world';
-import { BAR_MS, DAY, HOUR, MIN, etToUtc, etWall, type Session, type YMD } from './calendar';
+import { BAR_MS, DAY, HOUR, MIN, etToUtc, etWall, ymdKey, type Session, type YMD } from './calendar';
 import { kernelFor, propagate } from './propagate';
 import { Rng, STREAM } from './rng';
+import { processScheduled } from './scheduled';
 import type { MarketState, NewsItem } from './types';
 
 export const VIB_TARGET = -1;
@@ -38,6 +39,22 @@ export interface EmitSpec {
   arc?: string;
   /** 커널 덮어쓰기 */
   kernel?: Partial<{ J: number; tau: number; R: number; tauR: number }>;
+  /** 적정가치에도 영구 반영 (티커 → 로그). 실적처럼 기업 가치 자체가 바뀌는 사건 */
+  fundamental?: Record<string, number>;
+  /** 거래량 열기 (티커 → 더할 값). 없으면 직접 충격 크기로 정한다 */
+  heat?: Record<string, number>;
+  eventId?: string;
+  eventPhase?: 'preview' | 'result';
+}
+
+/** 직접 충격 크기에 따른 거래량 열기 */
+export function heatFor(A: number): number {
+  return Math.min(5, 22 * Math.abs(A));
+}
+
+export function addHeat(state: MarketState, i: number, h: number): void {
+  const s = state.stocks[i];
+  s.volHeat = Math.min(12, (s.volHeat ?? 0) + h);
 }
 
 /** 뉴스를 만들고 6채널로 퍼뜨려 가격 충격(impulse)을 쌓는다. */
@@ -63,6 +80,9 @@ export function emit(ctx: NewsContext, spec: EmitSpec): NewsItem {
 
   const tickers = Object.keys(spec.direct ?? {});
   for (const t of tickers) state.stocks[TICKER_INDEX[t]].lastHeadline = spec.headline;
+  for (const [t, A] of Object.entries(spec.direct ?? {})) if (!spec.heat) addHeat(state, TICKER_INDEX[t], heatFor(A));
+  for (const [t, h] of Object.entries(spec.heat ?? {})) addHeat(state, TICKER_INDEX[t], h);
+  for (const [t, d] of Object.entries(spec.fundamental ?? {})) state.stocks[TICKER_INDEX[t]].lnV += d;
   const item: NewsItem = {
     id: `n${state.newsSeq++}`,
     time: spec.time,
@@ -75,6 +95,8 @@ export function emit(ctx: NewsContext, spec: EmitSpec): NewsItem {
     certainty: spec.certainty,
     importance: spec.importance ?? 1,
     arc: spec.arc,
+    eventId: spec.eventId,
+    eventPhase: spec.eventPhase,
   };
   ctx.items.push(item);
   return item;
@@ -160,8 +182,10 @@ function companyNews(ctx: NewsContext, rng: Rng, time: number) {
   const tpl = rng.pick(rng.chance(pool.pPos) ? pool.pos : pool.neg);
   const certainty = rng.weighted<NewsItem['certainty']>(['공식', '보도', '루머'], [0.3, 0.45, 0.25]);
   // 종목 고유 변동성에 맞춰 크기를 조절한다 (대형주는 작게, 소형주는 크게)
-  const scale = 0.6 * Math.min(1.6, Math.max(0.5, c.idio / 0.28));
-  const A = (tpl.sign * rng.range(tpl.mag[0], tpl.mag[1]) * scale) / 100;
+  const scale = 0.5 * Math.min(1.6, Math.max(0.5, c.idio / 0.28));
+  // 가끔 대형 재료: 같은 종류의 기사라도 내용이 크면 주가가 훨씬 크게 움직인다
+  const big = rng.chance(0.06) ? rng.range(2, 3.5) : 1;
+  const A = (tpl.sign * rng.range(tpl.mag[0], tpl.mag[1]) * scale * big) / 100;
   const headline = fill(tpl.h, i, rng);
   const body = fill(tpl.b, i, rng);
   emit(ctx, {
@@ -171,7 +195,7 @@ function companyNews(ctx: NewsContext, rng: Rng, time: number) {
     headline: certainty === '루머' ? `[루머] ${headline}` : headline,
     body,
     certainty,
-    importance: Math.abs(A) > 0.05 ? 2 : 1,
+    importance: Math.abs(A) > 0.1 ? 3 : Math.abs(A) > 0.05 ? 2 : 1,
     direct: { [c.ticker]: A },
     industry: tpl.industry,
     // 테마 태그는 큰 기사만, 약하게 (자주 나오는 개별 기사가 시장 전체를 한쪽으로 끌지 않게)
@@ -294,6 +318,11 @@ export function nextRdaGuidance(after: number): number {
   return after + 90 * DAY;
 }
 
+function etKey(t: number): string {
+  const w = etWall(t);
+  return ymdKey({ y: w.y, m: w.m, d: w.d });
+}
+
 const VIB_EPS = 0.35;
 const UNO_EPS = 0.25;
 
@@ -363,6 +392,8 @@ function wakanda(ctx: NewsContext, rng: Rng, t0: number, t1: number) {
       certainty: '공식',
       importance: Math.abs(surprise) > 0.001 ? 3 : 2,
       tags: surprise < -0.001 ? [{ tag: '군사충돌', I: 0.004 }] : undefined,
+      eventId: `wakanda-${etKey(sch.wakandaAt)}`,
+      eventPhase: 'result',
     });
     sch.wakandaAt = nextWakandaMeeting(sch.wakandaAt + HOUR);
     sch.wakandaConsensus = null;
@@ -393,6 +424,8 @@ function rdaGuidance(ctx: NewsContext, rng: Rng, t0: number, t1: number) {
     certainty: '공식',
     importance: 2,
     direct: { RDA: d * 0.8 },
+    eventId: `rdaguide-${etKey(sch.rdaGuidanceAt)}`,
+    eventPhase: 'result',
   });
   sch.rdaGuidanceAt = nextRdaGuidance(sch.rdaGuidanceAt + HOUR);
 }
@@ -489,6 +522,7 @@ export function generateBarNews(ctx: NewsContext): void {
   rdaGuidance(ctx, rng, t0, t1);
   cargo(ctx, rng, t0, t1);
   followUps(ctx, t0, t1);
+  processScheduled(ctx, t0, t1);
   ctx.items.sort((a, b) => a.time - b.time);
 }
 

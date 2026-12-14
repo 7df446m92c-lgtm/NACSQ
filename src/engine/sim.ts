@@ -117,8 +117,33 @@ function addPending(pending: Record<string, number>, target: number, tau: number
   pending[key] = (pending[key] ?? 0) + amount;
 }
 
-/** 고유 변동성 중 뉴스가 아닌 잡음 몫 (나머지는 뉴스가 채운다) */
-const IDIO_NOISE = 0.8;
+/** 고유 변동성 중 뉴스가 아닌 잡음 몫 (나머지는 뉴스·실적이 채운다) */
+const IDIO_NOISE = 0.65;
+
+/**
+ * 정규장 시간대별 거래량 배수 (평균 1). 개장 직후가 가장 많고 점심 무렵 가장 적다가 마감 전에 다시 늘고,
+ * 마지막 5분(종가 단일가)에 하루 거래량의 약 15%가 몰린다 (미국 시장 마감 경매 비중 참고).
+ */
+const shapeCache = new Map<number, Float64Array>();
+export function intradayShape(minute: number, sessionMin: number): number {
+  const bars = Math.max(1, Math.round(sessionMin / 5));
+  let w = shapeCache.get(bars);
+  if (!w) {
+    w = new Float64Array(bars);
+    for (let k = 0; k < bars; k++) {
+      const m = k * 5;
+      w[k] = 0.55 + 2.4 * Math.exp(-m / 22) + 1.1 * Math.exp(-(sessionMin - 5 - m) / 35);
+    }
+    let rest = 0;
+    for (let k = 0; k < bars - 1; k++) rest += w[k];
+    // 마지막 바를 전체의 15%로
+    w[bars - 1] = (0.15 / 0.85) * rest;
+    const mean = (rest + w[bars - 1]) / bars;
+    for (let k = 0; k < bars; k++) w[k] /= mean;
+    shapeCache.set(bars, w);
+  }
+  return w[Math.min(bars - 1, Math.max(0, Math.floor(minute / 5)))];
+}
 
 export function simulateBar(state: MarketState, ctx: StaticCtx, bar: number, opts: SimOptions = {}): BarResult {
   if (bar !== state.bar) throw new Error(`bar mismatch: state at ${state.bar}, asked ${bar}`);
@@ -286,16 +311,26 @@ export function simulateBar(state: MarketState, ctx: StaticCtx, bar: number, opt
   let indexBar: Bar;
   const vrng = Rng.of(seed, STREAM.volume, bar);
   const barVol = new Float64Array(N);
+  const activity = new Float64Array(N).fill(1);
   if (stocksOpen) {
-    // 바 거래량
+    // 바 거래량: 정규장은 개장 직후와 마감 직전(종가 단일가)에 몰리는 U자, 뉴스·실적 같은 사건이 있으면 열기만큼 늘어난다
     const minuteOfSession = (t0 - si.start) / MIN;
-    const uShape = session === 'regular' ? (minuteOfSession < 30 || si.end - t0 <= 30 * MIN ? 1.8 : 0.85) : 1;
+    const sessionMin = (si.end - si.start) / MIN;
+    const uShape = session === 'regular' ? intradayShape(minuteOfSession, sessionMin) : 1;
     const share = session === 'regular' ? 0.75 : session === 'pre' ? 0.15 : 0.1;
     for (let i = 0; i < N; i++) {
       const daily = ctx.floatShares[i] * ctx.turnover[i];
       const act = 1 + 25 * Math.abs(rBar[i]) * Math.sqrt(SESSION_BARS[session]);
-      barVol[i] = Math.round(((daily * share) / SESSION_BARS[session]) * uShape * act * Math.exp(0.3 * vrng.normal()));
+      const heat = state.stocks[i].volHeat ?? 0;
+      activity[i] = act * (1 + heat);
+      barVol[i] = Math.round(((daily * share) / SESSION_BARS[session]) * uShape * act * (1 + heat) * Math.exp(0.3 * vrng.normal()));
     }
+  }
+  // 열기는 장이 열려 있을 때 빨리(약 1시간), 닫혀 있을 때는 천천히 식는다 (밤사이 실적은 다음 날 개장까지 뜨겁다)
+  const cool = Math.exp(-BAR_MS / (stocksOpen ? (session === 'regular' ? 70 : 120) * MIN : 14 * 60 * MIN));
+  for (let i = 0; i < N; i++) {
+    const s = state.stocks[i];
+    if (s.volHeat) s.volHeat = s.volHeat * cool < 0.01 ? 0 : s.volHeat * cool;
   }
 
   if (stocksOpen && !light) {
@@ -492,7 +527,7 @@ export function simulateBar(state: MarketState, ctx: StaticCtx, bar: number, opt
   let posts: Post[] = [];
   if (opts.community) {
     const recent = [...(opts.recentNews ?? []), ...items].filter((n) => n.time > t0 - 30 * MIN && n.category !== 'market');
-    posts = generatePosts({ state, bar, t0, session, recentNews: recent });
+    posts = generatePosts({ state, bar, t0, session, recentNews: recent, activity });
   }
 
   items.sort((a, b) => a.time - b.time);
