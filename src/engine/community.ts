@@ -11,7 +11,6 @@ import {
   CITY_CODES,
   GAL_ANON,
   GAL_CLOSE,
-  GAL_COMMENTS,
   GAL_DOWN,
   GAL_EARN_BEAT,
   GAL_EARN_MISS,
@@ -38,7 +37,6 @@ import {
   QUESTION_DOWN,
   QUESTION_UP,
   CLOSE_TALK,
-  COMMENTS,
   COMMODITY_TALK,
   DOWN_MORE,
   DOWN_TEMPLATES,
@@ -63,6 +61,8 @@ import {
   VOLUME_TALK,
   type Persona,
 } from './data/community';
+import { POST_COMMENTS, TAILS, baseText, callName, withTail, type PostKind } from './data/reactions';
+import { newsSign, reactorFor } from './articleComments';
 import { BAR_MS, DAY, etWall, type Session } from './calendar';
 import { pandoraTransitionSoon } from './arcs';
 import { Rng, STREAM, strKey } from './rng';
@@ -70,6 +70,8 @@ import type { MarketState, NewsItem, Post, TradeProof } from './types';
 
 const BARS_PER_DAY = DAY / BAR_MS;
 const RECENT_KEYS = 2000;
+/** 다른 글에 같은 댓글이 겹치지 않게 기억해 두는 최근 댓글 수 */
+const RECENT_COMMENT_KEYS = 60;
 
 function rateFor(session: Session, t: number): number {
   const d = etWall(t).dow;
@@ -153,6 +155,15 @@ export function generatePosts(inp: CommunityInput): Post[] {
 
   const recent = state.recentPostKeys ?? (state.recentPostKeys = []);
   const seen = new Set(recent);
+  const recentCKeys = state.recentCommentKeys ?? (state.recentCommentKeys = []);
+  const recentC = new Set(recentCKeys);
+  // 지금 만드는 글의 종류 (댓글 고를 때 쓴다)
+  let kind: PostKind = 'chatter';
+  let srcNews: NewsItem | undefined;
+  const K = (k: PostKind, n?: NewsItem) => {
+    kind = k;
+    srcNews = n;
+  };
   const posts: Post[] = [];
   const pickTicker = (): number => {
     let r = rng.next() * wSum;
@@ -181,15 +192,39 @@ export function generatePosts(inp: CommunityInput): Post[] {
     if (fixed && !proof && rng.chance(0.4)) body += rng.pick(p.tails);
     body = typo(body, rng);
     const hot = Math.abs(maxMove) > 0.08 || tag === '뇌피셜' || tag === '인증' || (ticker ? act[TICKER_INDEX[ticker]] > 3 : false);
-    const nComments = rng.poisson(hot ? 2.2 : 0.7);
-    const used = new Set<string>();
+    // 댓글: 글 종류에 맞는 말만. 뉴스 글은 그 뉴스 내용에 맞춰 많이 달린다. 최근 다른 글에 달린 말은 다시 쓰지 않는다
+    const src = kind === 'news' ? srcNews : undefined;
+    const nComments = src
+      ? Math.min(24, rng.poisson((src.importance === 3 ? 12 : src.importance === 2 ? 6 : 3) * (hot ? 1.4 : 1)))
+      : Math.min(8, rng.poisson((hot ? 2.4 : 0.9) * (kind === 'earnUp' || kind === 'earnDown' ? 2 : 1)));
+    const reactor = src ? reactorFor(src) : undefined;
+    const sign = src ? newsSign(src) : 0;
+    const cFill = (x: string) => (ticker ? x.replaceAll('{t}', ticker).replaceAll('{name}', callName(COMPANIES[TICKER_INDEX[ticker]].name, ticker)) : x.replaceAll('{t}', '이거').replaceAll('{name}', '여기'));
+    const used = new Set<number>();
     const comments = [];
-    for (let k = 0; k < Math.min(5, nComments); k++) {
-      const g = rng.chance(gall ? 0.75 : 0.3);
-      const text = rng.pick(g ? GAL_COMMENTS : COMMENTS);
-      if (used.has(text)) continue;
-      used.add(text);
-      comments.push({ author: rng.chance(0.2) ? rng.pick(rng.pick(PERSONAS).nicks) : g ? galNick(rng) : anon(rng), text });
+    for (let k = 0; k < nComments; k++) {
+      for (let tries = 0; tries < 6; tries++) {
+        let text: string;
+        if (reactor) {
+          const r = rng.next();
+          const st = (sign === 0 ? 0 : r < 0.7 ? sign : r < 0.85 ? -sign : 0) as 1 | -1 | 0;
+          text = reactor.fill(reactor.pick(rng, st));
+        } else text = cFill(rng.pick(rng.chance(0.8) ? POST_COMMENTS[kind] : POST_COMMENTS.chatter));
+        // 같은 글 안에서, 그리고 최근 다른 글들과 같은 말이 겹치지 않게 본 문장으로 비교한다
+        const ck = strKey(baseText(text));
+        if (used.has(ck) || recentC.has(ck)) continue;
+        used.add(ck);
+        recentC.add(ck);
+        recentCKeys.push(ck);
+        if (rng.chance(0.2)) text = withTail(text, rng.pick(TAILS));
+        const g = rng.chance(gall ? 0.75 : 0.3);
+        comments.push({ author: rng.chance(0.2) ? rng.pick(rng.pick(PERSONAS).nicks) : g ? galNick(rng) : anon(rng), text });
+        break;
+      }
+    }
+    if (recentCKeys.length > RECENT_COMMENT_KEYS) {
+      const drop = recentCKeys.splice(0, recentCKeys.length - RECENT_COMMENT_KEYS);
+      for (const d of drop) recentC.delete(d);
     }
     posts.push({
       id: `p${state.postSeq++}`,
@@ -233,11 +268,14 @@ export function generatePosts(inp: CommunityInput): Post[] {
     const fill = fillFor(i);
     const headline = n.headline.replace('[루머] ', '').slice(0, 30).trim();
     if (n.eventId?.startsWith('earn-')) {
+      K('earnPre');
       if (n.eventPhase === 'preview') return make('잡담', fill(V(EARN_PREVIEW, GAL_EARN_PREVIEW)).replace('{when}', n.headline.includes('내일') ? '내일' : '오늘'), COMPANIES[i].ticker);
       const A = n.impact[COMPANIES[i].ticker] ?? 0;
+      K(A > 3 ? 'earnUp' : A < -3 ? 'earnDown' : 'chatter');
       const pool = A > 3 ? (gall ? GAL_EARN_BEAT : EARN_BEAT) : A < -3 ? (gall ? GAL_EARN_MISS : EARN_MISS) : EARN_INLINE;
       return make(rng.chance(0.3) ? '정보' : '잡담', fill(rng.pick(pool)), COMPANIES[i].ticker);
     }
+    K('news', n);
     if (n.category === 'macro') return make('잡담', V(MACRO_REACT, GAL_MACRO).replaceAll('{headline}', headline));
     return make(rng.chance(0.4) ? '정보' : '잡담', V(NEWS_REACT, GAL_NEWS).replaceAll('{headline}', headline).replaceAll('{t}', COMPANIES[i].ticker), n.tickers[0]);
   };
@@ -253,6 +291,7 @@ export function generatePosts(inp: CommunityInput): Post[] {
     const kind: TradeProof['kind'] = r0 < 0.35 ? 'buy' : r0 < 0.75 ? 'sell' : 'hold';
     const round2 = (v: number) => Math.round(v * 100) / 100;
     if (kind === 'buy') {
+      K('buy');
       const avg = round2(px);
       return make('인증', fillFor(i)(V(BUY_PROOF, BUY_PROOF_GAL)).replaceAll('{n}', String(n)), t, undefined, undefined, { kind, shares: n, avg, price: avg });
     }
@@ -261,6 +300,7 @@ export function generatePosts(inp: CommunityInput): Post[] {
     const avg = round2(px / (1 + ret));
     const pnl = (px - avg) * n;
     const proof: TradeProof = { kind, shares: n, avg, price: round2(px), pnl };
+    K(kind === 'hold' ? 'hold' : pnl >= 0 ? 'profit' : 'loss');
     const tpl = kind === 'hold' ? V(HOLD_PROOF, HOLD_PROOF_GAL) : pnl >= 0 ? V(SELL_PROFIT, SELL_PROFIT_GAL) : V(SELL_LOSS, SELL_LOSS_GAL);
     return make('인증', fillFor(i)(tpl).replaceAll('{n}', String(n)).replaceAll('{pnl}', money(pnl)), t, undefined, undefined, proof);
   };
@@ -281,27 +321,32 @@ export function generatePosts(inp: CommunityInput): Post[] {
         const fill = fillFor(i);
         const t = COMPANIES[i].ticker;
         const rr = rng.next();
+        K(Math.abs(c) < 0.006 ? 'flat' : c > 0 ? 'up' : 'down');
         if ((nearOpen || nearClose) && rr < 0.2) ok = make('잡담', fill(nearOpen ? V(OPEN_TALK, GAL_OPEN) : V(CLOSE_TALK, GAL_CLOSE)), t);
-        else if (act[i] > 2.5 && rr < 0.35) ok = make('잡담', fill(V(VOLUME_TALK, GAL_VOLUME)), t);
+        else if (act[i] > 2.5 && rr < 0.35 && (K('volume'), true)) ok = make('잡담', fill(V(VOLUME_TALK, GAL_VOLUME)), t);
         else if (rr < 0.5 && (Math.abs(c) >= 0.02 || rng.chance(0.35))) ok = proofPost(i);
-        else if (Math.abs(c) >= 0.02 && rr < 0.62) ok = make('질문', fill(gall ? rng.pick(GAL_QUESTION) : rng.pick(c > 0 ? QUESTION_UP : QUESTION_DOWN)), t);
+        else if (Math.abs(c) >= 0.02 && rr < 0.62 && (K(c > 0 ? 'askUp' : 'askDown'), true)) ok = make('질문', fill(gall ? rng.pick(GAL_QUESTION) : rng.pick(c > 0 ? QUESTION_UP : QUESTION_DOWN)), t);
         else if (Math.abs(c) < 0.006) ok = make('잡담', fill(V(FLAT_TALK, GAL_FLAT)), t);
         else if (c >= 0) ok = make('잡담', fill(gall ? rng.pick(GAL_UP) : rng.pick(rng.chance(0.5) ? UP_TEMPLATES : UP_MORE)), t);
         else ok = make('잡담', fill(gall ? rng.pick(GAL_DOWN) : rng.pick(rng.chance(0.5) ? DOWN_TEMPLATES : DOWN_MORE)), t);
       } else if (inp.recentNews.length && r < 0.72) {
         ok = reactTo(rng.pick(inp.recentNews));
       } else if (open && r < 0.78) {
+        K(idxChange >= 0 ? 'indexUp' : 'indexDown');
         ok = make('잡담', idxChange >= 0 ? V(INDEX_UP, GAL_INDEX_UP) : V(INDEX_DOWN, GAL_INDEX_DOWN));
       } else if (r < 0.88) {
+        K('chatter');
         const p = rng.pick(PERSONAS);
         ok = make('잡담', rng.pick(p.chatter), p.tickers[0], p);
       } else if (r < 0.94) {
+        K('chatter');
         const text = rng
           .pick(COMMODITY_TALK)
           .replace('{vib}', Math.round(state.vib.display).toLocaleString('en-US'))
           .replace('{uno}', Math.round(state.uno.display).toLocaleString('en-US'));
         ok = make(rng.chance(0.5) ? '정보' : '잡담', text, 'RDA');
       } else {
+        K('chatter');
         ok = make('잡담', rng.pick(SESSION_TALK[session]).replace('{t}', COMPANIES[pickTicker()].ticker));
       }
       if (ok) break;
@@ -310,6 +355,7 @@ export function generatePosts(inp: CommunityInput): Post[] {
 
   // 판도라 루머 (뇌피셜). 단계 전이 10일 전부터는 진짜 루머가 섞인다.
   const w = rateFor(session, t0);
+  K('rumor');
   const soon = pandoraTransitionSoon(state.pandora, t0, 10);
   if (soon && rng.chance((0.5 / BARS_PER_DAY) * w * 2)) {
     const insider = PERSONAS.find((p) => p.key === 'pandora')!;

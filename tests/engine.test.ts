@@ -100,6 +100,16 @@ describe('엔진', () => {
     expect(posts).toBeGreaterThan(60);
     const sample = e.posts.slice(0, 5).map((p) => `[${p.tag}] ${p.author}: ${p.text}`);
     console.log(sample.join('\n'));
+    // 댓글: 한 글 안에서 같은 말이 없고, 손절 인증에 축하 같은 엇갈린 댓글이 없다
+    const { baseText } = await import('../src/engine/data/reactions');
+    for (const p of e.posts) {
+      const b = p.comments.map((c) => baseText(c.text));
+      expect(new Set(b).size).toBe(b.length);
+      if (p.proof?.kind === 'sell' && (p.proof.pnl ?? 0) < 0) for (const c of p.comments) expect(c.text).not.toMatch(/익절 축하|부럽/);
+    }
+    // 가까운 글끼리 같은 댓글이 겹치지 않는다
+    const recent = e.posts.slice(0, 15).flatMap((p) => p.comments.map((c) => baseText(c.text)));
+    expect(new Set(recent).size).toBe(recent.length);
   }, 120_000);
 });
 

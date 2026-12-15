@@ -7,6 +7,7 @@ import type { EngineView } from '../useEngine';
 import { ChartPanel } from '../components/ChartPanel';
 import { ago, countdown, pct, pp, price, signed, tone } from '../format';
 import { Nav } from './Nav';
+import { CommentList } from './CommentList';
 import { PostCard } from './PostCard';
 import { StockInfo } from './StockInfo';
 import { useOpenNews } from './NewsDetail';
@@ -141,22 +142,7 @@ function Article({ n, seed, now, open, self }: { n: NewsItem; seed: number; now:
         💬 댓글 {comments.length} {expanded ? '접기' : '보기'}
       </button>
       {expanded && (
-        <ul className="art-comments">
-          {comments.map((cm) => (
-            <li key={cm.id} className={cm.replyTo !== undefined ? 'reply' : ''}>
-              <div className="small">
-                <b className={cm.fixed ? 'author fixed' : 'author'}>{cm.author}</b>
-                <span className="dim"> · {ago(cm.time, now)}</span>
-                <span className="dim right">♥ {cm.likes}</span>
-              </div>
-              <p>
-                {cm.replyTo !== undefined && <span className="dim">ㄴ </span>}
-                {cm.text}
-              </p>
-            </li>
-          ))}
-          {!comments.length && <li className="dim small">{now - n.time < 3600_000 ? '아직 댓글이 없어요. 곧 달릴 거예요.' : '댓글이 없어요.'}</li>}
-        </ul>
+        <CommentList comments={comments} now={now} newsTime={n.time} />
       )}
     </article>
   );

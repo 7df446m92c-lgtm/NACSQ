@@ -144,6 +144,8 @@ export interface MarketState {
   postSeq: number;
   /** 최근 NUX Space 글 문장 해시 (같은 글이 또 올라오지 않게) */
   recentPostKeys?: number[];
+  /** 최근 NUX Space 댓글 키 (다른 글에 같은 댓글이 겹치지 않게) */
+  recentCommentKeys?: number[];
 }
 
 export interface NewsItem {
