@@ -30,3 +30,38 @@ describe('기사 댓글', () => {
     for (let s = 0; s < 50; s++) for (const c of allArticleComments(s, n)) expect(c.text).not.toMatch(/\{/);
   });
 });
+
+describe('기사 댓글 내용', () => {
+  const war: NewsItem = { ...n, id: 'n77', headline: '외곽 성계 무력 충돌… 행성간 공화국 국방예산 증액', body: '', tickers: ['KUAT'], impact: { KUAT: 5 } };
+  it('속보는 댓글이 많이 달린다', () => {
+    const avg = (x: NewsItem) => [...Array(20)].reduce((a, _, s) => a + allArticleComments(s, x).length, 0) / 20;
+    expect(avg(war)).toBeGreaterThan(40);
+    expect(avg({ ...war, importance: 1 })).toBeLessThan(15);
+  });
+  it('한 기사에 같은 말이 두 번 달리지 않는다 (말끝만 다른 것 포함)', async () => {
+    const { baseText } = await import('../src/engine/data/reactions');
+    for (let s = 0; s < 30; s++) {
+      const texts = allArticleComments(s, war).map((c) => baseText(c.text));
+      expect(new Set(texts).size).toBe(texts.length);
+    }
+  });
+  it('답글은 이미 달린 원 댓글에 붙는다', async () => {
+    const { threadComments, commentNo } = await import('../src/engine/articleComments');
+    const all = allArticleComments(3, war);
+    const nos = new Set(all.filter((c) => c.replyTo === undefined).map(commentNo));
+    for (const c of all) if (c.replyTo !== undefined) {
+      expect(nos.has(c.replyTo)).toBe(true);
+      expect(c.time).toBeGreaterThan(all.find((p) => commentNo(p) === c.replyTo)!.time);
+    }
+    const grouped = threadComments(all).reduce((a, g) => a + 1 + g.replies.length, 0);
+    expect(grouped).toBe(all.length);
+  });
+  it('기사 주제에 맞는 반응이 달린다', async () => {
+    const { TOPICS } = await import('../src/engine/data/reactions');
+    const t = TOPICS.find((x) => x.key === 'war')!;
+    const pool = new Set([...t.up, ...t.down, ...t.any].map((x) => x.replaceAll('{t}', 'KUAT')));
+    const all = allArticleComments(5, { ...war, importance: 2 }).filter((c) => c.replyTo === undefined);
+    const hit = all.filter((c) => [...pool].some((p) => c.text.startsWith(p))).length;
+    expect(hit / all.length).toBeGreaterThan(0.3);
+  });
+});

@@ -7,7 +7,7 @@ import { eventsBetween } from '../../engine/events';
 import type { NewsItem } from '../../engine/types';
 import type { EngineView } from '../useEngine';
 import { ago, hm, pct, pp, price, tone } from '../format';
-import { Avatar } from './Avatar';
+import { CommentList } from './CommentList';
 
 export const NewsOpen = createContext<(n: NewsItem) => void>(() => {});
 export const useOpenNews = () => useContext(NewsOpen);
@@ -144,23 +144,7 @@ export function NewsDetail({ n, eng, open, close }: { n: NewsItem; eng: EngineVi
 
         <section className="nd-comments">
           <h4>댓글 {comments.length}</h4>
-          <ul className="art-comments">
-            {comments.map((cm) => (
-              <li key={cm.id} className={cm.replyTo !== undefined ? 'reply' : ''}>
-                <div className="small nd-cm-head">
-                  <Avatar name={cm.author} size={20} />
-                  <b className={cm.fixed ? 'author fixed' : 'author'}>{cm.author}</b>
-                  <span className="dim"> · {ago(cm.time, snap.now)}</span>
-                  <span className="dim right">♡ {cm.likes}</span>
-                </div>
-                <p>
-                  {cm.replyTo !== undefined && <span className="dim">ㄴ </span>}
-                  {cm.text}
-                </p>
-              </li>
-            ))}
-            {!comments.length && <li className="dim small">{snap.now - n.time < 3600_000 ? '아직 댓글이 없어요. 곧 달릴 거예요.' : '댓글이 없어요.'}</li>}
-          </ul>
+          <CommentList comments={comments} now={snap.now} newsTime={n.time} />
         </section>
       </article>
     </div>

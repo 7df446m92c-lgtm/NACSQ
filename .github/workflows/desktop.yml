@@ -1,0 +1,49 @@
+# PC 프로그램(Windows) 만들기. main에 합쳐질 때마다 새로 만들어
+# 저장소 Releases의 "NACSQ PC 프로그램 (최신)"에 설치 파일과 설치 없이 실행하는 파일을 올립니다.
+name: Build desktop app
+
+on:
+  push:
+    branches: [main]
+    paths: ['src/**', 'desktop/**', 'index.html', 'package*.json', 'vite.config.ts', '.github/workflows/desktop.yml']
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: desktop
+  cancel-in-progress: true
+
+jobs:
+  windows:
+    runs-on: windows-latest
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: |
+            package-lock.json
+            desktop/package-lock.json
+      - run: npm ci
+      - run: npm run build
+      - run: rm -rf desktop/app && cp -r dist desktop/app
+      - run: npm ci
+        working-directory: desktop
+      - run: npm run dist:win
+        working-directory: desktop
+      - uses: actions/upload-artifact@v4
+        with:
+          name: NACSQ-windows
+          path: desktop/release/*.exe
+      - name: Releases에 올리기
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release view desktop-latest >/dev/null 2>&1 || gh release create desktop-latest --title "NACSQ PC 프로그램 (최신)" --notes "main이 바뀔 때마다 자동으로 새로 만들어집니다. Setup 파일은 설치형, portable 파일은 설치 없이 바로 실행됩니다." --latest
+          gh release upload desktop-latest desktop/release/*.exe --clobber

@@ -100,6 +100,16 @@ describe('엔진', () => {
     expect(posts).toBeGreaterThan(60);
     const sample = e.posts.slice(0, 5).map((p) => `[${p.tag}] ${p.author}: ${p.text}`);
     console.log(sample.join('\n'));
+    // 댓글: 한 글 안에서 같은 말이 없고, 손절 인증에 축하 같은 엇갈린 댓글이 없다
+    const { baseText } = await import('../src/engine/data/reactions');
+    for (const p of e.posts) {
+      const b = p.comments.map((c) => baseText(c.text));
+      expect(new Set(b).size).toBe(b.length);
+      if (p.proof?.kind === 'sell' && (p.proof.pnl ?? 0) < 0) for (const c of p.comments) expect(c.text).not.toMatch(/익절 축하|부럽/);
+    }
+    // 가까운 글끼리 같은 댓글이 겹치지 않는다
+    const recent = e.posts.slice(0, 15).flatMap((p) => p.comments.map((c) => baseText(c.text)));
+    expect(new Set(recent).size).toBe(recent.length);
   }, 120_000);
 });
 
@@ -115,5 +125,32 @@ describe('기사·글 보관', () => {
     const e2 = await Engine.open(kv, { now: t0 + 30 * 3600_000 });
     expect(e2.news.some((n) => n.id === oldest)).toBe(true);
     for (const id of firstPosts) expect(e2.posts.some((p) => p.id === id)).toBe(true);
+  });
+});
+
+describe('공용 세계', () => {
+  it('어느 기기에서 언제 처음 열어도 같은 시각에는 같은 시장이다', async () => {
+    const { WORLD } = await import('../src/engine/engine');
+    const T = kst('2026-12-17T23:45:00');
+    // 기기 A: 15일 아침에 처음 열고 계속 켜 둠 / 기기 B: 17일 밤에 처음 엶
+    const kvA = new MemoryKV();
+    const a = await Engine.open(kvA, { now: kst('2026-12-15T08:00:00') });
+    a.advance(kst('2026-12-16T12:00:00'));
+    await a.save();
+    const a2 = await Engine.open(kvA, { now: T });
+    const b = await Engine.open(new MemoryKV(), { now: T });
+    expect(a2.meta.seed).toBe(WORLD.seed);
+    expect(b.meta.seed).toBe(WORLD.seed);
+    expect(b.state.index.level).toBeCloseTo(a2.state.index.level, 6);
+    for (let i = 0; i < 30; i++) expect(b.state.stocks[i].display).toBeCloseTo(a2.state.stocks[i].display, 6);
+  });
+  it('예전 개인 세계 저장은 공용 세계로 바뀐다', async () => {
+    const { WORLD } = await import('../src/engine/engine');
+    const kv = new MemoryKV();
+    const old = await Engine.open(kv, { now: kst('2026-12-15T08:00:00'), seed: 777 });
+    await old.save();
+    const e = await Engine.open(kv, { now: kst('2026-12-15T09:00:00') });
+    expect(e.meta.seed).toBe(WORLD.seed);
+    expect(e.meta.world).toBe(WORLD.version);
   });
 });

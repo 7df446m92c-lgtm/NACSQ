@@ -2170,3 +2170,26 @@ body {
     font-size: 9.5px;
   }
 }
+
+/* 기사 댓글: 답글 묶음 */
+.cm-replies,
+.cm-more {
+  font: inherit;
+  color: #8fb8dc;
+  background: none;
+  border: 0;
+  padding: 4px 0 0 26px;
+  cursor: pointer;
+}
+.cm-more {
+  padding-left: 0;
+}
+.cm-reply-list {
+  list-style: none;
+  margin: 4px 0 0 22px;
+  padding: 0 0 0 8px;
+  border-left: 1px solid rgba(108, 200, 255, 0.15);
+}
+.cm-reply-list li {
+  border-bottom: 0;
+}
