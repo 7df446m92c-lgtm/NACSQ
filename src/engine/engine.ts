@@ -51,6 +51,8 @@ import type { Bar, DailyBar, MarketState, NewsItem, Post } from './types';
 
 export interface Meta {
   version: number;
+  /** 공용 세계 버전 (공용 세계일 때만). 개인 시드로 만든 세계는 없음 */
+  world?: number;
   seed: number;
   genesis: number;
   startTime: number;
@@ -179,6 +181,23 @@ const KEEP_5M = 7 * DAY;
 export const NEWS_KEEP = 3000;
 export const POSTS_KEEP = 2000;
 
+/**
+ * 공용 세계: 시드와 시작 시각을 모두 고정한다. 시장은 (시드, 시작 시각)으로 완전히 정해지므로
+ * 어느 기기·브라우저에서 언제 열어도 같은 시각에는 같은 시장이 보인다. 플레이어 주문은 가격을 움직이지 않는다.
+ * 시장 계산 방식(sim·news·arcs 등)을 바꿔 과거가 달라지면 version을 올린다. 그러면 모든 기기가 시작 시각부터 새로 계산한다.
+ */
+export const WORLD = {
+  version: 1,
+  seed: 20261215,
+  /** 이 거래일(미국 동부 날짜) 정규장 마감에서 세계가 시작된다 (한국 시각 2026-12-15 06:00) */
+  startDay: '2026-12-14',
+} as const;
+
+export function worldStart(): { time: number; day: string } {
+  const day = parseYmd(WORLD.startDay);
+  return { time: etToUtc(day, regularCloseMin(day)), day: WORLD.startDay };
+}
+
 /** now 이전 마지막 정규장 마감 */
 export function lastRegularClose(now: number): { time: number; day: string } {
   const et = etWall(now);
@@ -226,10 +245,14 @@ export class Engine {
     let meta = await kv.get<Meta>('meta');
     let e: Engine;
     let fresh = false;
-    if (!meta || meta.version !== STATE_VERSION) {
-      const seed = opts.seed ?? ((Math.random() * 2 ** 31) | 0);
-      const close = lastRegularClose(opts.now);
-      meta = { version: STATE_VERSION, seed, genesis: opts.now, startTime: close.time, lastHistDay: close.day };
+    // 시드를 따로 주지 않으면 공용 세계. 시작 시각보다 이른 시계(테스트용 시간 이동)면 그때만 개인 세계로 만든다
+    const shared = opts.seed === undefined && worldStart().time <= opts.now;
+    const stale = !meta || meta.version !== STATE_VERSION || (shared && (meta.world !== WORLD.version || meta.seed !== WORLD.seed));
+    if (stale) {
+      if (meta) await kv.clear();
+      const seed = shared ? WORLD.seed : (opts.seed ?? ((Math.random() * 2 ** 31) | 0));
+      const close = shared ? worldStart() : lastRegularClose(opts.now);
+      meta = { version: STATE_VERSION, world: shared ? WORLD.version : undefined, seed, genesis: opts.now, startTime: close.time, lastHistDay: close.day };
       const ctx = buildCtx();
       const state = createInitialState(seed, close.time, ctx);
       e = new Engine(kv, meta, state, newAccount(opts.now), emptyBars5(), emptyDaily(), [], []);
@@ -245,7 +268,7 @@ export class Engine {
         kv.get<NewsItem[]>('news'),
         kv.get<Post[]>('posts'),
       ]);
-      e = new Engine(kv, meta, state!, account ?? newAccount(opts.now), bars5 ?? emptyBars5(), daily ?? emptyDaily(), news ?? [], posts ?? []);
+      e = new Engine(kv, meta!, state!, account ?? newAccount(opts.now), bars5 ?? emptyBars5(), daily ?? emptyDaily(), news ?? [], posts ?? []);
     }
     e.advance(opts.now, opts.onProgress);
     // 처음 만든 세계는 '자리 비운 사이' 요약을 보여 주지 않는다

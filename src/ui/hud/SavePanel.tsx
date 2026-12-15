@@ -3,6 +3,7 @@ import { useRef, useState } from 'react';
 import type { EngineView } from '../useEngine';
 import { ago, clock, int } from '../format';
 import type { SaveFile } from '../../worker/protocol';
+import { desktop } from '../desktop';
 
 export function SavePanel({ eng }: { eng: EngineView }) {
   const [busy, setBusy] = useState<string | null>(null);
@@ -48,7 +49,9 @@ export function SavePanel({ eng }: { eng: EngineView }) {
       <p className="dim">
         {eng.memory
           ? '지금은 시계를 옮긴 임시 시장이라 저장하지 않아요.'
-          : <>이 기기 브라우저에 자동 저장돼요{eng.savedAt ? ` · 마지막 저장 ${ago(eng.savedAt, now)}` : ''}. 보관 중: 기사 {int(eng.stored?.news ?? 0)}건 · NUX Space 글 {int(eng.stored?.posts ?? 0)}건.
+          : <>시장은 모든 기기가 함께 보는 공용 세계라서 폰·PC 어디서 열어도 같은 시각엔 같은 시세예요. 내 계좌(현금·보유 주식·주문)와 지난 기사는 이 기기에 저장돼요. 다른 기기로 계좌를 옮기려면 내보내기/불러오기를 쓰세요.{' '}
+            {desktop ? <>PC 저장 파일: {desktop.saveDir} (5분마다·닫을 때 자동 저장{eng.pcSavedAt ? ` · 마지막 ${ago(eng.pcSavedAt, now)}` : ''}).</> : null}{' '}
+            {desktop ? '앱 안에도 자동 저장돼요' : '이 브라우저에 자동 저장돼요'}{eng.savedAt ? ` · 마지막 저장 ${ago(eng.savedAt, now)}` : ''}. 보관 중: 기사 {int(eng.stored?.news ?? 0)}건 · NUX Space 글 {int(eng.stored?.posts ?? 0)}건.
             {eng.persisted === false && ' 브라우저가 영구 저장을 허락하지 않아서, 오래 안 들어오면 지워질 수 있어요. 홈 화면에 추가하면 더 안전해요.'}
             {eng.persisted === true && ' 영구 저장 허락됨.'}</>}
       </p>
@@ -59,6 +62,22 @@ export function SavePanel({ eng }: { eng: EngineView }) {
         <button onClick={() => file.current?.click()} disabled={!!busy || eng.memory}>
           저장 파일 불러오기
         </button>
+        {desktop && (
+          <>
+            <button
+              onClick={async () => {
+                setBusy('PC에 저장하는 중');
+                const path = await eng.saveToPc().catch((e) => `실패: ${String(e)}`);
+                setBusy(null);
+                setMsg(path ? `PC에 저장했어요: ${path}` : '저장하지 못했어요');
+              }}
+              disabled={!!busy}
+            >
+              지금 PC에 저장
+            </button>
+            <button onClick={() => void desktop!.openFolder()}>저장 폴더 열기</button>
+          </>
+        )}
         <input
           ref={file}
           type="file"

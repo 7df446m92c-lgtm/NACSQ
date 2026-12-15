@@ -1,0 +1,53 @@
+{
+  "name": "nacsq-desktop",
+  "productName": "NACSQ",
+  "version": "0.1.0",
+  "description": "NUCA 가상 주식시장 NACSQ PC 프로그램",
+  "main": "main.cjs",
+  "private": true,
+  "scripts": {
+    "start": "electron .",
+    "dist:win": "electron-builder --win --publish never",
+    "dist:mac": "electron-builder --mac dmg --publish never"
+  },
+  "devDependencies": {
+    "electron": "^45.0.0",
+    "electron-builder": "^26.0.0"
+  },
+  "build": {
+    "appId": "io.github.nacsq.desktop",
+    "productName": "NACSQ",
+    "files": [
+      "main.cjs",
+      "preload.cjs",
+      "app/**/*"
+    ],
+    "directories": {
+      "output": "release"
+    },
+    "win": {
+      "target": [
+        "nsis",
+        "portable"
+      ]
+    },
+    "nsis": {
+      "artifactName": "NACSQ-Setup-${version}.${ext}",
+      "oneClick": false,
+      "allowToChangeInstallationDirectory": true,
+      "shortcutName": "NACSQ"
+    },
+    "portable": {
+      "artifactName": "NACSQ-${version}-portable.exe"
+    },
+    "mac": {
+      "category": "public.app-category.finance",
+      "artifactName": "NACSQ-${version}.${ext}"
+    }
+  },
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/7df446m92c-lgtm/NACSQ.git"
+  },
+  "author": "NACSQ"
+}

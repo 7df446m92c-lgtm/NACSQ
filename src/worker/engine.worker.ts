@@ -1,9 +1,9 @@
 /// <reference lib="webworker" />
 // 엔진은 화면과 따로 워커에서 돈다. 1초마다 틱을 계산해 스냅샷을 보낸다.
-import { Engine } from '../engine/engine';
+import { Engine, WORLD, type Meta } from '../engine/engine';
 import { IdbKV, MemoryKV, type KV } from '../engine/persist';
 import { TICKER_INDEX } from '../engine/data/companies';
-import type { FromWorker, InitOptions, Request, Response, ToWorker } from './protocol';
+import type { FromWorker, InitOptions, Request, Response, SaveFile, ToWorker } from './protocol';
 
 declare const self: DedicatedWorkerGlobalScope;
 
@@ -15,6 +15,12 @@ let timer: ReturnType<typeof setInterval> | null = null;
 let lastSave = 0;
 
 const now = () => Date.now() + offset;
+
+/** 지금 공용 세계의 저장 파일인지 */
+function isSharedSave(f: SaveFile): boolean {
+  const meta = f.entries?.find(([k]) => k === 'meta')?.[1] as Meta | undefined;
+  return !!meta && meta.world === WORLD.version && meta.seed === WORLD.seed;
+}
 const post = (m: FromWorker) => self.postMessage(m);
 
 async function start(o: InitOptions) {
@@ -22,6 +28,8 @@ async function start(o: InitOptions) {
   offset = o.offset;
   kv = o.memory ? new MemoryKV() : new IdbKV();
   if (o.reset) await kv.clear();
+  // PC 프로그램: 앱 저장소가 비었는데 PC에 저장 파일이 있으면 그걸로 이어서 시작 (재설치·다른 PC로 옮긴 경우)
+  if (o.restore && !(await kv.get('meta')) && isSharedSave(o.restore)) for (const [k, v] of o.restore.entries) await kv.set(k, v);
   post({ type: 'progress', stage: '과거 차트와 시장 상태를 불러오는 중', p: 0 });
   engine = await Engine.open(kv, {
     now: now(),
@@ -90,11 +98,12 @@ async function handle(body: Request): Promise<Response> {
     }
     case 'import': {
       if (body.data?.app !== 'nacsq' || !Array.isArray(body.data.entries) || !body.data.entries.some(([k]) => k === 'meta')) throw new Error('NACSQ 저장 파일이 아니에요');
+      if (!isSharedSave(body.data)) throw new Error('공용 세계 이전에 만든 저장 파일이라 불러올 수 없어요');
       if (timer) clearInterval(timer);
       engine = null;
       await kv!.clear();
       for (const [k, v] of body.data.entries) await kv!.set(k, v);
-      await start({ ...opts!, reset: false, seed: undefined });
+      await start({ ...opts!, reset: false, seed: undefined, restore: undefined });
       return { kind: 'ok' };
     }
     case 'resetAccount':

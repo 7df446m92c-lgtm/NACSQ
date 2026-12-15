@@ -127,3 +127,30 @@ describe('기사·글 보관', () => {
     for (const id of firstPosts) expect(e2.posts.some((p) => p.id === id)).toBe(true);
   });
 });
+
+describe('공용 세계', () => {
+  it('어느 기기에서 언제 처음 열어도 같은 시각에는 같은 시장이다', async () => {
+    const { WORLD } = await import('../src/engine/engine');
+    const T = kst('2026-12-17T23:45:00');
+    // 기기 A: 15일 아침에 처음 열고 계속 켜 둠 / 기기 B: 17일 밤에 처음 엶
+    const kvA = new MemoryKV();
+    const a = await Engine.open(kvA, { now: kst('2026-12-15T08:00:00') });
+    a.advance(kst('2026-12-16T12:00:00'));
+    await a.save();
+    const a2 = await Engine.open(kvA, { now: T });
+    const b = await Engine.open(new MemoryKV(), { now: T });
+    expect(a2.meta.seed).toBe(WORLD.seed);
+    expect(b.meta.seed).toBe(WORLD.seed);
+    expect(b.state.index.level).toBeCloseTo(a2.state.index.level, 6);
+    for (let i = 0; i < 30; i++) expect(b.state.stocks[i].display).toBeCloseTo(a2.state.stocks[i].display, 6);
+  });
+  it('예전 개인 세계 저장은 공용 세계로 바뀐다', async () => {
+    const { WORLD } = await import('../src/engine/engine');
+    const kv = new MemoryKV();
+    const old = await Engine.open(kv, { now: kst('2026-12-15T08:00:00'), seed: 777 });
+    await old.save();
+    const e = await Engine.open(kv, { now: kst('2026-12-15T09:00:00') });
+    expect(e.meta.seed).toBe(WORLD.seed);
+    expect(e.meta.world).toBe(WORLD.version);
+  });
+});

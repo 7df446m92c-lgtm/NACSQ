@@ -4,6 +4,7 @@ import type { AwaySummary, Snapshot } from '../engine/engine';
 import type { NewsItem, Post } from '../engine/types';
 import type { Fill } from '../engine/account';
 import type { FromWorker, InitOptions, Request, Response, Stored } from '../worker/protocol';
+import { desktop, loadDesktopSave } from './desktop';
 
 const MAX_NEWS = 500;
 const MAX_POSTS = 500;
@@ -26,6 +27,10 @@ export interface EngineView {
   stored: Stored | null;
   /** 브라우저가 저장소를 지우지 않도록 '영구 저장'을 허락했는지 */
   persisted: boolean | null;
+  /** PC 프로그램: 마지막으로 PC 저장 파일에 쓴 시각 */
+  pcSavedAt: number | null;
+  /** PC 프로그램: 지금 PC 저장 파일에 쓴다 */
+  saveToPc: () => Promise<string | null>;
   dismissAway: () => void;
   request: <K extends Request['kind']>(body: Extract<Request, { kind: K }>) => Promise<Extract<Response, { kind: K | 'ok' }>>;
 }
@@ -99,7 +104,8 @@ export function useEngine(): EngineView {
         setStatus((s) => (s === 'loading' ? 'error' : s));
       }
     };
-    w.postMessage({ type: 'init', opts: opts.current });
+    // PC 프로그램이면 PC 저장 파일을 먼저 읽어 둔다 (앱 저장소가 비었을 때 이어서 시작)
+    void (desktop && !opts.current.memory ? loadDesktopSave() : Promise.resolve(undefined)).then((restore) => w.postMessage({ type: 'init', opts: { ...opts.current, restore } }));
     // 화면을 숨기거나 닫을 때 바로 저장 (모바일은 탭 전환이 곧 종료일 수 있다)
     let reqId = -1;
     const flush = () => {
@@ -121,6 +127,34 @@ export function useEngine(): EngineView {
       w.terminate();
     };
   }, []);
+
+  const [pcSavedAt, setPcSavedAt] = useState<number | null>(null);
+  const saveToPc = useCallback(async (): Promise<string | null> => {
+    if (!desktop || opts.current.memory) return null;
+    const r = await new Promise<Response>((resolve) => {
+      const id = nextId.current++;
+      waiting.current.set(id, resolve);
+      worker.current?.postMessage({ type: 'req', id, body: { kind: 'export' } });
+    });
+    if (r.kind !== 'export') return null;
+    const path = await desktop.saveFile(JSON.stringify(r.data));
+    setPcSavedAt(Date.now());
+    return path;
+  }, []);
+  // PC 프로그램: 5분마다, 그리고 창을 닫거나 숨길 때 PC 저장 파일에 쓴다
+  useEffect(() => {
+    if (!desktop || status !== 'ready') return;
+    const t = setInterval(() => void saveToPc(), 5 * 60_000);
+    const onHide = () => document.visibilityState === 'hidden' && void saveToPc();
+    document.addEventListener('visibilitychange', onHide);
+    window.addEventListener('beforeunload', onHide);
+    void saveToPc();
+    return () => {
+      clearInterval(t);
+      document.removeEventListener('visibilitychange', onHide);
+      window.removeEventListener('beforeunload', onHide);
+    };
+  }, [status, saveToPc]);
 
   const request = useCallback(<K extends Request['kind']>(body: Extract<Request, { kind: K }>) => {
     return new Promise<Extract<Response, { kind: K | 'ok' }>>((resolve) => {
@@ -145,6 +179,8 @@ export function useEngine(): EngineView {
     savedAt,
     stored,
     persisted,
+    pcSavedAt,
+    saveToPc,
     dismissAway: () => setAway(null),
     request,
   };

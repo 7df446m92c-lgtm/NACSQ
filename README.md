@@ -80,6 +80,16 @@ npm run dev        # http://localhost:5173
 - 뉴스를 누르면 상세 화면: 한눈에 보기, 관련 종목(예상 영향·현재가, 누르면 종목 화면), 기사 원문, 애널리스트 코멘트, 연결된 일정, 관련 뉴스, 댓글. `src/engine/newsArticle.ts`
 - 종목 상세: VIB/UNO 민감도·베타 등 엔진 값은 빼고 시세(1일·52주 범위), 투자 지표(PER·PBR·PSR·EPS·BPS·ROE·배당·이익률·부채비율), 분기 실적, 애널리스트 목표가·의견, 기업 개요, 일정, 함께 보면 좋은 종목. 지표는 엔진 적정가치 기준이라 실적이 쌓이면 같이 움직임 (`src/ui/hud/fundamentals.ts`)
 
+## v6 (공용 세계 · PC 프로그램 · 뉴스 맞춤 댓글)
+
+- **공용 세계**: 시드(`WORLD.seed`)와 시작 시각(2026-12-14 미국 정규장 마감)을 고정했다. 시장은 이 두 값으로 완전히 정해지므로 폰·PC·어느 브라우저든 같은 시각에는 같은 시세·뉴스가 보인다. 기기마다 따로 저장되는 건 내 계좌와 지난 기사·글뿐이다.
+  - 시장 계산(sim·news·arcs 등)을 바꿔 과거가 달라지면 `src/engine/engine.ts`의 `WORLD.version`을 올린다. 모든 기기가 시작 시각부터 다시 계산한다(계좌는 새로 시작).
+  - `?seed=숫자`를 주면 예전처럼 개인 세계(테스트용).
+- **PC 프로그램** (`desktop/`, Electron): 웹과 같은 화면을 창으로 띄우고, 진행 상황을 `문서/NACSQ/nacsq-save.json`에 5분마다·닫을 때 저장한다(직전 3개는 .bak1~3). 앱 저장소가 비어 있으면 이 파일로 이어서 시작한다.
+  - main에 합쳐지면 `Build desktop app` 워크플로가 Windows 설치 파일(Setup)과 설치 없이 실행하는 파일(portable)을 만들어 Releases의 `desktop-latest`에 올린다.
+  - 직접 만들기: `npm run build && cp -r dist desktop/app && cd desktop && npm ci && npm start` (실행) / `npm run dist:win` (exe)
+- **댓글**: 기사 제목에서 주제(전쟁·금리·실적·사고·번복 등 20개)를 찾아 맞는 반응을 단다(`src/engine/data/reactions.ts`). 속보는 댓글이 많고, 답글은 원 댓글 아래 묶인다. NUX Space 글 댓글은 글 종류에 맞춰 달린다.
+
 ## 장기 보정
 
 `npm run calibrate -- 10 3` 으로 10년 × 시드 3개를 돌려 볼 수 있습니다(시드 하나에 1분 남짓). 현재 결과:

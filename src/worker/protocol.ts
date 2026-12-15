@@ -11,6 +11,8 @@ export interface InitOptions {
   reset: boolean;
   /** 저장하지 않는 임시 시장 */
   memory: boolean;
+  /** PC 프로그램: 이 기기 저장소가 비어 있으면 이 저장 파일로 이어서 시작한다 */
+  restore?: SaveFile;
 }
 
 export type Request =
