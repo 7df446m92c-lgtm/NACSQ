@@ -94,6 +94,8 @@ async function handle(body: Request): Promise<Response> {
       const r = e.brief(body.day, t);
       return { kind: 'brief', days: r.days, brief: r.brief };
     }
+    case 'macro':
+      return { kind: 'macro', view: e.macro(t) };
     case 'save': {
       const savedAt = await saveNow();
       return { kind: 'save', savedAt, stored: e.storedCounts() };

@@ -285,6 +285,21 @@ export function nextOpen(utcMs: number): number {
   return utcMs + 7 * DAY;
 }
 
+/**
+ * NUX Space 게시판 하루의 시작: 지금 시각이 속한 거래일의 데이마켓 개장(뉴욕 전날 20:00).
+ * 주말·휴장일에는 마지막 거래일 게시판이 이어진다.
+ */
+export function boardStartOf(utcMs: number): number {
+  const et = etWall(utcMs);
+  let day: YMD = { y: et.y, m: et.m, d: et.d };
+  for (let i = 0; i < 15; i++) {
+    const t = etToUtc(day, DAY_OPEN_MIN);
+    if (t <= utcMs && isTradingDay(addDays(day, 1))) return t;
+    day = addDays(day, -1);
+  }
+  return utcMs - DAY;
+}
+
 export function barOf(ms: number): number {
   return Math.floor(ms / BAR_MS);
 }

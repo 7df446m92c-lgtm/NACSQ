@@ -4,6 +4,7 @@
 // 순서: 세션 전환 → 레짐 → 뉴스·아크 → 충격 커널 → 원자재 → 종목 가격 → 초 단위 틱(LULD·서킷브레이커)
 //       → 지수·당일 통계 → 시황 뉴스 → NUX Space 글
 
+import { shortName } from './data/nicknames';
 import { COMPANIES, N } from './data/companies';
 import {
   BAR_MS,
@@ -529,7 +530,7 @@ export function simulateBar(state: MarketState, ctx: StaticCtx, bar: number, opt
           time: t1 - 1000,
           category: 'market',
           source: 'NACSQ 시황',
-          headline: `${c.name}(${c.ticker}) ${pct(chg)} ${chg > 0 ? '급등' : '급락'}`,
+          headline: `${shortName(c.ticker, c.name)}(${c.ticker}) ${pct(chg)} ${chg > 0 ? '급등' : '급락'}`,
           body: s.lastHeadline ? `최근 재료: "${s.lastHeadline}"` : '뚜렷한 재료 없이 수급으로 움직였다.',
           certainty: '공식',
           importance: lvl >= 2 ? 2 : 1,
@@ -651,7 +652,7 @@ function finalizeRegular(state: MarketState, ctx: StaticCtx, t0: number, nctx: N
     category: 'market',
     source: 'NACSQ 시황',
     headline: `정규장 마감 · NACSQ Composite ${state.index.level.toFixed(2)} (${pct(idxChg)})`,
-    body: `상승 ${up} · 하락 ${down}. 강세 ${bc.name} ${pct(chgs[best])}, 약세 ${wc.name} ${pct(chgs[worst])}.`,
+    body: `상승 ${up} · 하락 ${down}. 강세 ${shortName(bc.ticker, bc.name)} ${pct(chgs[best])}, 약세 ${shortName(wc.ticker, wc.name)} ${pct(chgs[worst])}.`,
     certainty: '공식',
     importance: Math.abs(idxChg) > 0.02 ? 2 : 1,
   });

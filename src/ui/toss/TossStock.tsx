@@ -7,7 +7,6 @@ import type { Book } from '../../engine/book';
 import type { NewsItem, Post } from '../../engine/types';
 import type { EngineView } from '../useEngine';
 import { ago, big, countdown, int, pp, price, signed, tone } from '../format';
-import { ChartPanel } from '../components/ChartPanel';
 import { Nav } from '../hud/Nav';
 import { PostCard } from '../hud/PostCard';
 import { StockInfo } from '../hud/StockInfo';
@@ -16,10 +15,10 @@ import { TossChart, defaultRange, type ChartKind } from './TossChart';
 import { useAlerts, useStored, useTheme, useWatchlist } from './prefs';
 import './toss.css';
 
-type Tab = 'chart' | 'book' | 'info' | 'news' | 'community';
+// 호가 탭은 매매 기능을 붙일 때 다시 연다 (OrderBook은 남겨 둠)
+type Tab = 'chart' | 'info' | 'news' | 'community';
 const TABS: { k: Tab; label: string }[] = [
   { k: 'chart', label: '차트' },
-  { k: 'book', label: '호가' },
   { k: 'info', label: '종목정보' },
   { k: 'news', label: '뉴스' },
   { k: 'community', label: '커뮤니티' },
@@ -34,7 +33,6 @@ export function TossStock({ eng, ticker, back, open }: { eng: EngineView; ticker
   const [tab, setTab] = useState<Tab>('chart');
   const [range, setRange] = useState<TossRange>(() => defaultRange(snap.session));
   const [kind, setKind] = useStored<ChartKind>('nacsq.chartKind', 'candle');
-  const [detailed, setDetailed] = useStored<boolean>('nacsq.detailedChart', false);
   const [hover, setHover] = useState<{ bar: ChartBar; base: number | null; label: string } | null>(null);
   const [watch, setWatch] = useWatchlist();
   const [menu, setMenu] = useState<'alert' | 'more' | 'search' | null>(null);
@@ -134,15 +132,6 @@ export function TossStock({ eng, ticker, back, open }: { eng: EngineView; ticker
           <div className="ts-pop more">
             <button
               onClick={() => {
-                setDetailed(!detailed);
-                setTab('chart');
-                setMenu(null);
-              }}
-            >
-              {detailed ? '간단한 차트로' : '자세한 차트로'}
-            </button>
-            <button
-              onClick={() => {
                 void navigator.clipboard?.writeText(location.href);
                 setMenu(null);
               }}
@@ -202,18 +191,7 @@ export function TossStock({ eng, ticker, back, open }: { eng: EngineView; ticker
 
           {tab === 'chart' && (
             <section className="ts-sec chart">
-              <label className="ts-detail">
-                <input type="checkbox" checked={detailed} onChange={(e) => setDetailed(e.target.checked)} />
-                <i aria-hidden />
-                자세한 차트
-              </label>
-              {detailed ? (
-                <div className="ts-detailed">
-                  <ChartPanel target={{ key: q.ticker, label: `${q.ticker} ${c.name}`, live: q.price }} request={eng.request} now={snap.now} />
-                </div>
-              ) : (
-                <TossChart ticker={ticker} request={eng.request} live={q.price} now={snap.now} session={snap.session} range={range} setRange={setRange} kind={kind} setKind={setKind} onHover={setHover} />
-              )}
+              <TossChart ticker={ticker} request={eng.request} live={q.price} now={snap.now} session={snap.session} range={range} setRange={setRange} kind={kind} setKind={setKind} onHover={setHover} />
               <Quotes eng={eng} ticker={ticker} />
               <PreviewNews news={news} now={snap.now} more={() => setTab('news')} self={ticker} />
               <section className="ts-card">
@@ -227,8 +205,6 @@ export function TossStock({ eng, ticker, back, open }: { eng: EngineView; ticker
               </section>
             </section>
           )}
-
-          {tab === 'book' && <OrderBook eng={eng} ticker={ticker} />}
 
           {tab === 'info' && (
             <section className="ts-sec info">
@@ -261,30 +237,20 @@ export function TossStock({ eng, ticker, back, open }: { eng: EngineView; ticker
   );
 }
 
-/* ── 시세: 1일·52주 범위, 주요 값, 실시간·일별 시세 ── */
+/* ── 시세: 1일·52주 범위, 주요 값, 일별 시세 ── */
 function Quotes({ eng, ticker }: { eng: EngineView; ticker: string }) {
   const snap = eng.snap!;
   const q = snap.quotes[TICKER_INDEX[ticker]];
-  const [mode, setMode] = useState<'live' | 'daily'>('live');
   const [daily, setDaily] = useState<ChartBar[]>([]);
   const [w52, setW52] = useState<{ hi: number; lo: number } | null>(null);
-  const [ticks, setTicks] = useState<{ t: number; p: number; v: number }[]>([]);
-  const lastVol = useRef<{ ticker: string; v: number; p: number } | null>(null);
 
   useEffect(() => {
     let alive = true;
-    setTicks([]);
-    lastVol.current = null;
     eng.request({ kind: 'tchart', target: ticker, range: '1y' }).then((r) => {
       if (!alive || r.kind !== 'tchart') return;
       const b = r.chart.bars;
       setDaily(b.slice(-31));
       if (b.length) setW52({ hi: Math.max(...b.map((x) => x.high)), lo: Math.min(...b.map((x) => x.low)) });
-    });
-    // 실시간 시세는 들어온 뒤부터 쌓되, 처음엔 최근 5분봉으로 채운다
-    eng.request({ kind: 'tchart', target: ticker, range: defaultRange(snap.session) }).then((r) => {
-      if (!alive || r.kind !== 'tchart') return;
-      setTicks((cur) => (cur.length ? cur : r.chart.bars.slice(-20).reverse().map((b) => ({ t: b.time * 1000, p: b.close, v: b.volume }))));
     });
     return () => {
       alive = false;
@@ -292,32 +258,10 @@ function Quotes({ eng, ticker }: { eng: EngineView; ticker: string }) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [ticker, eng.request]);
 
-  useEffect(() => {
-    const prev = lastVol.current;
-    lastVol.current = { ticker, v: q.volume, p: q.price };
-    if (!prev || prev.ticker !== ticker) return;
-    const dv = q.volume - prev.v;
-    if (dv <= 0 && q.price === prev.p) return;
-    setTicks((cur) => [{ t: snap.now, p: q.price, v: Math.max(0, dv) }, ...cur].slice(0, 40));
-  }, [snap.now, ticker, q.volume, q.price]);
 
   const hi = w52 ? Math.max(w52.hi, q.high) : q.high;
   const lo = w52 ? Math.min(w52.lo, q.low) : q.low;
   const pos = (v: number, a: number, b: number) => `${b > a ? Math.min(100, Math.max(0, ((v - a) / (b - a)) * 100)) : 50}%`;
-  const hhmmss = (t: number) => {
-    const d = new Date(t + 9 * 3600_000);
-    return `${String(d.getUTCHours()).padStart(2, '0')}:${String(d.getUTCMinutes()).padStart(2, '0')}:${String(d.getUTCSeconds()).padStart(2, '0')}`;
-  };
-  const strength = useMemo(() => {
-    // 체결강도: 오른 체결량 ÷ 내린 체결량 (최근 40건)
-    let up = 0;
-    let down = 0;
-    for (let k = 0; k + 1 < ticks.length; k++) {
-      if (ticks[k].p > ticks[k + 1].p) up += ticks[k].v;
-      else if (ticks[k].p < ticks[k + 1].p) down += ticks[k].v;
-    }
-    return down > 0 ? (up / down) * 100 : up > 0 ? 200 : 100;
-  }, [ticks]);
 
   return (
     <>
@@ -352,60 +296,22 @@ function Quotes({ eng, ticker }: { eng: EngineView; ticker: string }) {
           <dd className="ts-num">{int(q.volume)}주</dd>
           <dt>거래대금</dt>
           <dd className="ts-num">{big(q.value)}</dd>
-          <dt>매수 호가</dt>
-          <dd className="ts-num up">{price(q.bid)}</dd>
-          <dt>매도 호가</dt>
-          <dd className="ts-num down">{price(q.ask)}</dd>
         </dl>
       </section>
 
       <section className="ts-card">
-        <div className="ts-seg">
-          <button className={mode === 'live' ? 'on' : ''} onClick={() => setMode('live')}>
-            실시간 시세
-          </button>
-          <button className={mode === 'daily' ? 'on' : ''} onClick={() => setMode('daily')}>
-            일별 시세
-          </button>
-          {mode === 'live' && (
-            <span className="ts-strength ts-sub">
-              체결강도 <b className={`ts-num ${tone(strength - 100)}`}>{strength.toFixed(1)}%</b>
-            </span>
-          )}
-        </div>
+        <h3 className="ts-h3">일별 시세</h3>
         <table className="ts-table">
           <thead>
-            {mode === 'live' ? (
-              <tr>
-                <th>체결가</th>
-                <th>등락률</th>
-                <th>체결량(주)</th>
-                <th>시간</th>
-              </tr>
-            ) : (
               <tr>
                 <th>일자</th>
                 <th>종가</th>
                 <th>등락률</th>
                 <th>거래량(주)</th>
               </tr>
-            )}
           </thead>
           <tbody>
-            {mode === 'live'
-              ? ticks.slice(0, 20).map((x, k) => {
-                  const ch = q.prev ? (x.p / q.prev - 1) * 100 : 0;
-                  const up = k + 1 < ticks.length ? x.p >= ticks[k + 1].p : true;
-                  return (
-                    <tr key={`${x.t}-${k}`}>
-                      <td className="ts-num">{price(x.p)}</td>
-                      <td className={`ts-num ${tone(ch)}`}>{pp(ch)}</td>
-                      <td className={`ts-num ${up ? 'up' : 'down'}`}>{int(x.v)}</td>
-                      <td className="ts-num ts-sub">{hhmmss(x.t)}</td>
-                    </tr>
-                  );
-                })
-              : [...daily]
+            {[...daily]
                   .map((b, k, arr) => ({ b, prev: arr[k - 1]?.close }))
                   .slice(1)
                   .reverse()
@@ -425,14 +331,13 @@ function Quotes({ eng, ticker }: { eng: EngineView; ticker: string }) {
                   })}
           </tbody>
         </table>
-        {mode === 'live' && !ticks.length && <div className="ts-empty">체결을 기다리는 중</div>}
       </section>
     </>
   );
 }
 
 /* ── 호가 ── */
-function OrderBook({ eng, ticker }: { eng: EngineView; ticker: string }) {
+export function OrderBook({ eng, ticker }: { eng: EngineView; ticker: string }) {
   const snap = eng.snap!;
   const q = snap.quotes[TICKER_INDEX[ticker]];
   const [book, setBook] = useState<Book | null>(null);

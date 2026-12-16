@@ -4,6 +4,7 @@ import type { Book } from '../engine/book';
 import type { AwaySummary, ChartBar, ChartMarker, Snapshot, Timeframe, TossChart, TossRange } from '../engine/engine';
 import type { NewsItem, Post } from '../engine/types';
 import type { Brief } from '../engine/brief';
+import type { MacroView } from '../engine/macro';
 
 export interface InitOptions {
   seed?: number;
@@ -24,6 +25,7 @@ export type Request =
   | { kind: 'book'; ticker: string }
   | { kind: 'feed'; ticker: string | null; limit?: number }
   | { kind: 'brief'; day: string | null }
+  | { kind: 'macro' }
   | { kind: 'save' }
   | { kind: 'export' }
   | { kind: 'import'; data: SaveFile }
@@ -38,6 +40,7 @@ export type Response =
   | { kind: 'book'; book: Book; price: number }
   | { kind: 'feed'; news: NewsItem[]; posts: Post[] }
   | { kind: 'brief'; days: string[]; brief: Brief | null }
+  | { kind: 'macro'; view: MacroView }
   | { kind: 'save'; savedAt: number; stored: Stored }
   | { kind: 'export'; data: SaveFile }
   | { kind: 'ok' };

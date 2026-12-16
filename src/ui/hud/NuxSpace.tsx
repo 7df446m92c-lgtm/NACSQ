@@ -1,29 +1,36 @@
 // NUX Space: 토스증권 커뮤니티처럼 카드로 보는 종목 이야기
 import { useMemo, useState } from 'react';
 import { COMPANIES, TICKER_INDEX } from '../../engine/data/companies';
+import { boardStartOf } from '../../engine/calendar';
 import type { EngineView } from '../useEngine';
 import { int, pp, tone } from '../format';
 import { PageTop } from './Nav';
 import { PostCard } from './PostCard';
 import { useArchive } from './useArchive';
 
-type Tab = '인기' | '최신' | '보유자' | '인증' | '질문';
-const TABS: Tab[] = ['인기', '최신', '보유자', '인증', '질문'];
+type Tab = '인기' | '최신' | '보유자' | '인증' | '질문' | '지난 베스트';
+const TABS: Tab[] = ['인기', '최신', '보유자', '인증', '질문', '지난 베스트'];
 const PAGE = 30;
 
 export function NuxSpace({ eng, open }: { eng: EngineView; open: (t: string) => void }) {
   const snap = eng.snap!;
-  const { posts, loaded } = useArchive(eng, null, 2000);
+  const { posts, loaded } = useArchive(eng, null, 3000);
   const [tab, setTab] = useState<Tab>('인기');
   const [ticker, setTicker] = useState<string>('');
   const [q, setQ] = useState('');
   const [shown, setShown] = useState(PAGE);
 
+  // 게시판은 거래일 단위: 오늘 거래일 글만 보이고, 지난 거래일은 베스트 글만 남는다
+  const boardStart = boardStartOf(snap.now);
+  const today = useMemo(() => posts.filter((p) => p.time >= boardStart && !p.best), [posts, boardStart]);
+  const best = useMemo(() => posts.filter((p) => p.best), [posts]);
+
   const list = useMemo(() => {
     const qq = q.trim().toLowerCase();
-    const base = posts.filter(
+    if (tab === '지난 베스트') return best.filter((p) => (!ticker || p.ticker === ticker) && (!qq || p.text.toLowerCase().includes(qq)));
+    const base = today.filter(
       (p) =>
-        (tab === '인기' ? p.time > snap.now - 86400_000 : tab === '보유자' ? p.hold !== undefined || p.proof?.kind === 'hold' : tab === '인증' ? p.tag === '인증' : tab === '질문' ? p.tag === '질문' : true) &&
+        (tab === '인기' ? true : tab === '보유자' ? p.hold !== undefined || p.proof?.kind === 'hold' : tab === '인증' ? p.tag === '인증' : tab === '질문' ? p.tag === '질문' : true) &&
         (!ticker || p.ticker === ticker) &&
         (!qq || p.text.toLowerCase().includes(qq) || p.author.toLowerCase().includes(qq) || (p.ticker ?? '').toLowerCase() === qq),
     );
@@ -33,27 +40,27 @@ export function NuxSpace({ eng, open }: { eng: EngineView; open: (t: string) => 
       return [...base].sort((a, b) => score(b) - score(a));
     }
     return base;
-  }, [posts, tab, ticker, q, tab === '인기' ? Math.floor(snap.now / 60_000) : 0]);
+  }, [today, best, tab, ticker, q, tab === '인기' ? Math.floor(snap.now / 60_000) : 0]);
 
   // 최근 1시간 글이 많은 종목 (= 지금 사람들이 몰린 종목)
   const hot = useMemo(() => {
     const since = snap.now - 3600_000;
     const cnt: Record<string, number> = {};
-    for (const p of posts) {
+    for (const p of today) {
       if (p.time < since) break;
       if (p.ticker) cnt[p.ticker] = (cnt[p.ticker] ?? 0) + 1;
     }
     return Object.entries(cnt)
       .sort((a, b) => b[1] - a[1])
       .slice(0, 10);
-  }, [posts, Math.floor(snap.now / 30_000)]);
+  }, [today, Math.floor(snap.now / 30_000)]);
   const volTop = useMemo(() => [...snap.quotes].sort((a, b) => b.value - a.value).slice(0, 8), [snap.quotes]);
-  const lastHour = posts.filter((p) => p.time > snap.now - 3600_000).length;
+  const lastHour = today.filter((p) => p.time > snap.now - 3600_000).length;
 
   return (
     <div className="hud page">
       <div className="hud-bg" aria-hidden />
-      <PageTop page="nux" title="NUX Space" sub={<>최근 1시간 글 {int(lastHour)}개 · 보관 {int(posts.length)}개</>} />
+      <PageTop page="nux" title="NUX Space" sub={<>오늘 거래일 글 {int(today.length)}개 · 최근 1시간 {int(lastHour)}개</>} />
 
       <div className="nux-grid">
         <section className="hud-panel nux-board">
@@ -99,7 +106,7 @@ export function NuxSpace({ eng, open }: { eng: EngineView; open: (t: string) => 
             {list.slice(0, shown).map((p) => (
               <PostCard key={p.id} p={p} now={snap.now} open={open} filter={(t) => (setTicker(t), setShown(PAGE))} />
             ))}
-            {!list.length && <div className="empty">{loaded ? '조건에 맞는 글이 없어요.' : '글을 불러오는 중…'}</div>}
+            {!list.length && <div className="empty">{!loaded ? '글을 불러오는 중…' : tab === '지난 베스트' ? '거래일이 바뀌면 지난 게시판의 베스트 글 20개가 여기 남아요.' : '조건에 맞는 글이 없어요.'}</div>}
           </div>
           {list.length > shown && (
             <button className="more" onClick={() => setShown(shown + PAGE)}>

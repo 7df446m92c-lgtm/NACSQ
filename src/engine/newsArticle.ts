@@ -1,6 +1,9 @@
 // 기사 원문과 한눈에 보기. 저장하지 않고 (시드, 기사)로 정해지는 함수라 다시 열어도 같은 글이 나온다.
 import { PRESIDENT } from './data/president';
-import { COMPANIES, SECTORS, TICKER_INDEX } from './data/companies';
+import { ARTICLE_TOPICS, GENERIC, SIZE_NOTE } from './data/articleTopics';
+import { COMPANIES, TICKER_INDEX } from './data/companies';
+import { shortName } from './data/nicknames';
+import { etWall } from './calendar';
 import { Rng, strKey } from './rng';
 import type { NewsItem } from './types';
 
@@ -45,7 +48,7 @@ export interface Article {
 /** 받침에 따라 은/는 */
 function eunNeun(word: string): string {
   const ch = word.charCodeAt(word.length - 1);
-  if (ch < 0xac00 || ch > 0xd7a3) return '은';
+  if (ch < 0xac00 || ch > 0xd7a3) return '는';
   return (ch - 0xac00) % 28 ? '은' : '는';
 }
 
@@ -65,8 +68,6 @@ export function newsArticle(seed: number, n: NewsItem): Article {
   const strongest = imp[0]?.[1] ?? 0;
   const ps: string[] = [n.body];
 
-  if (co) ps.push(`${co.name}(${co.ticker})${eunNeun(co.name)} ${co.home}에 본거지를 둔 ${SECTORS[co.sector]} 기업이다. ${co.role}.`);
-
   if (n.eventId?.startsWith('earn-')) {
     ps.push(
       n.eventPhase === 'preview'
@@ -78,7 +79,7 @@ export function newsArticle(seed: number, n: NewsItem): Article {
   } else if (n.category === 'macro') {
     ps.push('이번 발표는 연합준비은행이 다음 회의에서 금리를 어떻게 움직일지 가늠하는 재료다. 채권 금리와 지수 선물이 발표 직후 먼저 반응했다.');
   } else if (n.category === 'commodity') {
-    ps.push('비브라늄과 언옵테늄 가격은 방산·우주·에너지 기업의 원가와 직결된다. 생산 기업에는 호재, 많이 쓰는 기업에는 부담이 되는 구조다.');
+    ps.push('비브라늄과 언옵테늄 가격은 방산·우주·에너지 기업의 원가와 직결된다. 원자재 시장은 주식보다 얇아서 작은 공급 뉴스에도 가격이 크게 출렁인다.');
   } else if (n.category === 'politics') {
     ps.push(
       wide
@@ -89,18 +90,42 @@ export function newsArticle(seed: number, n: NewsItem): Article {
     ps.push('판도라 상황은 언옵테늄 공급과 RDA 실적을 좌우하는 변수다. 현지 소식은 늦게, 그리고 부정확하게 전해지는 경우가 많다.');
   }
 
+  // 주제별 배경·해석·반대 의견·앞으로 볼 것. 같은 주제라도 호재/악재, 크기, 시간대에 따라 다른 문단이 붙는다
+  const nm = co ? shortName(co.ticker, co.name) : '';
+  const fillT = (x: string) => x.replaceAll('{name}', nm || '회사').replaceAll('{t}', co?.ticker ?? '');
+  const text = `${n.headline} ${n.body}`;
+  const followUp = /보도 부인|관련 보도 사실 확인/.test(n.headline);
+  const topic = n.eventId?.startsWith('earn-') || followUp ? undefined : (ARTICLE_TOPICS.find((tp) => tp.re.test(text)) ?? (n.category === 'company' || n.category === 'sector' ? GENERIC : undefined));
+  const mag = Math.abs(strongest);
+  const wall = etWall(n.time);
+  const offHours = wall.dow > 0 && wall.dow < 6 && (wall.minuteOfDay < 9 * 60 + 30 || wall.minuteOfDay >= 16 * 60);
+  const upNews = strongest >= 0;
+  if (topic && n.category !== 'market' && n.category !== 'system') {
+    if (n.category !== 'commodity' && n.category !== 'macro' && rng.chance(0.8)) ps.push(fillT(rng.pick(topic.context)));
+    ps.push(fillT(rng.pick(upNews ? topic.up : topic.down)));
+    if (mag >= 6 && rng.chance(0.8)) ps.push(offHours ? SIZE_NOTE.big[1] : rng.pick(SIZE_NOTE.big));
+    else if (mag > 0 && mag < 1.5 && rng.chance(0.6)) ps.push(rng.pick(SIZE_NOTE.small));
+    if (rng.chance(0.75)) ps.push(fillT(rng.pick(upNews ? topic.contraUp : topic.contraDown)));
+  }
+  if (offHours && mag >= 2 && n.category !== 'system' && !followUp) ps.push(SIZE_NOTE.offHours[0]);
+
   if (imp.length) {
     const ups = imp.filter(([, v]) => v > 0).map(([t]) => t);
     const downs = imp.filter(([, v]) => v < 0).map(([t]) => t);
+    const nameOf = (t: string) => shortName(t, COMPANIES[TICKER_INDEX[t]].name);
     const parts: string[] = [];
-    if (co && n.impact[co.ticker] !== undefined) parts.push(`시장에서는 이번 소식이 ${co.name} 주가에 ${sizeWord(n.impact[co.ticker])} ${n.impact[co.ticker] >= 0 ? '긍정적' : '부정적'}일 것으로 본다.`);
-    const others = [...ups, ...downs].filter((t) => t !== co?.ticker).slice(0, 4);
-    if (others.length) parts.push(`${others.map((t) => COMPANIES[TICKER_INDEX[t]].name).join(', ')} 등 공급망과 경쟁 관계로 엮인 종목들도 함께 영향을 받을 수 있다.`);
+    if (co && n.impact[co.ticker] !== undefined) parts.push(`시장에서는 이번 소식이 ${nm} 주가에 ${sizeWord(n.impact[co.ticker])} ${n.impact[co.ticker] >= 0 ? '긍정적' : '부정적'}일 것으로 본다.`);
+    const oUp = ups.filter((t) => t !== co?.ticker).slice(0, 3);
+    const oDn = downs.filter((t) => t !== co?.ticker).slice(0, 3);
+    if (oUp.length && oDn.length) parts.push(`수혜 쪽으로는 ${oUp.map(nameOf).join('·')}, 부담 쪽으로는 ${oDn.map(nameOf).join('·')} 등이 거론된다.`);
+    else if (oUp.length) parts.push(`${oUp.map(nameOf).join('·')} 등 함께 묶이는 종목들도 덩달아 주목받았다.`);
+    else if (oDn.length) parts.push(`${oDn.map(nameOf).join('·')} 등 공급망과 경쟁 관계로 엮인 종목들도 부담을 피하기 어렵다는 평가다.`);
     if (parts.length) ps.push(parts.join(' '));
   }
+  if (topic && n.category !== 'market' && n.category !== 'system' && rng.chance(0.85)) ps.push(fillT(rng.pick(topic.watch)));
 
-  if (n.certainty === '루머') ps.push(`이 내용은 아직 회사가 공식 확인하지 않았다. ${n.source}는 익명의 관계자를 인용했고, 회사 측은 "시장의 추측에는 답하지 않는다"고만 밝혔다.`);
-  else if (n.certainty === '보도') ps.push('회사 측은 보도 내용에 대해 "확정된 바 없다"는 입장을 냈다.');
+  if (n.certainty === '루머') ps.push(`이 내용은 아직 회사가 공식 확인하지 않았다. ${n.source}${eunNeun(n.source)} 익명의 관계자를 인용했고, 회사 측은 "시장의 추측에는 답하지 않는다"고만 밝혔다.`);
+  else if (n.certainty === '보도' && co) ps.push('회사 측은 보도 내용에 대해 "확정된 바 없다"는 입장을 냈다.');
 
   let quote: Article['quote'];
   if (n.category !== 'market' && n.category !== 'system') {

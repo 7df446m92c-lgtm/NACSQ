@@ -1,0 +1,344 @@
+/* 매크로 탭. 터미널 색 변수를 그대로 쓴다. 밝은 화면은 자동 생성 */
+.mc-doc {
+  max-width: 1180px;
+  margin: 12px auto 40px;
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+.mc-none {
+  padding: 12px 0;
+  color: var(--muted);
+  font-size: 13px;
+}
+.mc-strip {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 10px;
+}
+.mc-stat {
+  background: var(--panel);
+  border: 1px solid var(--edge);
+  border-radius: 8px;
+  padding: 10px 14px;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+.mc-stat span {
+  font-size: 12px;
+  color: var(--muted);
+}
+.mc-stat b {
+  font-size: 18px;
+  color: var(--text);
+}
+.mc-stat em {
+  font-style: normal;
+  font-size: 12px;
+  color: var(--muted);
+}
+.mc-stat em.up,
+.mc-imp .up {
+  color: var(--up);
+}
+.mc-stat em.down,
+.mc-imp .down {
+  color: var(--down);
+}
+.mc-title {
+  margin: 6px 0 0;
+  font-size: 18px;
+  color: var(--text);
+}
+.mc-arcs {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 12px;
+}
+.mc-arc,
+.mc-card {
+  background: var(--panel);
+  border: 1px solid var(--edge);
+  border-radius: 10px;
+  padding: 14px 16px;
+  min-width: 0;
+}
+.mc-arc {
+  border-top: 3px solid var(--purple);
+}
+.mc-arc.st-발화,
+.mc-arc.st-확산 {
+  border-top-color: var(--orange);
+}
+.mc-arc.st-정점 {
+  border-top-color: var(--up);
+}
+.mc-arc header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+}
+.mc-arc h3 {
+  margin: 0;
+  font-size: 17px;
+  color: var(--text);
+}
+.mc-stage {
+  font-size: 12px;
+  padding: 2px 8px;
+  border-radius: 999px;
+  border: 1px solid var(--edge-hi);
+  color: var(--orange);
+}
+.mc-sum {
+  margin: 8px 0;
+  font-size: 13px;
+  line-height: 1.55;
+  color: var(--muted);
+}
+.mc-now {
+  margin: 8px 0;
+  font-size: 13.5px;
+  line-height: 1.55;
+  color: var(--text);
+}
+.mc-now b {
+  color: var(--orange);
+  margin-right: 4px;
+}
+.mc-since {
+  color: var(--muted);
+  font-size: 12px;
+}
+.mc-steps {
+  display: flex;
+  list-style: none;
+  padding: 0;
+  margin: 10px 0;
+  gap: 0;
+}
+.mc-steps li {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+  font-size: 11px;
+  color: var(--dim-2);
+  position: relative;
+}
+.mc-steps li::before {
+  content: '';
+  position: absolute;
+  top: 5px;
+  left: -50%;
+  width: 100%;
+  height: 2px;
+  background: var(--edge);
+}
+.mc-steps li:first-child::before {
+  display: none;
+}
+.mc-steps li i {
+  width: 12px;
+  height: 12px;
+  border-radius: 50%;
+  background: var(--edge);
+  position: relative;
+  z-index: 1;
+}
+.mc-steps li.done {
+  color: var(--muted);
+}
+.mc-steps li.done i,
+.mc-steps li.done::before,
+.mc-steps li.on::before {
+  background: var(--purple);
+}
+.mc-steps li.on {
+  color: var(--text);
+  font-weight: 700;
+}
+.mc-steps li.on i {
+  background: var(--orange);
+  box-shadow: 0 0 0 4px rgba(255, 138, 61, 0.25);
+}
+.mc-imp {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin: 8px 0;
+}
+.mc-imp .chip {
+  font: inherit;
+  font-size: 12px;
+  padding: 3px 8px;
+  border-radius: 6px;
+  border: 1px solid var(--edge);
+  background: var(--panel-2);
+  cursor: pointer;
+}
+.mc-meta {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  font-size: 12px;
+  color: var(--muted);
+}
+.mc-arc h4,
+.mc-card h4 {
+  margin: 12px 0 4px;
+  font-size: 13px;
+  color: var(--text);
+}
+.mc-card h2 {
+  margin: 0 0 10px;
+  font-size: 16px;
+  color: var(--text);
+  padding-bottom: 8px;
+  border-bottom: 1px solid var(--edge);
+}
+.mc-news,
+.mc-cal,
+.mc-threats,
+.mc-dormant,
+.mc-past {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+.mc-news li button {
+  display: flex;
+  gap: 8px;
+  width: 100%;
+  text-align: left;
+  background: none;
+  border: 0;
+  border-bottom: 1px solid var(--edge);
+  padding: 6px 0;
+  color: var(--text);
+  font: inherit;
+  font-size: 13px;
+  cursor: pointer;
+}
+.mc-news li button:hover .mc-h {
+  color: var(--orange);
+}
+.mc-ago {
+  flex: none;
+  width: 64px;
+  color: var(--muted);
+  font-size: 12px;
+}
+.mc-h {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.mc-cal li {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 0;
+  border-bottom: 1px solid var(--edge);
+  font-size: 13px;
+  color: var(--text);
+}
+.mc-when {
+  flex: none;
+  color: var(--muted);
+  font-size: 12px;
+}
+.mc-star {
+  color: var(--amber);
+}
+.mc-grid2 {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+}
+.mc-threats li {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 8px 10px;
+  margin-bottom: 6px;
+  border-left: 3px solid var(--orange);
+  background: var(--panel-2);
+  border-radius: 4px;
+  font-size: 13px;
+  color: var(--text);
+}
+.mc-threats li.k-mega {
+  border-left-color: var(--up);
+}
+.mc-threats li span {
+  color: var(--muted);
+  font-size: 12px;
+}
+.mc-dormant li,
+.mc-past li {
+  display: flex;
+  gap: 8px;
+  align-items: baseline;
+  padding: 7px 0;
+  border-bottom: 1px solid var(--edge);
+  font-size: 13px;
+  color: var(--text);
+}
+.mc-dormant li {
+  flex-wrap: wrap;
+}
+.mc-dormant li b {
+  flex: none;
+}
+.mc-dormant li > span,
+.mc-past li div span {
+  color: var(--muted);
+  font-size: 12px;
+}
+.mc-past li div {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+.mc-tk {
+  margin-left: auto;
+  display: flex;
+  gap: 4px;
+}
+.mc-tk button {
+  font: inherit;
+  font-size: 11px;
+  background: var(--panel-2);
+  border: 1px solid var(--edge);
+  color: var(--muted);
+  border-radius: 4px;
+  padding: 1px 6px;
+  cursor: pointer;
+}
+.mc-grade {
+  flex: none;
+  font-size: 11px;
+  font-weight: 700;
+  width: 18px;
+  text-align: center;
+  border-radius: 4px;
+  color: #fff;
+  background: var(--purple);
+}
+.mc-grade.g-S {
+  background: var(--up);
+}
+@media (max-width: 900px) {
+  .mc-arcs,
+  .mc-grid2 {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .mc-strip {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}

@@ -8,6 +8,7 @@
 // 4) 지수가 크게 빠진 날은 "남 탓", 신고가 근처면 "자랑" 글.
 // 같은 시드·같은 바면 언제 계산해도 같은 글이 나온다.
 
+import { shortName } from './data/nicknames';
 import { COMPANIES, TICKER_INDEX } from './data/companies';
 import {
   BLAME_LOW,
@@ -187,16 +188,16 @@ function companyAttack(ctx: NewsContext, rng: Rng, time: number, p: PresidentSta
   const c = rng.pick(COMPANIES);
   if (p.threats.some((x) => x.kind === 'company' && x.target === c.ticker)) return;
   const move = -rng.range(0.03, 0.08) * Math.max(0.6, sens(p));
-  const text = fill(rng.pick(COMPANY_ATTACK), { n: c.name });
-  post(ctx, time, text, `"${c.name} 정조준"`, { direct: { [c.ticker]: move }, kernel: KERNEL_STOCK, heat: { [c.ticker]: 3 } });
+  const text = fill(rng.pick(COMPANY_ATTACK), { n: shortName(c.ticker, c.name) });
+  post(ctx, time, text, `"${shortName(c.ticker, c.name)} 정조준"`, { direct: { [c.ticker]: move }, kernel: KERNEL_STOCK, heat: { [c.ticker]: 3 } });
   if (rng.chance(0.35)) p.threats.push({ id: p.seq++, kind: 'company', target: c.ticker, drop: move, rate: 0, resolveAt: time + rng.range(5, 30) * DAY });
 }
 
 function companyPraise(ctx: NewsContext, rng: Rng, time: number) {
   const c = rng.pick(COMPANIES);
   const move = rng.range(0.015, 0.05);
-  const text = fill(rng.pick(COMPANY_PRAISE), { n: c.name, b: rng.pick([1000, 2000, 3000, 5000]).toLocaleString('en-US') });
-  post(ctx, time, text, `"${c.name}는 위대한 기업"`, { direct: { [c.ticker]: move }, kernel: KERNEL_STOCK, heat: { [c.ticker]: 2 } });
+  const text = fill(rng.pick(COMPANY_PRAISE), { n: shortName(c.ticker, c.name), b: rng.pick([1000, 2000, 3000, 5000]).toLocaleString('en-US') });
+  post(ctx, time, text, `"${shortName(c.ticker, c.name)}는 위대한 기업"`, { direct: { [c.ticker]: move }, kernel: KERNEL_STOCK, heat: { [c.ticker]: 2 } });
 }
 
 function dealOptimism(ctx: NewsContext, rng: Rng, time: number, p: PresidentState) {
@@ -271,8 +272,8 @@ function resolve(ctx: NewsContext, rng: Rng, th: Threat, p: PresidentState) {
     const i = TICKER_INDEX[th.target];
     if (i === undefined) return;
     const c = COMPANIES[i];
-    const text = fill(rng.pick(COMPANY_TURN), { n: c.name, s: rng.pick([5, 8, 10]) });
-    post(ctx, time, text, `"${c.name}와 훌륭한 합의"`, { direct: { [c.ticker]: rng.range(0.04, 0.09) }, kernel: KERNEL_STOCK, heat: { [c.ticker]: 3 } });
+    const text = fill(rng.pick(COMPANY_TURN), { n: shortName(c.ticker, c.name), s: rng.pick([5, 8, 10]) });
+    post(ctx, time, text, `"${shortName(c.ticker, c.name)}와 훌륭한 합의"`, { direct: { [c.ticker]: rng.range(0.04, 0.09) }, kernel: KERNEL_STOCK, heat: { [c.ticker]: 3 } });
   }
 }
 

@@ -1,10 +1,9 @@
-// 메인 화면: 퀀트 터미널. 위쪽 지표 줄 → 지수·오늘의 급등락·포커스 종목(캔들+호가) →
+// 메인 화면: 퀀트 터미널. 위쪽 지표 줄 → 지수·오늘의 급등락·포커스 종목(캔들) →
 // 업종 흐름·시세표 → 관계 그래프·NUX Space·시장 리포트 → 일정·분포·출력 로그 → 상태 줄.
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { COMPANIES, SECTORS, SECTOR_LIST, TICKER_INDEX } from '../../engine/data/companies';
 import { EXCHANGE_KO, INDEX_NAME } from '../../engine/data/world';
 import type { Quote, TossChart } from '../../engine/engine';
-import type { Book } from '../../engine/book';
 import type { EngineView } from '../useEngine';
 import { ago, big, countdown, hm, int, pp, price, tone } from '../format';
 import { Nav } from '../hud/Nav';
@@ -110,7 +109,7 @@ export function Terminal({ eng, open }: { eng: EngineView; open: (ticker: string
 
       {/* 1줄: 지수 · 오늘의 급등락 · 포커스 종목 */}
       <div className="tm-row tm-r1">
-        <Panel title="INDEX" sub={`${INDEX_NAME} · 전 종목 시가총액 가중`} badge={snap.regimeLabel}>
+        <Panel title="INDEX" sub={`${INDEX_NAME} · 전 종목 시가총액 가중`}>
           <div className="tm-hero">
             <div className={`tm-big mono ${tone(ix.chg)}`}>{price(ix.level)}</div>
             <div className="tm-hero-side mono">
@@ -133,8 +132,6 @@ export function Terminal({ eng, open }: { eng: EngineView; open: (ticker: string
             <dd className="down">{dec}</dd>
             <dt>서킷</dt>
             <dd className={snap.cb.level ? 'warn' : ''}>{snap.cb.level ? `${snap.cb.level}단계` : '정상'}</dd>
-            <dt>국면</dt>
-            <dd>{snap.regimeLabel}</dd>
           </dl>
         </Panel>
 
@@ -283,27 +280,7 @@ function Focus({ eng, ticker, setTicker, open }: { eng: EngineView; ticker: stri
   const snap = eng.snap!;
   const q = snap.quotes[TICKER_INDEX[ticker]];
   const chart = useTChart(eng, ticker, 15_000);
-  const [book, setBook] = useState<Book | null>(null);
   const [watch] = useWatchlist();
-  useEffect(() => {
-    let alive = true;
-    const load = () =>
-      eng.request({ kind: 'book', ticker }).then((r) => {
-        if (alive && r.kind === 'book') setBook(r.book);
-      });
-    void load();
-    const id = setInterval(load, 2000);
-    return () => {
-      alive = false;
-      clearInterval(id);
-    };
-  }, [eng.request, ticker]);
-  const asks = book?.asks.slice(0, 8) ?? [];
-  const bids = book?.bids.slice(0, 8) ?? [];
-  const max = Math.max(1, ...asks.map((a) => a[1]), ...bids.map((b) => b[1]));
-  const sumA = asks.reduce((s, a) => s + a[1], 0);
-  const sumB = bids.reduce((s, b) => s + b[1], 0);
-  const imb = sumA + sumB ? (sumB - sumA) / (sumA + sumB) : 0;
   const choices = [...new Set([...watch, ...[...snap.quotes].sort((a, b) => b.value - a.value).map((x) => x.ticker)])].filter((t) => t in TICKER_INDEX);
   return (
     <section className="tm-panel focus">
@@ -323,40 +300,8 @@ function Focus({ eng, ticker, setTicker, open }: { eng: EngineView; ticker: stri
           종목 화면
         </button>
       </h3>
-      <div className="tm-focus">
+      <div className="tm-focus solo">
         <MiniChart bars={chart?.bars ?? []} live={snap.session !== 'closed' ? q.price : undefined} base={chart?.prevClose} kind="candle" height={232} volume />
-        <div className="tm-ladder mono">
-          <div className="tl-head">
-            <span>PRICE</span>
-            <span>SIZE</span>
-          </div>
-          {[...asks].reverse().map(([p, v]) => (
-            <div key={`a${p}`} className="tl-row ask">
-              <span>{price(p)}</span>
-              <span>
-                <i style={{ width: `${(v / max) * 100}%` }} />
-                {int(v)}
-              </span>
-            </div>
-          ))}
-          <div className="tl-mid">
-            <span className={tone(q.chgPct)}>{price(q.price)}</span>
-            <span className="dim">spread {price(q.ask - q.bid)}</span>
-          </div>
-          {bids.map(([p, v]) => (
-            <div key={`b${p}`} className="tl-row bid">
-              <span>{price(p)}</span>
-              <span>
-                <i style={{ width: `${(v / max) * 100}%` }} />
-                {int(v)}
-              </span>
-            </div>
-          ))}
-          <div className="tl-imb">
-            imbalance <b className={tone(imb)}>{imb >= 0 ? '+' : ''}
-              {imb.toFixed(2)}</b>
-          </div>
-        </div>
       </div>
     </section>
   );
@@ -474,8 +419,6 @@ function Report({ eng, adv, dec }: { eng: EngineView; adv: number; dec: number }
           </dd>
           <dt>투자 심리</dt>
           <dd className={tone(sent - 0.5)}>{sent >= 0.55 ? '낙관' : sent <= 0.45 ? '비관' : '중립'} {(sent * 100).toFixed(0)}%</dd>
-          <dt>국면</dt>
-          <dd>{snap.regimeLabel}</dd>
           <dt>루머 비중</dt>
           <dd>{rumors}/60</dd>
           <dt>서킷</dt>

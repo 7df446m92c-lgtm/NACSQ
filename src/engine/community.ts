@@ -63,6 +63,9 @@ import {
   VOLUME_TALK,
   type Persona,
 } from './data/community';
+import { CEOS, CEO_TALK, LIFE_TALK, MACRO_TALK, META_TALK, PANDORA_TALK, PRES_TALK, SLANG, WORLD_TALK } from './data/communityTalk';
+import { shortName, slangName } from './data/nicknames';
+import { PRESIDENT } from './data/president';
 import { POST_COMMENTS, TAILS, baseText, callName, withTail, type PostKind } from './data/reactions';
 import { newsSign, reactorFor } from './articleComments';
 import { BAR_MS, DAY, etWall, type Session } from './calendar';
@@ -120,6 +123,17 @@ function typo(text: string, rng: Rng): string {
   if (!rng.chance(0.05)) return text;
   const i = text.indexOf(' ', rng.int(0, Math.max(0, text.length - 1)));
   return i > 0 ? text.slice(0, i) + text.slice(i + 1) : text;
+}
+
+/** 줄임말·은어로 바꾼다 (연합준비은행 → 연준, 프리마켓 → 프장 …) */
+export function slangify(text: string, rng: Rng): string {
+  let out = text;
+  for (const [re, to, p] of SLANG) {
+    if (!re.test(out)) continue;
+    re.lastIndex = 0;
+    out = out.replace(re, (m) => (rng.chance(p) ? rng.pick(to) : m));
+  }
+  return out;
 }
 
 export interface CommunityInput {
@@ -192,7 +206,7 @@ export function generatePosts(inp: CommunityInput): Post[] {
     const author = fixed ? rng.pick(p.nicks) : gall ? galNick(rng) : anon(rng);
     let body = tag === '뇌피셜' || tag === '정보' || proof ? core : V(OPENERS, GAL_OPENERS) + core + V(ENDINGS, GAL_ENDINGS);
     if (fixed && !proof && rng.chance(0.4)) body += rng.pick(p.tails);
-    body = typo(body, rng);
+    body = typo(proof ? body : slangify(body, rng), rng);
     const hot = Math.abs(maxMove) > 0.08 || tag === '뇌피셜' || tag === '인증' || (ticker ? act[TICKER_INDEX[ticker]] > 3 : false);
     // 댓글: 글 종류에 맞는 말만. 뉴스 글은 그 뉴스 내용에 맞춰 많이 달린다. 최근 다른 글에 달린 말은 다시 쓰지 않는다
     const src = kind === 'news' ? srcNews : undefined;
@@ -201,7 +215,7 @@ export function generatePosts(inp: CommunityInput): Post[] {
       : Math.min(8, rng.poisson((hot ? 2.4 : 0.9) * (kind === 'earnUp' || kind === 'earnDown' ? 2 : 1)));
     const reactor = src ? reactorFor(src) : undefined;
     const sign = src ? newsSign(src) : 0;
-    const cFill = (x: string) => (ticker ? x.replaceAll('{t}', ticker).replaceAll('{name}', callName(COMPANIES[TICKER_INDEX[ticker]].name, ticker)) : x.replaceAll('{t}', '이거').replaceAll('{name}', '여기'));
+    const cFill = (x: string) => (ticker ? x.replaceAll('{t}', ticker).replaceAll('{name}', callName(COMPANIES[TICKER_INDEX[ticker]].name, ticker, rng.next())) : x.replaceAll('{t}', '이거').replaceAll('{name}', '여기'));
     const used = new Set<number>();
     const comments = [];
     for (let k = 0; k < nComments; k++) {
@@ -218,6 +232,7 @@ export function generatePosts(inp: CommunityInput): Post[] {
         used.add(ck);
         recentC.add(ck);
         recentCKeys.push(ck);
+        text = slangify(text, rng);
         if (rng.chance(0.2)) text = withTail(text, rng.pick(TAILS));
         const g = rng.chance(gall ? 0.75 : 0.3);
         comments.push({ author: rng.chance(0.2) ? rng.pick(rng.pick(PERSONAS).nicks) : g ? galNick(rng) : anon(rng), text });
@@ -255,10 +270,11 @@ export function generatePosts(inp: CommunityInput): Post[] {
     return true;
   };
 
-  const fillFor = (i: number) => (s: string) =>
+  // 회사는 약칭·은어로 부른다 (리소스 디벨롭먼트 어드미니스트레이션 → RDA, 웨인 엔터프라이즈 → 웨인). 티커도 가끔 약칭으로
+  const fillFor = (i: number, keepTicker = false) => (s: string) =>
     s
-      .replaceAll('{t}', COMPANIES[i].ticker)
-      .replaceAll('{name}', COMPANIES[i].name)
+      .replaceAll('{t}', keepTicker || rng.chance(0.65) ? COMPANIES[i].ticker : shortName(COMPANIES[i].ticker, COMPANIES[i].name))
+      .replaceAll('{name}', slangName(COMPANIES[i].ticker, COMPANIES[i].name, rng.next()))
       .replaceAll('{pct}', pctStr(changes[i]))
       .replaceAll('{abs}', String(Math.abs(Math.round(changes[i] * 1000) / 10)))
       .replaceAll('{x}', String(Math.max(2, Math.round(act[i]))));
@@ -296,7 +312,7 @@ export function generatePosts(inp: CommunityInput): Post[] {
     if (kind === 'buy') {
       K('buy');
       const avg = round2(px);
-      return make('인증', fillFor(i)(V(BUY_PROOF, BUY_PROOF_GAL)).replaceAll('{n}', String(n)), t, undefined, undefined, { kind, shares: n, avg, price: avg });
+      return make('인증', fillFor(i, true)(V(BUY_PROOF, BUY_PROOF_GAL)).replaceAll('{n}', String(n)), t, undefined, undefined, { kind, shares: n, avg, price: avg });
     }
     // 수익률: 오늘 오른 종목은 익절, 내린 종목은 손절 쪽으로 치우친다
     const ret = Math.max(-0.7, Math.min(3, 0.04 + 0.22 * rng.normal() + 4 * c));
@@ -305,7 +321,40 @@ export function generatePosts(inp: CommunityInput): Post[] {
     const proof: TradeProof = { kind, shares: n, avg, price: round2(px), pnl };
     K(kind === 'hold' ? 'hold' : pnl >= 0 ? 'profit' : 'loss');
     const tpl = kind === 'hold' ? V(HOLD_PROOF, HOLD_PROOF_GAL) : pnl >= 0 ? V(SELL_PROFIT, SELL_PROFIT_GAL) : V(SELL_LOSS, SELL_LOSS_GAL);
-    return make('인증', fillFor(i)(tpl).replaceAll('{n}', String(n)).replaceAll('{pnl}', money(pnl)), t, undefined, undefined, proof);
+    return make('인증', fillFor(i, true)(tpl).replaceAll('{n}', String(n)).replaceAll('{pnl}', money(pnl)), t, undefined, undefined, proof);
+  };
+
+  // 종목 밖 이야기: 거시경제·대통령·CEO·세계관 사건·일상·커뮤 분위기
+  const pres = state.president;
+  const presHot = (pres?.threats.length ?? 0) > 0;
+  const talkFill = (x: string) =>
+    x
+      .replaceAll('{pres}', rng.pick(['렉스', '렉형', '홀컴', '대통령']))
+      .replaceAll('{chair}', rng.chance(0.6) ? PRESIDENT.chairNick : '프라이스')
+      .replaceAll('{rate}', String(state.schedule.policyRate ?? 4.25))
+      .replaceAll('{vib}', Math.round(state.vib.display).toLocaleString('en-US'))
+      .replaceAll('{uno}', Math.round(state.uno.display).toLocaleString('en-US'));
+  const topicTalk = (): boolean => {
+    K('chatter');
+    const r2 = rng.next();
+    // 대통령 위협이 걸려 있으면 대통령 얘기가 늘고, 판도라가 움직이면 판도라 얘기가 는다
+    const wPres = presHot ? 0.34 : 0.2;
+    const wPand = state.pandora.stage === '휴면' ? 0.04 : 0.16;
+    if (r2 < 0.22) return make('잡담', talkFill(rng.pick(MACRO_TALK)));
+    if (r2 < 0.22 + wPres) return make(rng.chance(0.25) ? '뇌피셜' : '잡담', talkFill(rng.pick(PRES_TALK)));
+    let x = r2 - 0.22 - wPres;
+    if (x < 0.14) {
+      const c = rng.pick(CEOS);
+      const i = TICKER_INDEX[c.t];
+      if (i === undefined) return false;
+      return make('잡담', fillFor(i)(rng.pick(CEO_TALK).replaceAll('{ceo}', c.ceo).replaceAll('{co}', '{name}')), c.t);
+    }
+    x -= 0.14;
+    if (x < wPand) return make(rng.chance(0.3) ? '뇌피셜' : '잡담', rng.pick(PANDORA_TALK[state.pandora.stage] ?? PANDORA_TALK['휴면']), 'RDA');
+    x -= wPand;
+    if (x < 0.12) return make('잡담', talkFill(rng.pick(WORLD_TALK)));
+    if (x < 0.32) return make('잡담', fillFor(pickTicker())(rng.pick(LIFE_TALK)));
+    return make('잡담', talkFill(rng.pick(META_TALK)));
   };
 
   const etMin = etWall(t0).minuteOfDay;
@@ -332,12 +381,14 @@ export function generatePosts(inp: CommunityInput): Post[] {
         else if (Math.abs(c) < 0.006) ok = make('잡담', fill(V(FLAT_TALK, GAL_FLAT)), t);
         else if (c >= 0) ok = make('잡담', fill(gall ? rng.pick(GAL_UP) : rng.pick(rng.chance(0.5) ? UP_TEMPLATES : UP_MORE)), t);
         else ok = make('잡담', fill(gall ? rng.pick(GAL_DOWN) : rng.pick(rng.chance(0.5) ? DOWN_TEMPLATES : DOWN_MORE)), t);
-      } else if (inp.recentNews.length && r < 0.72) {
+      } else if (inp.recentNews.length && r < 0.66) {
         ok = reactTo(rng.pick(inp.recentNews));
-      } else if (open && r < 0.78) {
+      } else if (open && r < 0.7) {
         K(idxChange >= 0 ? 'indexUp' : 'indexDown');
         ok = make('잡담', idxChange >= 0 ? V(INDEX_UP, GAL_INDEX_UP) : V(INDEX_DOWN, GAL_INDEX_DOWN));
-      } else if (r < 0.88) {
+      } else if (r < 0.86) {
+        ok = topicTalk();
+      } else if (r < 0.9) {
         K('chatter');
         const p = rng.pick(PERSONAS);
         ok = make('잡담', rng.pick(p.chatter), p.tickers[0], p);
@@ -369,7 +420,7 @@ export function generatePosts(inp: CommunityInput): Post[] {
   }
   if (rng.chance((0.5 / BARS_PER_DAY) * w)) {
     const c = COMPANIES[rng.int(0, N - 1)];
-    make('뇌피셜', rng.pick(RUMOR_GENERIC).replaceAll('{name}', c.name).replaceAll('{t}', c.ticker), c.ticker);
+    make('뇌피셜', rng.pick(RUMOR_GENERIC).replaceAll('{name}', slangName(c.ticker, c.name, rng.next())).replaceAll('{t}', c.ticker), c.ticker);
   }
 
   posts.sort((a, b) => a.time - b.time);

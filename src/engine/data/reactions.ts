@@ -1,6 +1,7 @@
 // 뉴스 내용에 맞춘 댓글 반응. 기사 제목·본문에서 주제를 찾아 그 주제에 맞는 말을 고른다.
 // 속보 댓글창처럼 짧고 거친 한 줄 반응 (반말·ㅋㅋ·줄임말·장 용어). 실제 사이트 문구를 옮기지 않고 새로 쓴 문장이다.
 // 자리표: {t} 티커, {name} 회사 이름
+import { shortName, slangName } from './nicknames';
 
 export interface Topic {
   key: string;
@@ -207,9 +208,9 @@ export function topicsOf(headline: string, body = ''): Topic[] {
   return h.length ? h : TOPICS.filter((t) => t.re.test(body));
 }
 
-/** 댓글에 쓸 회사 이름: 길면 티커로 부른다 */
-export function callName(name: string, ticker: string): string {
-  return name.length > 7 ? ticker : name;
+/** 댓글에 쓸 회사 이름: 약칭 (RDA, 웨인, 엄브…). r을 주면 은어·티커도 섞는다 */
+export function callName(name: string, ticker: string, r?: number): string {
+  return r === undefined ? shortName(ticker, name) : slangName(ticker, name, r);
 }
 
 /** 말끝 변주를 뗀 본 문장 (같은 말 판정용) */
