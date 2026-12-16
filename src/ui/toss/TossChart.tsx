@@ -197,31 +197,36 @@ export function TossChart({ ticker, request, live, now, session, range, setRange
       <div className="tc-box" ref={box}>
         {geo && data ? (
           <svg width={w} height={H} className="tc-svg" onPointerMove={pick} onPointerDown={pick} onPointerLeave={leave} onPointerUp={(e) => e.pointerType !== 'mouse' && leave()}>
-            {/* 세션 경계 */}
+            {/* 세션·날짜 이름 (아래쪽 글자만. 세로 경계선은 그리지 않는다) */}
             {data.splits.map((s, k) => {
               const xs = data.window ? 4 + ((s.time - data.window[0]) / (data.window[1] - data.window[0])) * (w - 8) : geo.x(bars.findIndex((b) => b.time === s.time));
               if (!Number.isFinite(xs)) return null;
               return (
                 <g key={k} className="tc-split">
-                  {k > 0 && <line x1={xs} x2={xs} y1={TOP - 6} y2={volTop + VOL_H} />}
                   <text x={xs + 4} y={H - 8}>
                     {range === '1w' ? kstMd(s.time).replace('월 ', '/').replace('일', '') : s.label}
                   </text>
                 </g>
               );
             })}
-            {/* 전일 종가 점선 + 오른쪽 끝에 값 */}
+            {/* 전일 종가 점선. 값은 차트를 누르고 있을 때만 오른쪽 끝에 보인다 (토스증권처럼) */}
             {data.prevClose != null && (() => {
               const yy = geo.y(data.prevClose);
               const label = price(data.prevClose);
               const lw = label.length * 7.6 + 10;
               return (
                 <g className="tc-prev">
-                  <line x1={0} x2={w - lw - 6} y1={yy} y2={yy} />
-                  <line x1={w - 4} x2={w} y1={yy} y2={yy} />
-                  <text x={w - 8} y={yy + 4.5} textAnchor="end">
-                    {label}
-                  </text>
+                  {hb ? (
+                    <>
+                      <line x1={0} x2={w - lw - 6} y1={yy} y2={yy} />
+                      <line x1={w - 4} x2={w} y1={yy} y2={yy} />
+                      <text x={w - 8} y={yy + 4.5} textAnchor="end">
+                        {label}
+                      </text>
+                    </>
+                  ) : (
+                    <line x1={0} x2={w} y1={yy} y2={yy} />
+                  )}
                 </g>
               );
             })()}
