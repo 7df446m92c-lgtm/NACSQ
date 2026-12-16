@@ -1,0 +1,168 @@
+/* 엔진 시작 화면. 터미널 색(term.css)과 같은 값을 직접 쓴다 (로딩 때는 아직 터미널 CSS 변수 범위 밖일 수 있어서) */
+.ld {
+  --ld-bg: #0b0810;
+  --ld-panel: #120e19;
+  --ld-edge: #251d31;
+  --ld-edge-hi: #3a2e4c;
+  --ld-text: #ddd7e6;
+  --ld-muted: #8a8197;
+  --ld-orange: #ff8a3d;
+  --ld-blue: #5b8cff;
+  --ld-purple: #9b7bff;
+  position: fixed;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  background: radial-gradient(700px 400px at 50% 40%, rgba(155, 123, 255, 0.1), transparent 70%), var(--ld-bg);
+  color: var(--ld-text);
+  padding: 16px;
+}
+.ld .mono {
+  font-family: 'JetBrains Mono', 'SFMono-Regular', ui-monospace, Menlo, Consolas, monospace;
+}
+.ld-grid {
+  position: absolute;
+  inset: 0;
+  background-image: linear-gradient(var(--ld-edge) 1px, transparent 1px), linear-gradient(90deg, var(--ld-edge) 1px, transparent 1px);
+  background-size: 48px 48px;
+  opacity: 0.35;
+  mask-image: radial-gradient(circle at 50% 45%, #000 0%, transparent 65%);
+}
+.ld-panel {
+  position: relative;
+  width: min(420px, 100%);
+  border: 1px solid var(--ld-edge-hi);
+  border-radius: 10px;
+  background: var(--ld-panel);
+  padding: 18px 20px 16px;
+  box-shadow: 0 20px 60px rgba(0, 0, 0, 0.45);
+}
+.ld-head {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+.ld-logo {
+  width: 34px;
+  height: 34px;
+  border-radius: 7px;
+  display: grid;
+  place-items: center;
+  background: var(--ld-text);
+  color: var(--ld-bg);
+  font-weight: 800;
+  font-size: 18px;
+}
+.ld-head b {
+  display: block;
+  font-size: 17px;
+  letter-spacing: 0.28em;
+}
+.ld-head small {
+  display: block;
+  font-size: 8.5px;
+  letter-spacing: 0.08em;
+  color: var(--ld-muted);
+}
+.ld-tag {
+  margin-left: auto;
+  font-size: 10px;
+  letter-spacing: 0.2em;
+  color: var(--ld-orange);
+  border: 1px solid var(--ld-edge-hi);
+  border-radius: 4px;
+  padding: 2px 6px;
+  animation: ld-blink 1.4s steps(2) infinite;
+}
+@keyframes ld-blink {
+  50% {
+    opacity: 0.35;
+  }
+}
+.ld-wave {
+  display: block;
+  width: 100%;
+  height: 44px;
+  margin: 14px 0 6px;
+  border-top: 1px dashed var(--ld-edge);
+  border-bottom: 1px dashed var(--ld-edge);
+}
+.ld-wave path {
+  fill: none;
+  stroke: var(--ld-purple);
+  stroke-width: 1.5;
+}
+.ld-steps {
+  list-style: none;
+  margin: 10px 0 12px;
+  padding: 0;
+  font-size: 12.5px;
+}
+.ld-steps li {
+  display: flex;
+  gap: 10px;
+  padding: 4px 0;
+  color: var(--ld-muted);
+}
+.ld-steps li i {
+  width: 12px;
+  font-style: normal;
+}
+.ld-steps li.done {
+  color: var(--ld-text);
+}
+.ld-steps li.done i {
+  color: var(--ld-blue);
+}
+.ld-steps li.on {
+  color: var(--ld-text);
+}
+.ld-steps li.on i {
+  color: var(--ld-orange);
+}
+.ld-steps em {
+  margin-left: auto;
+  font-style: normal;
+  color: var(--ld-orange);
+}
+.ld-bar {
+  height: 3px;
+  background: var(--ld-edge);
+  border-radius: 2px;
+  overflow: hidden;
+}
+.ld-bar i {
+  display: block;
+  height: 100%;
+  background: linear-gradient(90deg, var(--ld-purple), var(--ld-orange));
+  transition: width 0.3s;
+}
+.ld-note {
+  margin: 10px 0 0;
+  font-size: 12px;
+  color: var(--ld-muted);
+}
+.ld-note.err-t {
+  color: #ff5d6c;
+}
+.ld-err {
+  max-height: 40vh;
+  overflow: auto;
+  white-space: pre-wrap;
+  font-size: 11px;
+  color: #ff5d6c;
+}
+:root[data-theme='light'] .ld {
+  --ld-bg: #f2f1f5;
+  --ld-panel: #ffffff;
+  --ld-edge: #e3e0ea;
+  --ld-edge-hi: #d3cee0;
+  --ld-text: #1d1726;
+  --ld-muted: #6d6680;
+  --ld-orange: #d8601a;
+  --ld-blue: #2f6ae0;
+  --ld-purple: #6b4fd8;
+}
+:root[data-theme='light'] .ld-panel {
+  box-shadow: 0 20px 60px rgba(40, 20, 80, 0.12);
+}

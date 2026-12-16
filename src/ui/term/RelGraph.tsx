@@ -63,6 +63,39 @@ export function RelGraph({ quotes, news, posts, open }: { quotes: Quote[]; news:
   const [sel, setSel] = useState<number | null>(null);
   const [labels, setLabels] = useState(true);
   const box = useRef<HTMLDivElement>(null);
+  const svgRef = useRef<SVGSVGElement>(null);
+  // 화면 이동·확대 (k = 배율) 와 끌어서 옮긴 노드 위치
+  const [view, setView] = useState({ x: 0, y: 0, k: 1 });
+  const [moved, setMoved] = useState<Record<string, { x: number; y: number }>>({});
+  const drag = useRef<{ mode: 'pan' | 'node'; i?: number; sx: number; sy: number; vx: number; vy: number; dist: number } | null>(null);
+  const pts = useRef(new Map<number, { x: number; y: number }>());
+  const pinch = useRef<{ d: number; k: number } | null>(null);
+
+  /** 화면 좌표 → SVG viewBox 좌표 */
+  const toSvg = (cx: number, cy: number) => {
+    const m = svgRef.current?.getScreenCTM();
+    if (!m) return { x: cx, y: cy };
+    const inv = m.inverse();
+    return { x: inv.a * cx + inv.c * cy + inv.e, y: inv.b * cx + inv.d * cy + inv.f };
+  };
+  const zoomAt = (px: number, py: number, f: number) =>
+    setView((v) => {
+      const k = Math.min(6, Math.max(0.5, v.k * f));
+      const r = k / v.k;
+      return { k, x: px - (px - v.x) * r, y: py - (py - v.y) * r };
+    });
+  useEffect(() => {
+    const el = svgRef.current;
+    if (!el) return;
+    const onWheel = (e: WheelEvent) => {
+      e.preventDefault();
+      const p = toSvg(e.clientX, e.clientY);
+      zoomAt(p.x, p.y, Math.exp(-e.deltaY * 0.0015));
+    };
+    el.addEventListener('wheel', onWheel, { passive: false });
+    return () => el.removeEventListener('wheel', onWheel);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
 
   // 그래프에 넣을 기사·글 (분 단위로만 다시 만든다)
   const hotNews = useMemo(() => news.filter((n) => n.importance >= 2 && Object.keys(n.impact).length).slice(0, 8), [news.length && news[0]?.id]);
@@ -160,6 +193,67 @@ export function RelGraph({ quotes, news, posts, open }: { quotes: Quote[]; news:
     return { nodes, edges, idx };
   }, [hotNews, hotPosts]);
 
+  // 확대해도 글자 크기는 그대로, 노드는 조금만 커지게 위치만 변환한다
+  const posOf = (n: Node) => {
+    const p = moved[n.id] ?? n;
+    return { x: p.x * view.k + view.x, y: p.y * view.k + view.y };
+  };
+  const rk = Math.sqrt(view.k);
+
+  const onDown = (e: React.PointerEvent, i?: number) => {
+    e.stopPropagation();
+    (e.currentTarget as Element).setPointerCapture?.(e.pointerId);
+    pts.current.set(e.pointerId, { x: e.clientX, y: e.clientY });
+    if (pts.current.size === 2) {
+      const [p1, p2] = [...pts.current.values()];
+      pinch.current = { d: Math.hypot(p1.x - p2.x, p1.y - p2.y), k: view.k };
+      drag.current = null;
+      return;
+    }
+    const p = toSvg(e.clientX, e.clientY);
+    drag.current = i == null ? { mode: 'pan', sx: p.x, sy: p.y, vx: view.x, vy: view.y, dist: 0 } : { mode: 'node', i, sx: e.clientX, sy: e.clientY, vx: 0, vy: 0, dist: 0 };
+  };
+  const onMove = (e: React.PointerEvent) => {
+    if (!pts.current.has(e.pointerId)) return;
+    pts.current.set(e.pointerId, { x: e.clientX, y: e.clientY });
+    if (pinch.current && pts.current.size === 2) {
+      const [p1, p2] = [...pts.current.values()];
+      const d = Math.hypot(p1.x - p2.x, p1.y - p2.y);
+      const c = toSvg((p1.x + p2.x) / 2, (p1.y + p2.y) / 2);
+      const target = Math.min(6, Math.max(0.5, (pinch.current.k * d) / pinch.current.d));
+      zoomAt(c.x, c.y, target / view.k);
+      return;
+    }
+    const g = drag.current;
+    if (!g) return;
+    if (g.mode === 'pan') {
+      const p = toSvg(e.clientX, e.clientY);
+      // 이동한 만큼 (viewBox 좌표) 옮긴다. view 변경 전 좌표계 기준이라 차이를 누적하지 않고 시작점과 비교
+      const dx = p.x - g.sx;
+      const dy = p.y - g.sy;
+      g.dist = Math.max(g.dist, Math.hypot(dx, dy));
+      setView((v) => ({ ...v, x: g.vx + dx, y: g.vy + dy }));
+      g.sx = p.x - dx;
+      g.sy = p.y - dy;
+    } else if (g.i != null) {
+      g.dist = Math.max(g.dist, Math.hypot(e.clientX - g.sx, e.clientY - g.sy));
+      const p = toSvg(e.clientX, e.clientY);
+      const n = graph.nodes[g.i];
+      setMoved((m) => ({ ...m, [n.id]: { x: (p.x - view.x) / view.k, y: (p.y - view.y) / view.k } }));
+    }
+  };
+  const onUp = (e: React.PointerEvent) => {
+    pts.current.delete(e.pointerId);
+    if (pts.current.size < 2) pinch.current = null;
+    const g = drag.current;
+    drag.current = null;
+    if (g?.mode === 'node' && g.i != null && g.dist < 5) setSel(g.i);
+  };
+  const reset = () => {
+    setView({ x: 0, y: 0, k: 1 });
+    setMoved({});
+  };
+
   // 선택: 처음엔 시가총액 1위
   useEffect(() => {
     if (sel == null || sel >= graph.nodes.length) {
@@ -192,10 +286,25 @@ export function RelGraph({ quotes, news, posts, open }: { quotes: Quote[]; news:
           <input type="checkbox" checked={labels} onChange={(e) => setLabels(e.target.checked)} /> 이름 표시
         </label>
       </div>
-      <svg viewBox={`0 0 ${W} ${H}`} className="rg-svg" preserveAspectRatio="xMidYMid meet">
+      <div className="rg-zoom mono">
+        <button onClick={() => zoomAt(W / 2, H / 2, 1.3)} aria-label="확대">＋</button>
+        <button onClick={() => zoomAt(W / 2, H / 2, 1 / 1.3)} aria-label="축소">－</button>
+        <button onClick={reset} aria-label="처음 모양으로">⟲</button>
+        <span>{Math.round(view.k * 100)}%</span>
+      </div>
+      <svg
+        ref={svgRef}
+        viewBox={`0 0 ${W} ${H}`}
+        className={`rg-svg ${drag.current?.mode === 'pan' ? 'panning' : ''}`}
+        preserveAspectRatio="xMidYMid meet"
+        onPointerDown={(e) => onDown(e)}
+        onPointerMove={onMove}
+        onPointerUp={onUp}
+        onPointerCancel={onUp}
+      >
         {graph.edges.map((e, k) => {
-          const a = graph.nodes[e.a];
-          const b = graph.nodes[e.b];
+          const a = posOf(graph.nodes[e.a]);
+          const b = posOf(graph.nodes[e.b]);
           const on = sel != null && (e.a === sel || e.b === sel);
           return <line key={k} className={`rg-e e-${e.kind} ${on ? 'on' : ''}`} x1={a.x} y1={a.y} x2={b.x} y2={b.y} />;
         })}
@@ -204,12 +313,20 @@ export function RelGraph({ quotes, news, posts, open }: { quotes: Quote[]; news:
           const glow = qq ? Math.min(1, Math.abs(qq.chgPct) / 4) : 0;
           const dim = sel != null && i !== sel && !nb.has(i) && n.kind !== 'sector';
           return (
-            <g key={n.id} className={`rg-n n-${n.kind} ${i === sel ? 'sel' : ''} ${dim ? 'dim' : ''}`} transform={`translate(${n.x},${n.y})`} onClick={() => setSel(i)}>
-              {qq && glow > 0.2 && <circle r={n.r + 6 * glow} className={`rg-halo ${tone(qq.chgPct)}`} />}
-              <circle r={n.r} fill={n.color} stroke={n.color} />
-              {i === sel && <circle r={n.r + 5} className="rg-ring" />}
+            <g
+              key={n.id}
+              className={`rg-n n-${n.kind} ${i === sel ? 'sel' : ''} ${dim ? 'dim' : ''}`}
+              transform={`translate(${posOf(n).x},${posOf(n).y})`}
+              onPointerDown={(e) => onDown(e, i)}
+              onPointerMove={onMove}
+              onPointerUp={onUp}
+              onPointerCancel={onUp}
+            >
+              {qq && glow > 0.2 && <circle r={n.r * rk + 6 * glow} className={`rg-halo ${tone(qq.chgPct)}`} />}
+              <circle r={n.r * rk} fill={n.color} stroke={n.color} />
+              {i === sel && <circle r={n.r * rk + 5} className="rg-ring" />}
               {labels && (n.kind === 'stock' || n.kind === 'sector' || n.kind === 'commodity' || (n.kind === 'news' && (i === sel || nb.has(i)))) && (
-                <text y={n.kind === 'sector' ? -n.r - 5 : n.r + 12} className={`rg-l l-${n.kind}`}>
+                <text y={n.kind === 'sector' ? -n.r * rk - 5 : n.r * rk + 12} className={`rg-l l-${n.kind}`}>
                   {n.label}
                 </text>
               )}

@@ -1,4 +1,5 @@
 // 종목 정보 (토스증권 종목 상세 구성 참고): 투자 지표 · 실적 · 애널리스트 의견 · 기업 개요 · 일정 · 관련 종목
+import { PROFILES } from '../../engine/data/profiles';
 import { useEffect, useMemo, useState } from 'react';
 import { COMPANIES, SECTORS, TICKER_INDEX } from '../../engine/data/companies';
 import { RELATIONS, type RelType } from '../../engine/data/world';
@@ -217,8 +218,16 @@ export function StockInfo({ eng, q, news, open }: { eng: EngineView; q: Quote; n
 
         {tab === 'about' && (
           <div className="si-about">
-            <p className="role">{c.role}</p>
+            <div className="si-name">
+              <b>{c.name}</b>
+              <span>{PROFILES[c.ticker]?.en ?? c.ticker}</span>
+            </div>
+            <p className="si-desc">{PROFILES[c.ticker]?.about ?? c.role}</p>
             <dl className="si-grid">
+              <Row k="영문명" v={PROFILES[c.ticker]?.en ?? '—'} />
+              <Row k="티커" v={`${c.ticker} · NACSQ`} />
+              <Row k="주요 사업" v={c.role.split('. ')[0]} />
+              {PROFILES[c.ticker]?.leader && <Row k="대표 인물" v={PROFILES[c.ticker]!.leader!} />}
               <Row k="산업" v={[SECTORS[c.sector], c.sector2 ? SECTORS[c.sector2] : ''].filter(Boolean).join(' · ')} />
               <Row k="본사" v={c.home} />
               <Row k="상장일" v={`RE${Number(c.listed.slice(0, 4)) - 2000}.${Number(c.listed.slice(5, 7))}.${Number(c.listed.slice(8, 10))}`} />

@@ -222,8 +222,8 @@ function geoPost(ctx: NewsContext, rng: Rng, time: number) {
 }
 
 function noise(ctx: NewsContext, rng: Rng, time: number) {
-  const text = fill(rng.pick(NOISE), { c: PRESIDENT.chairNick });
-  const item = post(ctx, time, text, `"${text.replace(/[!]+/g, '').slice(0, 22)}…"`, {});
+  const n = rng.pick(NOISE);
+  const item = post(ctx, time, fill(n.text, { c: PRESIDENT.chairNick }), fill(n.h, { c: PRESIDENT.chairNick }), {});
   item.importance = 1;
 }
 

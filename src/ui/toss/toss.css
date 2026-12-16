@@ -1043,13 +1043,41 @@
   color: var(--t-sub);
 }
 .toss .ts-sec.info .hud-panel {
-  padding: 22px 0;
-  border-top: 10px solid var(--t-sep);
-  margin: 0;
+  padding: 20px 22px;
+  margin: 0 0 14px;
+  border: 1px solid var(--t-sep);
+  border-radius: 18px;
+  background: var(--t-bg);
+  box-shadow: none;
+  clip-path: none;
 }
-.toss .ts-sec.info .hud-panel:first-child {
-  border-top: 0;
-  padding-top: 4px;
+.toss .ts-sec.info .hud-panel::before,
+.toss .ts-sec.info .hud-panel::after {
+  display: none;
+}
+@media (max-width: 640px) {
+  .toss .ts-sec.info .hud-panel {
+    padding: 16px 16px;
+  }
+}
+.toss .ts-sec.info .si-name {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  margin-bottom: 10px;
+}
+.toss .ts-sec.info .si-name b {
+  font-size: 18px;
+}
+.toss .ts-sec.info .si-name span {
+  color: var(--t-sub);
+  font-size: 14px;
+}
+.toss .ts-sec.info .si-desc {
+  margin: 0 0 16px;
+  font-size: 15px;
+  line-height: 1.65;
+  color: var(--t-text2);
 }
 .toss .ts-sec.info h3 {
   font-family: inherit;
