@@ -2,6 +2,7 @@
 // 발표 전에는 예고 기사(거래량이 미리 몰리기 시작), 발표 때는 결과 기사와 가격 충격.
 // 충격 크기는 예상과의 차이(서프라이즈)에 비례하고, 꼬리가 두꺼워서 가끔 20~30% 급등락이 나온다.
 
+import { shortName } from './data/nicknames';
 import { COMPANIES, N, TICKER_INDEX } from './data/companies';
 import { HOUR, DAY } from './calendar';
 import { MACRO, PREVIEW_LEAD, epsConsensus, eventRng, eventsBetween, macroConsensus, revenueConsensus, type CalEvent } from './events';
@@ -37,7 +38,7 @@ function preview(ctx: NewsContext, ev: CalEvent, time: number) {
       time,
       category: 'company',
       source: 'NACSQ 실적 캘린더',
-      headline: `${c.name}(${t}) ${ev.quarter} 실적 ${ev.timing === 'BMO' ? '내일 장 시작 전' : '오늘 장 마감 뒤'} 발표… 예상 EPS ${fmtNum(eps)} NUD`,
+      headline: `${shortName(t, c.name)}(${t}) ${ev.quarter} 실적 ${ev.timing === 'BMO' ? '내일 장 시작 전' : '오늘 장 마감 뒤'} 발표… 예상 EPS ${fmtNum(eps)} NUD`,
       body: `시장 예상 매출 ${rev.toLocaleString('en-US')}억 NUD, 주당순이익 ${fmtNum(eps)} NUD. 옵션 시장은 발표 뒤 큰 폭의 움직임을 반영하고 있다.`,
       certainty: '공식',
       importance: 1,
@@ -127,7 +128,7 @@ function earningsResult(ctx: NewsContext, ev: CalEvent) {
     time: ev.time,
     category: 'company',
     source: 'NACSQ 공시',
-    headline: `${c.name}(${t}) ${ev.quarter} ${label}… EPS ${fmtNum(epsAct)} NUD (예상 ${fmtNum(eps)})`,
+    headline: `${shortName(t, c.name)}(${t}) ${ev.quarter} ${label}… EPS ${fmtNum(epsAct)} NUD (예상 ${fmtNum(eps)})`,
     body: `매출 ${revAct.toLocaleString('en-US')}억 NUD (예상 ${rev.toLocaleString('en-US')}억, ${signed(revSurp)}%). EPS 예상 대비 ${signed(epsSurp)}%. ${guide}. 발표 직후 ${move} 거래에서 주가가 ${A >= 0 ? '뛰었다' : '밀렸다'}.`,
     certainty: '공식',
     importance: Math.abs(A) > 0.08 || c.capT >= 5 ? 3 : 2,
@@ -270,7 +271,7 @@ function conferenceResult(ctx: NewsContext, ev: CalEvent) {
     category: 'sector',
     source: '브리지스 카이랄 속보',
     headline: `${ev.title} 개막… 업종 분위기 ${common > 0.008 ? '후끈' : common < -0.008 ? '싸늘' : '관망'}`,
-    body: `${ev.detail}. 가장 주목받은 곳은 ${COMPANIES[TICKER_INDEX[best[0]]].name}.`,
+    body: `${ev.detail}. 가장 주목받은 곳은 ${shortName(best[0], COMPANIES[TICKER_INDEX[best[0]]].name)}.`,
     certainty: '공식',
     importance: 2,
     direct,

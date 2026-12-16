@@ -430,6 +430,10 @@ body {
   grid-template-columns: minmax(0, 1fr) 148px;
   gap: 10px;
 }
+/* 호가 사다리는 매매 기능을 붙일 때까지 뺐다 */
+.tm-focus.solo {
+  grid-template-columns: minmax(0, 1fr);
+}
 .tm-ladder {
   font-size: 10.5px;
   display: flex;

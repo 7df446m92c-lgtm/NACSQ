@@ -1,4 +1,4 @@
-// 화면: 메인 퀀트 터미널(#/), 실시간 순위(#/rank), 히트맵(#/map), 골라보기(#/screen), NUX Space(#/nux), 캘린더(#/cal), 리포트(#/brief), 종목 상세(#/s/티커).
+// 화면: 메인 퀀트 터미널(#/), 실시간 순위(#/rank), 히트맵(#/map), 골라보기(#/screen), NUX Space(#/nux), 캘린더(#/cal), 리포트(#/brief), 매크로(#/macro), 종목 상세(#/s/티커).
 // 매매(주문·계좌)는 이번 버전에서 화면에서 뺐다. 엔진과 컴포넌트(OrderPanel·AccountPanel)는 남겨 두고 다듬은 뒤 다시 붙인다.
 import { useCallback, useEffect, useState } from 'react';
 import type { NewsItem } from '../engine/types';
@@ -15,6 +15,7 @@ import { Heatmap } from './hud/Heatmap';
 import { Screener } from './hud/Screener';
 import { NewsDetail, NewsOpen } from './hud/NewsDetail';
 import { Brief } from './brief/Brief';
+import { Macro } from './macro/Macro';
 import './hud/hud.css';
 import './term/term.css';
 import './brief/brief.css';
@@ -27,9 +28,9 @@ function readRoute(): string | null {
   return t && t in TICKER_INDEX ? t : null;
 }
 
-type Top = 'main' | 'rank' | 'map' | 'screen' | 'nux' | 'cal' | 'brief';
+type Top = 'main' | 'rank' | 'map' | 'screen' | 'nux' | 'cal' | 'brief' | 'macro';
 function readPage(): Top {
-  const m = /^#\/(rank|map|screen|nux|cal|brief)/.exec(location.hash);
+  const m = /^#\/(rank|map|screen|nux|cal|brief|macro)/.exec(location.hash);
   return (m?.[1] as Top) ?? 'main';
 }
 
@@ -98,6 +99,8 @@ export function App() {
         <NuxCalendar eng={eng} open={open} />
       ) : page === 'brief' ? (
         <Brief eng={eng} open={open} />
+      ) : page === 'macro' ? (
+        <Macro eng={eng} open={open} />
       ) : (
         <Terminal eng={eng} open={open} />
       )}

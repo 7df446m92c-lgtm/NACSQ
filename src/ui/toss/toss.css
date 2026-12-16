@@ -612,10 +612,25 @@
   stroke: var(--t-bg);
   stroke-width: 2;
 }
-.tc-cross text {
-  fill: var(--t-text2);
+.tc-cross-time {
+  fill: var(--t-sub);
   font-size: 13px;
-  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+.tc-cross-price {
+  fill: var(--t-text);
+  font-size: 21px;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+.tc-prev text {
+  fill: var(--t-sub);
+  font-size: 12.5px;
+  font-variant-numeric: tabular-nums;
+}
+.tc-halo {
+  fill: currentColor;
+  opacity: 0.1;
 }
 .tc-empty {
   display: grid;

@@ -34,6 +34,14 @@ function dateLabel(sec: number, range: TossRange): string {
   if (range === '5y') return `${re}년 ${d.getUTCMonth() + 1}월 ${d.getUTCDate()}일 주`;
   return `${re}년 ${d.getUTCMonth() + 1}월 ${d.getUTCDate()}일`;
 }
+/** 누르고 있을 때 위쪽에 쓰는 시각 (토스처럼 2026.12.16 17:00) */
+function crossTime(b: ChartBar, range: TossRange): string {
+  const intraday = range === 'pre' || range === '1d' || range === '1w';
+  const d = new Date(b.time * 1000 + (intraday ? 9 * 3600_000 : 0));
+  const day = `${d.getUTCFullYear()}.${pad(d.getUTCMonth() + 1)}.${pad(d.getUTCDate())}`;
+  if (range === 'all') return `${d.getUTCFullYear()}.${pad(d.getUTCMonth() + 1)}`;
+  return intraday ? `${day} ${pad(d.getUTCHours())}:${pad(d.getUTCMinutes())}` : range === '5y' ? `${day} 주` : day;
+}
 function hoverLabel(b: ChartBar, range: TossRange): string {
   if (range === 'pre' || range === '1d') return kstHm(b.time);
   if (range === '1w') return `${kstMd(b.time)} ${kstHm(b.time)}`;
@@ -103,7 +111,8 @@ export function TossChart({ ticker, request, live, now, session, range, setRange
 
   const H = w < 560 ? 300 : 360;
   const VOL_H = 44;
-  const TOP = 30;
+  // 위쪽은 누르고 있을 때 시간·가격 두 줄이 들어갈 자리
+  const TOP = 58;
   const BOT = 30;
   const plotH = H - TOP - BOT - VOL_H - 14;
 
@@ -201,12 +210,21 @@ export function TossChart({ ticker, request, live, now, session, range, setRange
                 </g>
               );
             })}
-            {/* 전일 종가 점선 */}
-            {data.prevClose != null && (
-              <g className="tc-prev">
-                <line x1={0} x2={w} y1={geo.y(data.prevClose)} y2={geo.y(data.prevClose)} />
-              </g>
-            )}
+            {/* 전일 종가 점선 + 오른쪽 끝에 값 */}
+            {data.prevClose != null && (() => {
+              const yy = geo.y(data.prevClose);
+              const label = price(data.prevClose);
+              const lw = label.length * 7.6 + 10;
+              return (
+                <g className="tc-prev">
+                  <line x1={0} x2={w - lw - 6} y1={yy} y2={yy} />
+                  <line x1={w - 4} x2={w} y1={yy} y2={yy} />
+                  <text x={w - 8} y={yy + 4.5} textAnchor="end">
+                    {label}
+                  </text>
+                </g>
+              );
+            })()}
             {/* 거래량 */}
             {bars.map((b, i) => {
               const h = (b.volume / geo.vmax) * VOL_H;
@@ -230,7 +248,12 @@ export function TossChart({ ticker, request, live, now, session, range, setRange
             ) : (
               <path className={`tc-line ${lineUp ? 'tc-up' : 'tc-down'}`} d={bars.map((b, i) => `${i ? 'L' : 'M'}${geo.x(i).toFixed(1)},${geo.y(b.close).toFixed(1)}`).join('')} />
             )}
-            {kind === 'line' && lastClose != null && liveNow && <circle className={`tc-dot ${lineUp ? 'tc-up' : 'tc-down'}`} cx={geo.x(bars.length - 1)} cy={geo.y(lastClose)} r={4} />}
+            {kind === 'line' && lastClose != null && liveNow && (
+              <g className={lineUp ? 'tc-up' : 'tc-down'}>
+                <circle className="tc-halo" cx={geo.x(bars.length - 1)} cy={geo.y(lastClose)} r={16} />
+                <circle className="tc-dot" cx={geo.x(bars.length - 1)} cy={geo.y(lastClose)} r={5} />
+              </g>
+            )}
             {/* 최고·최저 */}
             {!hb && (
               <>
@@ -239,15 +262,23 @@ export function TossChart({ ticker, request, live, now, session, range, setRange
               </>
             )}
             {/* 누르고 있는 지점 */}
-            {hb && hover != null && (
-              <g className="tc-cross">
-                <line x1={geo.x(hover)} x2={geo.x(hover)} y1={TOP - 8} y2={volTop + VOL_H} />
-                <circle cx={geo.x(hover)} cy={geo.y(hb.close)} r={4.5} />
-                <text x={Math.min(w - 4, Math.max(4, geo.x(hover)))} y={TOP - 14} textAnchor={geo.x(hover) < 80 ? 'start' : geo.x(hover) > w - 80 ? 'end' : 'middle'}>
-                  {hoverLabel(hb, range)}
-                </text>
-              </g>
-            )}
+            {hb && hover != null && (() => {
+              const cx = geo.x(hover);
+              const anchor = cx < 70 ? 'start' : cx > w - 70 ? 'end' : 'middle';
+              const tx = Math.min(w - 4, Math.max(4, cx));
+              return (
+                <g className="tc-cross">
+                  <line x1={cx} x2={cx} y1={TOP - 4} y2={volTop + VOL_H} />
+                  {kind === 'line' && <circle cx={cx} cy={geo.y(hb.close)} r={4.5} />}
+                  <text className="tc-cross-time" x={tx} y={16} textAnchor={anchor}>
+                    {crossTime(hb, range)}
+                  </text>
+                  <text className="tc-cross-price" x={tx} y={42} textAnchor={anchor}>
+                    {price(hb.close)}
+                  </text>
+                </g>
+              );
+            })()}
           </svg>
         ) : (
           <div className="tc-empty" style={{ height: H }}>

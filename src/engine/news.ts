@@ -1,6 +1,7 @@
 // 뉴스 생성기 (엔진 7장). 범주별 포아송 과정 + 일정 사건(와칸다 회의, 화물선, RDA 가이던스) + 후속 뉴스.
 // 모든 난수는 (시드, 바, 용도) 키로 만들기 때문에 같은 시각에는 같은 뉴스가 나온다.
 
+import { shortName } from './data/nicknames';
 import { COMPANIES, N, TICKER_INDEX, idx } from './data/companies';
 import { COMPANY_SPECIFIC, GENERIC_COMPANY, MACRO_NEWS, SECTOR_NEWS, type CompanyTemplate } from './data/newsTemplates';
 import type { Tag } from './data/world';
@@ -149,7 +150,7 @@ const SPOKES: Record<string, string> = {
 function fill(tpl: string, i: number, rng: Rng): string {
   const c = COMPANIES[i];
   return tpl
-    .replaceAll('{name}', c.name)
+    .replaceAll('{name}', shortName(c.ticker, c.name))
     .replaceAll('{t}', c.ticker)
     .replaceAll('{who}', SPOKES[c.ticker] ?? '회사 대변인')
     .replaceAll('{city}', c.home.split(',')[0])
@@ -492,7 +493,7 @@ function followUps(ctx: NewsContext, t0: number, t1: number) {
       time: f.time,
       category: 'company',
       source: 'NACSQ 공시',
-      headline: f.kind === 'deny' ? `${c.name}, "${f.headline.slice(0, 24)}…" 보도 부인` : `${c.name}, 관련 보도 사실 확인`,
+      headline: f.kind === 'deny' ? `${shortName(c.ticker, c.name)}, "${f.headline.slice(0, 24)}…" 보도 부인` : `${shortName(c.ticker, c.name)}, 관련 보도 사실 확인`,
       body: f.kind === 'deny' ? '회사는 "사실무근"이라는 입장을 냈다. 소문에 움직였던 주가가 되돌아갔다.' : '회사가 공시로 사실을 확인했다.',
       certainty: '공식',
       direct: { [f.ticker]: f.A },

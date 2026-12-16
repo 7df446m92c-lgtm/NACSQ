@@ -50,6 +50,7 @@ import { simulateBar, type BarResult } from './sim';
 import type { Bar, DailyBar, MarketState, NewsItem, Post } from './types';
 import { buildBrief, pubDayOf, publishTime, type Brief } from './brief';
 import { sens as presSens } from './president';
+import { buildMacro, type MacroView } from './macro';
 
 export interface Meta {
   version: number;
@@ -394,6 +395,11 @@ export class Engine {
       this.dirty = true;
     }
     return brief;
+  }
+
+  /** 매크로 탭: 진행 중인 세계관 사건·대통령 위협·금리 일정 */
+  macro(now: number): MacroView {
+    return buildMacro(this.state, this.news, now);
   }
 
   /** 모닝 브리핑 (day가 없으면 가장 최근) */
