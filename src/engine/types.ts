@@ -179,6 +179,8 @@ export interface Comment {
 export interface Post {
   id: string;
   time: number;
+  /** 지난 거래일 베스트로 남긴 글 */
+  best?: boolean;
   tag: '잡담' | '정보' | '인증' | '질문' | '뇌피셜';
   author: string;
   fixed: boolean;

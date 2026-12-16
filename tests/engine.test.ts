@@ -122,10 +122,33 @@ describe('기사·글 보관', () => {
     await e.save();
     const oldest = e.news[e.news.length - 1]?.id;
     const firstPosts = e.posts.slice(-5).map((p) => p.id);
-    const e2 = await Engine.open(kv, { now: t0 + 30 * 3600_000 });
+    // 같은 거래일 게시판 안(뉴욕 20:00 전)에 다시 열면 글이 그대로 남는다
+    const e2 = await Engine.open(kv, { now: t0 + 8 * 3600_000 });
     expect(e2.news.some((n) => n.id === oldest)).toBe(true);
     for (const id of firstPosts) expect(e2.posts.some((p) => p.id === id)).toBe(true);
   });
+
+  it('거래일이 바뀌면 게시판을 새로 채우고 지난 게시판은 베스트 20개만 남긴다', async () => {
+    const { boardStartOf } = await import('../src/engine/calendar');
+    const kv = new MemoryKV();
+    const t0 = Date.parse('2026-12-10T15:00:00Z'); // 목 10:00 ET
+    const e = await Engine.open(kv, { now: t0 });
+    e.tick(t0 + 6 * 3600_000);
+    await e.save();
+    const later = Date.parse('2026-12-11T19:00:00Z'); // 금 14:00 ET
+    const e2 = await Engine.open(kv, { now: later });
+    e2.tick(later);
+    const start = boardStartOf(later);
+    expect(start).toBe(Date.parse('2026-12-11T01:00:00Z')); // 목 20:00 ET
+    const old = e2.posts.filter((p) => p.time < start);
+    expect(old.length).toBeGreaterThan(0);
+    expect(old.length).toBeLessThanOrEqual(20);
+    for (const p of old) expect(p.best).toBe(true);
+    // 오늘 게시판은 시작부터 채워져 있다 (2시간치만이 아니라)
+    const today = e2.posts.filter((p) => p.time >= start);
+    expect(Math.min(...today.map((p) => p.time)) - start).toBeLessThan(3 * 3600_000);
+    expect(today.length).toBeGreaterThan(200);
+  }, 120_000);
 });
 
 describe('공용 세계', () => {

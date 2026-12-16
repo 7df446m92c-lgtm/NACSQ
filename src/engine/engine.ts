@@ -14,6 +14,7 @@ import {
   TICKS_PER_BAR,
   addDays,
   barOf,
+  boardStartOf,
   barStart,
   etToUtc,
   etWall,
@@ -195,11 +196,14 @@ export interface ChartMarker {
 
 const KST = 9 * HOUR;
 const FULL_CATCHUP_BARS = (7 * DAY) / BAR_MS;
-const COMMUNITY_BARS = 24;
+/** 커뮤니티 글은 지금 거래일 게시판 시작부터 채운다. 연휴가 길어도 최대 사흘치만 */
+const COMMUNITY_MAX_BARS = (3 * DAY) / BAR_MS;
+/** 거래일이 바뀌면 지난 게시판에서 남기는 베스트 글 수 */
+const BEST_KEEP = 20;
 const KEEP_5M = 7 * DAY;
 /** 기사·글 보관 개수. 다시 접속해도 지난 기사와 댓글이 남도록 넉넉히 둔다 */
 export const NEWS_KEEP = 3000;
-export const POSTS_KEEP = 2000;
+export const POSTS_KEEP = 3000;
 
 /**
  * 공용 세계: 시드와 시작 시각을 모두 고정한다. 시장은 (시드, 시작 시각)으로 완전히 정해지므로
@@ -233,6 +237,8 @@ export function lastRegularClose(now: number): { time: number; day: string } {
 }
 
 export class Engine {
+  /** 지금 NUX Space 게시판(거래일)의 시작 시각 */
+  private boardStart = 0;
   readonly ctx: StaticCtx;
   readonly history: HistoryData;
   current: BarResult | null = null;
@@ -331,6 +337,7 @@ export class Engine {
     const gap = nowBar - from;
     const before = gap * BAR_MS > 10 * MIN ? this.captureForAway() : null;
     const fullFrom = nowBar - FULL_CATCHUP_BARS;
+    const communityFrom = Math.max(barOf(boardStartOf(now)), nowBar - COMMUNITY_MAX_BARS);
     let lightBars = 0;
     for (let b = from; b <= nowBar; b++) {
       const light = b < fullFrom;
@@ -338,7 +345,7 @@ export class Engine {
       if (b === nowBar) this.baseState = structuredClone(this.state);
       const res = simulateBar(this.state, this.ctx, b, {
         light,
-        community: b >= nowBar - COMMUNITY_BARS,
+        community: b >= communityFrom,
         recentNews: this.news.slice(0, 30),
         tenYearReturn: this.tenYearReturn,
       });
@@ -500,6 +507,24 @@ export class Engine {
         this.outPosts.push(...ready);
       }
     }
+    this.rollBoard(now);
+  }
+
+  /** 거래일이 바뀌면 게시판을 비우고, 지난 게시판에서는 베스트 글만 남긴다 */
+  private rollBoard(now: number) {
+    const start = boardStartOf(now);
+    if (this.boardStart === start) return;
+    this.boardStart = start;
+    const cur = this.posts.filter((p) => p.time >= start);
+    const old = this.posts.filter((p) => p.time < start);
+    if (!old.length) return;
+    const prevStart = boardStartOf(start - 1);
+    const kept = old.filter((p) => p.best && p.time >= prevStart);
+    const fresh = old.filter((p) => !p.best && p.time >= prevStart);
+    const score = (p: Post) => p.up - p.down + 3 * p.comments.length;
+    const best = kept.length ? kept : [...fresh].sort((a, b) => score(b) - score(a)).slice(0, BEST_KEEP).map((p) => ({ ...p, best: true }));
+    this.posts = [...cur, ...best.sort((a, b) => b.time - a.time)];
+    this.dirty = true;
   }
 
   private tickIndex(now: number): number {
