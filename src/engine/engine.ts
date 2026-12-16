@@ -157,6 +157,23 @@ export interface AwaySummary {
 
 export type Timeframe = '5m' | '1h' | '1d' | '1w';
 
+/** 토스식 종목 차트 기간. pre = 데이·프리마켓(본장 전), 1d = 정규장 하루 */
+export type TossRange = 'pre' | '1d' | '1w' | '3m' | '1y' | '5y' | 'all';
+
+export interface TossChart {
+  range: TossRange;
+  /** 장중 기간은 UTC 초, 일봉 이상은 날짜(UTC 자정) 초 */
+  bars: ChartBar[];
+  /** 점선 기준가: 장중 기간(pre·1d)은 전일(직전 정규장) 종가 */
+  prevClose: number | null;
+  /** 장중 기간: 가로축을 세션 전체 길이로 고정 (UTC 초) */
+  window: [number, number] | null;
+  /** 세션 경계 (예: 데이마켓 → 프리마켓) */
+  splits: { time: number; label: string }[];
+  /** 이 차트가 보여 주는 거래일 */
+  day: string | null;
+}
+
 export interface ChartBar {
   time: number;
   open: number;
@@ -647,6 +664,66 @@ export class Engine {
     return { bars: tf === '5m' ? intra : aggregateHourly(intra), markers: [] };
   }
 
+  /** 토스식 차트: 프리마켓과 정규장을 나누고 기간별로 알맞은 봉 간격을 고른다 */
+  tossChart(target: string, range: TossRange, now: number): TossChart {
+    const empty: TossChart = { range, bars: [], prevClose: null, window: null, splits: [], day: null };
+    if (range === 'pre' || range === '1d' || range === '1w') {
+      const tagged = this.intradayUtc(target, now).map((b) => ({ b, s: sessionAt(b.time * 1000) }));
+      const daily = range === '1w' ? [] : this.dailyBars(target, now);
+      const closeBefore = (day: string) => {
+        const t = dayTime(day);
+        for (let k = daily.length - 1; k >= 0; k--) if (daily[k].time < t) return daily[k].close;
+        return null;
+      };
+      if (range === '1w') {
+        const days: string[] = [];
+        for (const x of tagged) if (x.s.session === 'regular' && x.s.tradingDay && days[days.length - 1] !== x.s.tradingDay) days.push(x.s.tradingDay);
+        const keep = new Set(days.slice(-5));
+        const bars = aggregateMinutes(
+          tagged.filter((x) => x.s.session === 'regular' && keep.has(x.s.tradingDay!)).map((x) => x.b),
+          30,
+        );
+        const splits = days.slice(-5).map((d) => ({ time: bars.find((b) => ymdKeyOf(b.time * 1000) === d)?.time ?? 0, label: d })).filter((x) => x.time);
+        return { ...empty, bars, splits, day: days[days.length - 1] ?? null };
+      }
+      const want = range === 'pre' ? (s: Session) => s === 'day' || s === 'pre' : (s: Session) => s === 'regular';
+      let day: string | null = null;
+      // 지금 그 세션이면 오늘, 아니면 가장 최근 것
+      const cur = sessionAt(now);
+      if (want(cur.session)) day = cur.tradingDay;
+      else for (let k = tagged.length - 1; k >= 0; k--) if (want(tagged[k].s.session)) {
+        day = tagged[k].s.tradingDay;
+        break;
+      }
+      if (!day) {
+        if (range === 'pre' && cur.session !== 'closed') day = cur.tradingDay;
+        if (!day) return empty;
+      }
+      const mine = tagged.filter((x) => x.s.tradingDay === day && want(x.s.session));
+      const bars = mine.map((x) => x.b);
+      let window: [number, number] | null = null;
+      const splits: TossChart['splits'] = [];
+      const preStart = etToUtc(parseYmd(day), 4 * 60);
+      if (range === 'pre') {
+        const dayStart = sessionAt(preStart - 60_000);
+        const start = dayStart.session === 'day' && dayStart.tradingDay === day ? dayStart.start : preStart;
+        window = [start / 1000, (preStart + 330 * 60_000) / 1000];
+        if (start < preStart) splits.push({ time: start / 1000, label: '데이마켓' }, { time: preStart / 1000, label: '프리마켓' });
+      } else {
+        const reg = sessionAt(preStart + 330 * 60_000);
+        window = [reg.start / 1000, reg.end / 1000];
+      }
+      return { range, bars, prevClose: closeBefore(day), window, splits, day };
+    }
+    const daily = this.dailyBars(target, now);
+    let bars: ChartBar[];
+    if (range === '3m') bars = daily.slice(-63);
+    else if (range === '1y') bars = daily.slice(-250);
+    else if (range === '5y') bars = aggregateWeekly(daily).slice(-261);
+    else bars = aggregateMonthly(daily);
+    return { ...empty, bars, day: this.state.tradingDay };
+  }
+
   private historyMarkers(target: string, tf: Timeframe): ChartMarker[] {
     const out: ChartMarker[] = [];
     for (const e of this.history.events) {
@@ -709,24 +786,29 @@ export class Engine {
   }
 
   private intradayBars(target: string, now: number): ChartBar[] {
+    return this.intradayUtc(target, now).map((b) => ({ ...b, time: b.time + KST / 1000 }));
+  }
+
+  /** 5분봉 (시각 = UTC 초, 진행 중인 봉 포함) */
+  private intradayUtc(target: string, now: number): ChartBar[] {
     const out: ChartBar[] = [];
     const cut = now - KEEP_5M;
     if (target === 'VIB' || target === 'UNO') {
-      for (const [t, v] of target === 'VIB' ? this.bars5.vib : this.bars5.uno) if (t >= cut) out.push({ time: (t + KST) / 1000, open: v, high: v, low: v, close: v, volume: 0 });
+      for (const [t, v] of target === 'VIB' ? this.bars5.vib : this.bars5.uno) if (t >= cut) out.push({ time: t / 1000, open: v, high: v, low: v, close: v, volume: 0 });
       return out;
     }
     const src = target === 'INDEX' ? this.bars5.index : this.bars5.stocks[TICKER_INDEX[target]];
-    for (const b of src) if (b.t >= cut) out.push({ time: (b.t + KST) / 1000, open: b.o, high: b.h, low: b.l, close: b.c, volume: b.v });
+    for (const b of src) if (b.t >= cut) out.push({ time: b.t / 1000, open: b.o, high: b.h, low: b.l, close: b.c, volume: b.v });
     const c = this.current;
     const k = this.tickIndex(now);
     if (c && c.ticks && k >= 0) {
       if (target === 'INDEX' && c.indexTicks) {
         const arr = Array.from(c.indexTicks.subarray(0, k + 1));
-        out.push({ time: (c.start + KST) / 1000, open: arr[0], high: Math.max(...arr), low: Math.min(...arr), close: arr[k], volume: 0 });
+        out.push({ time: c.start / 1000, open: arr[0], high: Math.max(...arr), low: Math.min(...arr), close: arr[k], volume: 0 });
       } else if (target !== 'INDEX') {
         const i = TICKER_INDEX[target];
         const arr = Array.from(c.ticks[i].subarray(0, k + 1));
-        out.push({ time: (c.start + KST) / 1000, open: arr[0], high: Math.max(...arr), low: Math.min(...arr), close: arr[k], volume: Math.round((c.ohlc[i].v * (k + 1)) / TICKS_PER_BAR) });
+        out.push({ time: c.start / 1000, open: arr[0], high: Math.max(...arr), low: Math.min(...arr), close: arr[k], volume: Math.round((c.ohlc[i].v * (k + 1)) / TICKS_PER_BAR) });
       }
     }
     return out;
@@ -852,6 +934,47 @@ function aggregateWeekly(bars: ChartBar[]): ChartBar[] {
       last.close = b.close;
       last.volume += b.volume;
     } else out.push({ ...b, time: w });
+  }
+  return out;
+}
+
+function aggregateMinutes(bars: ChartBar[], minutes: number): ChartBar[] {
+  const out: ChartBar[] = [];
+  const step = minutes * 60;
+  let lastKey = NaN;
+  for (const b of bars) {
+    // 정규장은 :30에 열리므로 세션 시작 기준이 아니라 30분 격자에 맞춘다
+    const key = Math.floor(b.time / step);
+    const last = out[out.length - 1];
+    if (last && key === lastKey) {
+      last.high = Math.max(last.high, b.high);
+      last.low = Math.min(last.low, b.low);
+      last.close = b.close;
+      last.volume += b.volume;
+    } else {
+      out.push({ ...b, time: key * step });
+      lastKey = key;
+    }
+  }
+  return out;
+}
+
+function aggregateMonthly(bars: ChartBar[]): ChartBar[] {
+  const out: ChartBar[] = [];
+  let lastKey = '';
+  for (const b of bars) {
+    const d = new Date(b.time * 1000);
+    const key = `${d.getUTCFullYear()}-${d.getUTCMonth()}`;
+    const last = out[out.length - 1];
+    if (last && key === lastKey) {
+      last.high = Math.max(last.high, b.high);
+      last.low = Math.min(last.low, b.low);
+      last.close = b.close;
+      last.volume += b.volume;
+    } else {
+      out.push({ ...b, time: Date.UTC(d.getUTCFullYear(), d.getUTCMonth(), 1) / 1000 });
+      lastKey = key;
+    }
   }
   return out;
 }

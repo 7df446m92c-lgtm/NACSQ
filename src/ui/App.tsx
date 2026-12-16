@@ -1,4 +1,4 @@
-// 화면: 메인 홀로그램 HUD(#/), 실시간 순위(#/rank), 히트맵(#/map), 골라보기(#/screen), NUX Space(#/nux), 캘린더(#/cal), 종목 상세(#/s/티커).
+// 화면: 메인 퀀트 터미널(#/), 실시간 순위(#/rank), 히트맵(#/map), 골라보기(#/screen), NUX Space(#/nux), 캘린더(#/cal), 종목 상세(#/s/티커).
 // 매매(주문·계좌)는 이번 버전에서 화면에서 뺐다. 엔진과 컴포넌트(OrderPanel·AccountPanel)는 남겨 두고 다듬은 뒤 다시 붙인다.
 import { useCallback, useEffect, useState } from 'react';
 import type { NewsItem } from '../engine/types';
@@ -6,8 +6,8 @@ import { TICKER_INDEX } from '../engine/data/companies';
 import { useEngine } from './useEngine';
 import { AwayModal } from './components/AwayModal';
 import { Loading } from './components/Loading';
-import { MainHud } from './hud/MainHud';
-import { StockDetail } from './hud/StockDetail';
+import { Terminal } from './term/Terminal';
+import { TossStock, AlertWatcher } from './toss/TossStock';
 import { NuxSpace } from './hud/NuxSpace';
 import { NuxCalendar } from './hud/NuxCalendar';
 import { Ranking } from './hud/Ranking';
@@ -15,6 +15,7 @@ import { Heatmap } from './hud/Heatmap';
 import { Screener } from './hud/Screener';
 import { NewsDetail, NewsOpen } from './hud/NewsDetail';
 import './hud/hud.css';
+import './term/term.css';
 
 let internalNav = false;
 
@@ -82,7 +83,7 @@ export function App() {
   return (
     <NewsOpen.Provider value={openNews}>
       {ticker ? (
-        <StockDetail eng={eng} ticker={ticker} back={back} open={open} />
+        <TossStock eng={eng} ticker={ticker} back={back} open={open} />
       ) : page === 'nux' ? (
         <NuxSpace eng={eng} open={open} />
       ) : page === 'rank' ? (
@@ -94,9 +95,10 @@ export function App() {
       ) : page === 'cal' ? (
         <NuxCalendar eng={eng} open={open} />
       ) : (
-        <MainHud eng={eng} open={open} />
+        <Terminal eng={eng} open={open} />
       )}
       {news && <NewsDetail n={news} eng={eng} open={open} close={closeNews} />}
+      <AlertWatcher eng={eng} open={open} />
       {eng.away && <AwayModal away={eng.away} onClose={eng.dismissAway} />}
     </NewsOpen.Provider>
   );

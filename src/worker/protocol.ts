@@ -1,7 +1,7 @@
 // 메인 스레드 ↔ 엔진 워커 메시지 형식
 import type { PlaceRequest, Order, Fill } from '../engine/account';
 import type { Book } from '../engine/book';
-import type { AwaySummary, ChartBar, ChartMarker, Snapshot, Timeframe } from '../engine/engine';
+import type { AwaySummary, ChartBar, ChartMarker, Snapshot, Timeframe, TossChart, TossRange } from '../engine/engine';
 import type { NewsItem, Post } from '../engine/types';
 
 export interface InitOptions {
@@ -19,6 +19,7 @@ export type Request =
   | { kind: 'place'; req: PlaceRequest }
   | { kind: 'cancel'; id: string }
   | { kind: 'chart'; target: string; tf: Timeframe }
+  | { kind: 'tchart'; target: string; range: TossRange }
   | { kind: 'book'; ticker: string }
   | { kind: 'feed'; ticker: string | null; limit?: number }
   | { kind: 'save' }
@@ -31,6 +32,7 @@ export type Response =
   | { kind: 'place'; order: Order; fills: Fill[] }
   | { kind: 'cancel'; ok: boolean }
   | { kind: 'chart'; bars: ChartBar[]; markers: ChartMarker[] }
+  | { kind: 'tchart'; chart: TossChart }
   | { kind: 'book'; book: Book; price: number }
   | { kind: 'feed'; news: NewsItem[]; posts: Post[] }
   | { kind: 'save'; savedAt: number; stored: Stored }

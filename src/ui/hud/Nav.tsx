@@ -27,7 +27,10 @@ export function Nav({ page }: { page: Page }) {
 export function PageTop({ page, title, sub }: { page: Page; title: string; sub: ReactNode }) {
   return (
     <header className="page-top">
-      <div>
+      <a className="tm-brand" href="#/">
+        <span className="tm-logo">N</span>
+      </a>
+      <div className="page-top-title">
         <div className="hud-logo small-logo">{title}</div>
         <div className="hud-online">
           <i /> {sub}
