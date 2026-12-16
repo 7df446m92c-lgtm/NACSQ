@@ -17,11 +17,16 @@ function run(seed: number, years: number) {
   const closes: number[] = [];
   const stockStart = COMPANIES.map((c) => c.price);
   const regimeBars: Record<string, number> = {};
+  const pres = { posts: 0, big: 0 };
   const totalBars = end - state.bar;
   const t = performance.now();
   for (let b = state.bar; b < end; b++) {
     const r = simulateBar(state, ctx, b, { light: true, community: false, recentNews: [], tenYearReturn: () => null });
     if (r.dailyClose) closes.push(r.dailyClose.index.c);
+    for (const n of r.news) if (n.category === 'politics') {
+      pres.posts++;
+      if (n.importance >= 2) pres.big++;
+    }
     regimeBars[state.regime.kind] = (regimeBars[state.regime.kind] ?? 0) + 1;
   }
   const ms = performance.now() - t;
@@ -60,7 +65,7 @@ function run(seed: number, years: number) {
   const extremes = [...order.slice(0, 3), ...order.slice(-3)].map(([g, i]) => `${COMPANIES[i].ticker} ${(g * 100).toFixed(0)}% (gap ${(state.stocks[i].lnP - state.stocks[i].lnV).toFixed(2)})`).join(', ');
   const unoParts = `UNO ref ${Math.exp(state.uno.lnRef).toFixed(0)} D-S ${(state.uno.lnD - state.uno.lnS).toFixed(3)} x ${state.uno.x.toFixed(2)}`;
   const arc = `${state.pandora.stage}${state.pandora.branch ? ' ' + state.pandora.branch : ''}`;
-  return { extremes, unoParts, arc, seed, ms, bars: totalBars, days: closes.length, cagr, vol: sd * Math.sqrt(252), mdd, corrections, bears, regimeBars, stockCagr, vib, uno, last: closes[closes.length - 1] };
+  return { pres, extremes, unoParts, arc, seed, ms, bars: totalBars, days: closes.length, cagr, vol: sd * Math.sqrt(252), mdd, corrections, bears, regimeBars, stockCagr, vib, uno, last: closes[closes.length - 1] };
 }
 
 
@@ -71,7 +76,7 @@ for (let s = 0; s < SEEDS; s++) {
   const regs = Object.entries(r.regimeBars).map(([k, v]) => `${k} ${((v / r.bars) * 100).toFixed(0)}%`).join(' ');
   const sc = [...r.stockCagr].sort((a, b) => a - b);
   console.log(
-    `  ${r.extremes}\n  ${r.unoParts} | 판도라 ${r.arc}\n` + `seed ${r.seed}: ${r.days}일 ${(r.ms / 1000).toFixed(1)}초 | 지수 ${r.last.toFixed(0)} 연 ${(r.cagr * 100).toFixed(1)}% 변동성 ${(r.vol * 100).toFixed(1)}% MDD ${(r.mdd * 100).toFixed(0)}% 조정 ${r.corrections}회 약세장 ${r.bears}회 | ${regs} | 종목 연수익 최저 ${(sc[0] * 100).toFixed(0)}% 중앙 ${(sc[15] * 100).toFixed(0)}% 최고 ${(sc[29] * 100).toFixed(0)}% | VIB ${r.vib.toFixed(0)} UNO ${r.uno.toFixed(0)}`,
+    `  대통령 글 ${(r.pres.posts / YEARS).toFixed(0)}개/년 (시장 움직인 글 ${(r.pres.big / YEARS).toFixed(0)}개/년)\n  ${r.extremes}\n  ${r.unoParts} | 판도라 ${r.arc}\n` + `seed ${r.seed}: ${r.days}일 ${(r.ms / 1000).toFixed(1)}초 | 지수 ${r.last.toFixed(0)} 연 ${(r.cagr * 100).toFixed(1)}% 변동성 ${(r.vol * 100).toFixed(1)}% MDD ${(r.mdd * 100).toFixed(0)}% 조정 ${r.corrections}회 약세장 ${r.bears}회 | ${regs} | 종목 연수익 최저 ${(sc[0] * 100).toFixed(0)}% 중앙 ${(sc[15] * 100).toFixed(0)}% 최고 ${(sc[29] * 100).toFixed(0)}% | VIB ${r.vib.toFixed(0)} UNO ${r.uno.toFixed(0)}`,
   );
 }
 const avg = (f: (r: (typeof rows)[number]) => number) => rows.reduce((a, r) => a + f(r), 0) / rows.length;

@@ -48,6 +48,8 @@ import { STATE_VERSION, buildCtx, createInitialState, luldBand, REGIMES, type St
 import type { KV } from './persist';
 import { simulateBar, type BarResult } from './sim';
 import type { Bar, DailyBar, MarketState, NewsItem, Post } from './types';
+import { buildBrief, pubDayOf, publishTime, type Brief } from './brief';
+import { sens as presSens } from './president';
 
 export interface Meta {
   version: number;
@@ -204,7 +206,7 @@ export const POSTS_KEEP = 2000;
  * 시장 계산 방식(sim·news·arcs 등)을 바꿔 과거가 달라지면 version을 올린다. 그러면 모든 기기가 시작 시각부터 새로 계산한다.
  */
 export const WORLD = {
-  version: 1,
+  version: 2,
   seed: 20261215,
   /** 이 거래일(미국 동부 날짜) 정규장 마감에서 세계가 시작된다 (한국 시각 2026-12-15 06:00) */
   startDay: '2026-12-14',
@@ -243,6 +245,8 @@ export class Engine {
   private dirty = false;
   /** 현재 바가 시작될 때의 상태 (저장용: 다시 열면 현재 바부터 같은 결과로 다시 계산) */
   private baseState: MarketState | null = null;
+  /** 발행된 모닝 브리핑 (발행일 → 리포트). 기사가 보관 한도로 밀려나도 리포트는 남는다 */
+  briefs: Record<string, Brief> = {};
 
   private constructor(
     private kv: KV,
@@ -286,6 +290,7 @@ export class Engine {
         kv.get<Post[]>('posts'),
       ]);
       e = new Engine(kv, meta!, state!, account ?? newAccount(opts.now), bars5 ?? emptyBars5(), daily ?? emptyDaily(), news ?? [], posts ?? []);
+      e.briefs = (await kv.get<Record<string, Brief>>('briefs')) ?? {};
     }
     e.advance(opts.now, opts.onProgress);
     // 처음 만든 세계는 '자리 비운 사이' 요약을 보여 주지 않는다
@@ -347,6 +352,56 @@ export class Engine {
     this.dirty = true;
     if (before) this.away = this.buildAway(before, now, lightBars);
     this.release(now);
+    this.publishBriefs(now);
+  }
+
+  /** 발행 시각이 지난 리포트 날짜들 (최신 먼저) */
+  briefDays(now: number): string[] {
+    const out = new Set<string>(Object.keys(this.briefs));
+    for (const b of this.daily.index) {
+      const p = pubDayOf(b.day);
+      if (publishTime(p) <= now) out.add(p);
+    }
+    return [...out].sort().reverse();
+  }
+
+  /** 새로 발행된 리포트를 만들어 둔다 (그 시점의 기사로) */
+  private publishBriefs(now: number) {
+    for (const d of this.briefDays(now).slice(0, 3)) if (!this.briefs[d]) this.makeBrief(d);
+  }
+
+  private makeBrief(day: string): Brief | null {
+    const h = this.history;
+    const from = Math.max(0, h.days.length - 300);
+    const indexDaily: { day: string; o: number; h: number; l: number; c: number }[] = [];
+    for (let d = from; d < h.days.length; d++) indexDaily.push({ day: h.days[d], o: h.index.open[d], h: h.index.high[d], l: h.index.low[d], c: h.index.close[d] });
+    for (const b of this.daily.index) if (!indexDaily.length || b.day > indexDaily[indexDaily.length - 1].day) indexDaily.push({ day: b.day, o: b.o, h: b.h, l: b.l, c: b.c });
+    const p = this.state.president;
+    const brief = buildBrief(day, {
+      indexDaily,
+      stocksDaily: this.daily.stocks,
+      vib: [...h.days.slice(-5).map((d, k): [string, number] => [d, h.vib[h.days.length - 5 + k]]), ...this.daily.vib],
+      uno: [...h.days.slice(-5).map((d, k): [string, number] => [d, h.uno[h.days.length - 5 + k]]), ...this.daily.uno],
+      index5m: this.bars5.index,
+      news: [...this.news].reverse(),
+      rate: this.state.schedule.policyRate ?? 4.25,
+      president: { fatigue: p?.fatigue ?? 0, threats: p?.threats.length ?? 0, sens: p ? presSens(p) : 1 },
+    });
+    if (brief) {
+      this.briefs[day] = brief;
+      const keys = Object.keys(this.briefs).sort();
+      for (const k of keys.slice(0, Math.max(0, keys.length - 60))) delete this.briefs[k];
+      this.dirty = true;
+    }
+    return brief;
+  }
+
+  /** 모닝 브리핑 (day가 없으면 가장 최근) */
+  brief(day: string | null, now: number): { days: string[]; brief: Brief | null } {
+    const days = this.briefDays(now);
+    const d = day && days.includes(day) ? day : days[0];
+    if (!d) return { days, brief: null };
+    return { days, brief: this.briefs[d] ?? this.makeBrief(d) };
   }
 
   private onBarStart(res: BarResult) {
@@ -867,6 +922,7 @@ export class Engine {
       this.kv.set('daily', this.daily),
       this.kv.set('news', this.news.filter((n) => n.time < curStart).slice(0, NEWS_KEEP)),
       this.kv.set('posts', this.posts.filter((p) => p.time < curStart).slice(0, POSTS_KEEP)),
+      this.kv.set('briefs', this.briefs),
     ]);
     this.dirty = false;
   }

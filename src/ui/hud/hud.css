@@ -969,6 +969,9 @@ body {
 .ev-kind.k-commodity {
   color: #f2c46d;
 }
+.ev-kind.k-president {
+  color: #ff6b5b;
+}
 .co-events {
   margin-top: 12px;
   display: flex;

@@ -81,9 +81,6 @@ export function Terminal({ eng, open }: { eng: EngineView; open: (ticker: string
             <i /> {snap.sessionLabel}
             {left > 0 && snap.session !== 'closed' && <em> {countdown(left)}</em>}
           </span>
-          <span className="tm-pill">
-            <i className={snap.pandora.stage !== '휴면' ? 'hot' : ''} /> 판도라 {snap.pandora.stage}
-          </span>
           <span className="tm-clock">{clockStr} KST</span>
         </div>
       </header>
@@ -481,8 +478,6 @@ function Report({ eng, adv, dec }: { eng: EngineView; adv: number; dec: number }
           <dd>{snap.regimeLabel}</dd>
           <dt>루머 비중</dt>
           <dd>{rumors}/60</dd>
-          <dt>판도라</dt>
-          <dd className={snap.pandora.stage !== '휴면' ? 'warn' : ''}>{snap.pandora.stage}</dd>
           <dt>서킷</dt>
           <dd>{snap.cb.level ? `${snap.cb.level}단계` : '정상'}</dd>
         </dl>
@@ -555,7 +550,7 @@ function Histogram({ quotes }: { quotes: Quote[] }) {
 function Output({ eng }: { eng: EngineView }) {
   const openNews = useOpenNews();
   const lines = eng.news.slice(0, 16);
-  const lvl = (n: (typeof lines)[number]) => (n.category === 'market' ? ['MKT', 'lv-mkt'] : n.certainty === '루머' ? ['RUMOR', 'lv-rumor'] : n.importance >= 3 ? ['ALERT', 'lv-alert'] : n.category === 'system' ? ['SYS', 'lv-sys'] : ['NEWS', 'lv-news']);
+  const lvl = (n: (typeof lines)[number]) => (n.category === 'politics' ? ['PRES', 'lv-pres'] : n.category === 'market' ? ['MKT', 'lv-mkt'] : n.certainty === '루머' ? ['RUMOR', 'lv-rumor'] : n.importance >= 3 ? ['ALERT', 'lv-alert'] : n.category === 'system' ? ['SYS', 'lv-sys'] : ['NEWS', 'lv-news']);
   return (
     <div className="tm-out mono">
       {lines.map((n) => {

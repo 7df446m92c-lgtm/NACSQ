@@ -17,6 +17,7 @@ import {
   type UTCTimestamp,
 } from 'lightweight-charts';
 import type { ChartBar, ChartMarker, Timeframe } from '../../engine/engine';
+import { useTheme } from '../toss/prefs';
 import type { EngineView } from '../useEngine';
 import { price as fmtPrice, pct, tone } from '../format';
 
@@ -58,6 +59,7 @@ export function ChartPanel({ target, request, now }: { target: ChartTarget; requ
   const [loaded, setLoaded] = useState(0);
   const isLine = target.key === 'VIB' || target.key === 'UNO';
   const intraday = tf === '5m' || tf === '1h';
+  const [theme] = useTheme();
 
   // 차트 만들기 (대상 종류·주기가 바뀌면 다시)
   useEffect(() => {
@@ -109,6 +111,19 @@ export function ChartPanel({ target, request, now }: { target: ChartTarget; requ
       markersApi.current = null;
     };
   }, [isLine, intraday]);
+
+  // 밝은/어두운 모드에 맞춘 글자·눈금 색
+  useEffect(() => {
+    const light = theme === 'light';
+    const line = light ? 'rgba(90,70,30,' : 'rgba(242,196,109,';
+    chart.current?.applyOptions({
+      layout: { textColor: light ? '#6b5a36' : '#bfae8a' },
+      grid: { vertLines: { color: `${line}0.08)` }, horzLines: { color: `${line}0.08)` } },
+      rightPriceScale: { borderColor: `${line}0.2)` },
+      timeScale: { borderColor: `${line}0.2)` },
+      crosshair: { vertLine: { color: `${line}0.4)` }, horzLine: { color: `${line}0.4)` } },
+    });
+  }, [theme, isLine, intraday]);
 
   // 데이터 불러오기
   useEffect(() => {

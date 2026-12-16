@@ -2,6 +2,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { COMPANIES, SECTORS, SECTOR_LIST, TICKER_INDEX, type SectorCode } from '../../engine/data/companies';
 import type { Quote } from '../../engine/engine';
+import { useTheme } from '../toss/prefs';
 import type { EngineView } from '../useEngine';
 import { big, pp, price, tone } from '../format';
 import { PageTop } from './Nav';
@@ -63,13 +64,13 @@ function squarify(items: Item[], r: Rect): (Rect & { key: string })[] {
   return out;
 }
 
-/** 한국식: 오르면 빨강, 내리면 파랑. 0 근처는 어두운 남색 */
-function colorOf(pct: number): string {
+/** 한국식: 오르면 빨강, 내리면 파랑. 0 근처는 어두운 남색(밝은 화면은 옅은 회색) */
+function colorOf(pct: number, light = false): string {
   const k = Math.max(-1, Math.min(1, pct / 3));
-  if (Math.abs(k) < 0.02) return 'rgb(28,38,60)';
+  const base = light ? [226, 230, 238] : [28, 38, 60];
+  if (Math.abs(k) < 0.02) return `rgb(${base.join(',')})`;
   const a = Math.abs(k);
-  const base = [28, 38, 60];
-  const to = k > 0 ? [228, 52, 74] : [44, 110, 235];
+  const to = k > 0 ? (light ? [240, 68, 82] : [228, 52, 74]) : light ? [49, 130, 246] : [44, 110, 235];
   const m = (i: number) => Math.round(base[i] + (to[i] - base[i]) * Math.pow(a, 0.75));
   return `rgb(${m(0)},${m(1)},${m(2)})`;
 }
@@ -78,6 +79,7 @@ const sectorOf = (t: string): SectorCode => COMPANIES[TICKER_INDEX[t]].sector;
 
 export function Heatmap({ eng, open }: { eng: EngineView; open: (t: string) => void }) {
   const snap = eng.snap!;
+  const light = useTheme()[0] === 'light';
   const [size, setSize] = useState<'cap' | 'value'>('cap');
   const box = useRef<HTMLDivElement>(null);
   const [dim, setDim] = useState({ w: 900, h: 560 });
@@ -146,7 +148,7 @@ export function Heatmap({ eng, open }: { eng: EngineView; open: (t: string) => v
             </div>
             <div className="legend mono">
               {[-3, -2, -1, 0, 1, 2, 3].map((v) => (
-                <span key={v} style={{ background: colorOf(v) }}>
+                <span key={v} style={{ background: colorOf(v, light) }}>
                   {v > 0 ? `+${v}` : v}%
                 </span>
               ))}
@@ -167,7 +169,7 @@ export function Heatmap({ eng, open }: { eng: EngineView; open: (t: string) => v
                   <button
                     key={c.key}
                     className={`tm-cell ${hover === c.key ? 'hov' : ''}`}
-                    style={{ left: c.x, top: c.y, width: c.w, height: c.h, background: colorOf(q.chgPct) }}
+                    style={{ left: c.x, top: c.y, width: c.w, height: c.h, background: colorOf(q.chgPct, light), color: light && Math.abs(q.chgPct) < 1.2 ? '#1d1a24' : '#fff' }}
                     onClick={() => open(c.key)}
                     onMouseEnter={() => setHover(c.key)}
                     onMouseLeave={() => setHover(null)}
