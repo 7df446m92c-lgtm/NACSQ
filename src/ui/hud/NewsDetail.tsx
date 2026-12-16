@@ -1,4 +1,5 @@
 // 뉴스 상세: 원문, 한눈에 보기, 영향 받는 종목(바로 가기), 관련 일정·기사, 댓글
+import { PRESIDENT } from '../../engine/data/president';
 import { createContext, useContext, useEffect, useMemo } from 'react';
 import { COMPANIES, SECTORS, TICKER_INDEX } from '../../engine/data/companies';
 import { articleComments } from '../../engine/articleComments';
@@ -12,7 +13,7 @@ import { CommentList } from './CommentList';
 export const NewsOpen = createContext<(n: NewsItem) => void>(() => {});
 export const useOpenNews = () => useContext(NewsOpen);
 
-export const CAT: Record<NewsItem['category'], string> = { company: '기업', sector: '업종', commodity: '원자재', macro: '경제', arc: '판도라', market: '시황', system: '알림' };
+export const CAT: Record<NewsItem['category'], string> = { company: '기업', sector: '업종', commodity: '원자재', macro: '경제', arc: '판도라', market: '시황', system: '알림', politics: '대통령' };
 
 const DAY = 86400_000;
 
@@ -71,6 +72,19 @@ export function NewsDetail({ n, eng, open, close }: { n: NewsItem; eng: EngineVi
         <div className="dim small">
           {art.byline} · {art.readMin}분 읽기
         </div>
+
+        {n.post && (
+          <div className="nd-post">
+            <div className="who">
+              <span className="av">RH</span>
+              <b>{PRESIDENT.name}</b>
+              <span className="dim">
+                {PRESIDENT.handle} · {PRESIDENT.platform}
+              </span>
+            </div>
+            <p>{n.post}</p>
+          </div>
+        )}
 
         <section className="nd-points">
           <h4>한눈에 보기</h4>

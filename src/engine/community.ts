@@ -49,6 +49,8 @@ import {
   INDEX_DOWN,
   INDEX_UP,
   MACRO_REACT,
+  PRES_REACT,
+  GAL_PRES,
   NEWS_REACT,
   OPENERS,
   OPEN_TALK,
@@ -277,6 +279,7 @@ export function generatePosts(inp: CommunityInput): Post[] {
     }
     K('news', n);
     if (n.category === 'macro') return make('잡담', V(MACRO_REACT, GAL_MACRO).replaceAll('{headline}', headline));
+    if (n.category === 'politics') return make(rng.chance(0.5) ? '뇌피셜' : '잡담', V(PRES_REACT, GAL_PRES).replaceAll('{headline}', headline.replace('홀컴 대통령 ', '')), n.tickers.length === 1 ? n.tickers[0] : undefined);
     return make(rng.chance(0.4) ? '정보' : '잡담', V(NEWS_REACT, GAL_NEWS).replaceAll('{headline}', headline).replaceAll('{t}', COMPANIES[i].ticker), n.tickers[0]);
   };
 

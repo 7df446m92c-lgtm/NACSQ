@@ -8,6 +8,7 @@ import { BAR_MS, DAY, HOUR, MIN, etToUtc, etWall, ymdKey, type Session, type YMD
 import { kernelFor, propagate } from './propagate';
 import { Rng, STREAM } from './rng';
 import { processScheduled } from './scheduled';
+import { stepPresident } from './president';
 import type { MarketState, NewsItem } from './types';
 
 export const VIB_TARGET = -1;
@@ -523,6 +524,7 @@ export function generateBarNews(ctx: NewsContext): void {
   cargo(ctx, rng, t0, t1);
   followUps(ctx, t0, t1);
   processScheduled(ctx, t0, t1);
+  stepPresident(ctx);
   ctx.items.sort((a, b) => a.time - b.time);
 }
 

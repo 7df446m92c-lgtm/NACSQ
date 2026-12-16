@@ -30,7 +30,7 @@ export function TossStock({ eng, ticker, back, open }: { eng: EngineView; ticker
   const i = TICKER_INDEX[ticker];
   const c = COMPANIES[i];
   const q = snap.quotes[i];
-  const [theme, setTheme] = useTheme();
+  const [theme] = useTheme();
   const [tab, setTab] = useState<Tab>('chart');
   const [range, setRange] = useState<TossRange>(() => defaultRange(snap.session));
   const [kind, setKind] = useStored<ChartKind>('nacsq.chartKind', 'candle');
@@ -132,14 +132,6 @@ export function TossStock({ eng, ticker, back, open }: { eng: EngineView; ticker
         {menu === 'alert' && <AlertMenu ticker={ticker} now={q.price} close={() => setMenu(null)} />}
         {menu === 'more' && (
           <div className="ts-pop more">
-            <button
-              onClick={() => {
-                setTheme(theme === 'light' ? 'dark' : 'light');
-                setMenu(null);
-              }}
-            >
-              {theme === 'light' ? '어두운 화면으로' : '밝은 화면으로'}
-            </button>
             <button
               onClick={() => {
                 setDetailed(!detailed);

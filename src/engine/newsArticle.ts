@@ -1,4 +1,5 @@
 // 기사 원문과 한눈에 보기. 저장하지 않고 (시드, 기사)로 정해지는 함수라 다시 열어도 같은 글이 나온다.
+import { PRESIDENT } from './data/president';
 import { COMPANIES, SECTORS, TICKER_INDEX } from './data/companies';
 import { Rng, strKey } from './rng';
 import type { NewsItem } from './types';
@@ -58,7 +59,8 @@ export function newsArticle(seed: number, n: NewsItem): Article {
   const imp = Object.entries(n.impact)
     .filter(([t]) => t in TICKER_INDEX)
     .sort((a, b) => Math.abs(b[1]) - Math.abs(a[1]));
-  const main = n.tickers.find((t) => t in TICKER_INDEX) ?? imp[0]?.[0];
+  const wide = n.tickers.length > 3;
+  const main = wide ? undefined : (n.tickers.find((t) => t in TICKER_INDEX) ?? imp[0]?.[0]);
   const co = main ? COMPANIES[TICKER_INDEX[main]] : undefined;
   const strongest = imp[0]?.[1] ?? 0;
   const ps: string[] = [n.body];
@@ -77,6 +79,12 @@ export function newsArticle(seed: number, n: NewsItem): Article {
     ps.push('이번 발표는 연합준비은행이 다음 회의에서 금리를 어떻게 움직일지 가늠하는 재료다. 채권 금리와 지수 선물이 발표 직후 먼저 반응했다.');
   } else if (n.category === 'commodity') {
     ps.push('비브라늄과 언옵테늄 가격은 방산·우주·에너지 기업의 원가와 직결된다. 생산 기업에는 호재, 많이 쓰는 기업에는 부담이 되는 구조다.');
+  } else if (n.category === 'politics') {
+    ps.push(
+      wide
+        ? `${PRESIDENT.name} 대통령의 ${PRESIDENT.platform} 글은 올라오자마자 지수 선물을 움직인다. 관세 위협 뒤에는 결국 물러서는 경우가 많아 월가에서는 "RABD(Rex Always Backs Down) 트레이드"라는 말까지 생겼지만, 실제로 밀어붙인 적도 있어 시장은 매번 긴장한다.`
+        : `${PRESIDENT.name} 대통령이 특정 기업을 직접 언급한 글이다. 대통령의 칭찬이나 저격 한마디에 해당 종목이 하루 몇 퍼센트씩 움직이는 일이 잦다. 저격 뒤 정부가 지분을 사들이는 쪽으로 바뀐 적도 있다.`,
+    );
   } else if (n.category === 'arc') {
     ps.push('판도라 상황은 언옵테늄 공급과 RDA 실적을 좌우하는 변수다. 현지 소식은 늦게, 그리고 부정확하게 전해지는 경우가 많다.');
   }
@@ -107,7 +115,8 @@ export function newsArticle(seed: number, n: NewsItem): Article {
     const dn = imp.filter(([, v]) => v < 0).length;
     points.push(`영향 받는 종목 ${imp.length}개 · 호재 ${up}개, 악재 ${dn}개`);
   }
-  points.push(n.certainty === '공식' ? '회사·기관이 직접 발표한 내용이에요' : n.certainty === '보도' ? '언론 보도예요. 공식 확인 전이에요' : '확인되지 않은 소문이에요. 사실이 아닐 수 있어요');
+  if (n.category === 'politics') points.push(`대통령이 ${PRESIDENT.platform}에 직접 올린 글이에요. 나중에 말을 바꾸는 경우가 많아요`);
+  else points.push(n.certainty === '공식' ? '회사·기관이 직접 발표한 내용이에요' : n.certainty === '보도' ? '언론 보도예요. 공식 확인 전이에요' : '확인되지 않은 소문이에요. 사실이 아닐 수 있어요');
 
   const byline = `${n.source} ${rng.pick(SURN)}${rng.pick(GIVEN)} 기자`;
   const chars = ps.join('').length + (quote?.text.length ?? 0);

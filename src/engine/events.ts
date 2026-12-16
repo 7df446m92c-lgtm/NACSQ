@@ -10,7 +10,7 @@ import { COMPANIES, N, type SectorCode } from './data/companies';
 import { DAY, HOUR, addDays, dow, etToUtc, etWall, isTradingDay, ymdKey, type YMD } from './calendar';
 import { Rng, strKey } from './rng';
 
-export type EventKind = 'earnings' | 'macro' | 'rate' | 'minutes' | 'company' | 'conference' | 'commodity';
+export type EventKind = 'earnings' | 'macro' | 'rate' | 'minutes' | 'company' | 'conference' | 'commodity' | 'president';
 
 export interface CalEvent {
   id: string;
@@ -242,13 +242,44 @@ function commodityFor(y: number, m: number): CalEvent[] {
   return out;
 }
 
+// ── 대통령 일정 (엔진 president.ts가 발언을 낸다) ──
+// 주마다 연설·회견 1~2번, 달마다 정상회담 1번. 무슨 말이 나올지는 그때 정해진다.
+const PRES_SPEECH: { title: string; detail: string; min: number }[] = [
+  { title: '홀컴 대통령 경제 연설', detail: '연합 상공회의소 · 관세·감세 언급 예상', min: 11 * 60 },
+  { title: '홀컴 대통령 백악궁 기자회견', detail: '무역·금리 질문 예상', min: 15 * 60 },
+  { title: '홀컴 대통령 지지 집회 연설', detail: '즉흥 발언이 많은 자리', min: 19 * 60 },
+  { title: '홀컴 대통령 기업인 초청 간담회', detail: '대기업 CEO 다수 참석', min: 10 * 60 + 30 },
+  { title: '홀컴 대통령 행정명령 서명식', detail: '서명 뒤 질의응답', min: 13 * 60 },
+];
+const PRES_SUMMIT = ['와칸다 국왕', '환태평양 도시동맹 의장', '유라시아 연방 대통령', '외곽 성계 자치령 총독', '유럽 도시연맹 총리'];
+
+function presidentFor(y: number, m: number): CalEvent[] {
+  const out: CalEvent[] = [];
+  const last = new Date(Date.UTC(y, m, 0)).getUTCDate();
+  for (let d = 1; d <= last; d++) {
+    const ymd = { y, m, d };
+    const w = dow(ymd);
+    if (w === 0 || w === 6) continue;
+    const h = hash01(`pres-${ymdKey(ymd)}`);
+    // 평일 약 30% (주 1.5회)
+    if (h < 0.3) {
+      const sp = PRES_SPEECH[Math.floor(hash01(`pres-k-${ymdKey(ymd)}`) * PRES_SPEECH.length)];
+      out.push({ id: `pres-${ymdKey(ymd)}`, time: etToUtc(ymd, sp.min), kind: 'president', title: sp.title, detail: sp.detail, tickers: [], importance: 2 });
+    }
+  }
+  const sd = nextTradingDay(nthWeekdayOf(y, m, 2 + Math.floor(hash01(`summit-${y}-${m}`) * 3), 2 + Math.floor(hash01(`summit-w-${y}-${m}`) * 2)));
+  const who = PRES_SUMMIT[Math.floor(hash01(`summit-who-${y}-${m}`) * PRES_SUMMIT.length)];
+  out.push({ id: `summit-${ymdKey(sd)}`, time: etToUtc(sd, 12 * 60), kind: 'president', title: `홀컴 대통령 · ${who} 정상회담`, detail: '무역·관세·안보 논의. 회담 뒤 발언에 주목', tickers: [], importance: 3 });
+  return out;
+}
+
 const monthCache = new Map<string, CalEvent[]>();
 
 export function eventsOfMonth(y: number, m: number): CalEvent[] {
   const key = `${y}-${m}`;
   let v = monthCache.get(key);
   if (!v) {
-    v = [...earningsFor(y, m), ...companyEventsFor(y, m), ...macroFor(y, m), ...commodityFor(y, m)].sort((a, b) => a.time - b.time);
+    v = [...earningsFor(y, m), ...companyEventsFor(y, m), ...macroFor(y, m), ...commodityFor(y, m), ...presidentFor(y, m)].sort((a, b) => a.time - b.time);
     // 이 달에 속하는 것만 (공휴일로 밀린 일정은 그대로 둔다)
     monthCache.set(key, v);
     if (monthCache.size > 48) monthCache.delete(monthCache.keys().next().value!);

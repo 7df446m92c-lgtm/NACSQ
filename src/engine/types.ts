@@ -1,5 +1,6 @@
 import type { Session } from './calendar';
 import type { IndexState } from './indexCalc';
+import type { PresidentState } from './president';
 
 export type RegimeKind = 'bull' | 'normal' | 'correction' | 'crisis';
 
@@ -140,6 +141,8 @@ export interface MarketState {
   lastSession: Session;
   pandora: ArcState;
   schedule: Schedule;
+  /** NUCA 대통령 렉스 홀컴 (리버티 피드 글, 진행 중인 위협, 시장 둔감도) */
+  president?: PresidentState;
   newsSeq: number;
   postSeq: number;
   /** 최근 NUX Space 글 문장 해시 (같은 글이 또 올라오지 않게) */
@@ -151,7 +154,7 @@ export interface MarketState {
 export interface NewsItem {
   id: string;
   time: number;
-  category: 'company' | 'sector' | 'commodity' | 'macro' | 'arc' | 'market' | 'system';
+  category: 'company' | 'sector' | 'commodity' | 'macro' | 'arc' | 'market' | 'system' | 'politics';
   source: string;
   headline: string;
   body: string;
@@ -164,6 +167,8 @@ export interface NewsItem {
   /** NUX Calendar 일정과 연결 */
   eventId?: string;
   eventPhase?: 'preview' | 'result';
+  /** 대통령 글 원문 (리버티 피드) */
+  post?: string;
 }
 
 export interface Comment {

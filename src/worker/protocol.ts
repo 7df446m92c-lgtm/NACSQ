@@ -3,6 +3,7 @@ import type { PlaceRequest, Order, Fill } from '../engine/account';
 import type { Book } from '../engine/book';
 import type { AwaySummary, ChartBar, ChartMarker, Snapshot, Timeframe, TossChart, TossRange } from '../engine/engine';
 import type { NewsItem, Post } from '../engine/types';
+import type { Brief } from '../engine/brief';
 
 export interface InitOptions {
   seed?: number;
@@ -22,6 +23,7 @@ export type Request =
   | { kind: 'tchart'; target: string; range: TossRange }
   | { kind: 'book'; ticker: string }
   | { kind: 'feed'; ticker: string | null; limit?: number }
+  | { kind: 'brief'; day: string | null }
   | { kind: 'save' }
   | { kind: 'export' }
   | { kind: 'import'; data: SaveFile }
@@ -35,6 +37,7 @@ export type Response =
   | { kind: 'tchart'; chart: TossChart }
   | { kind: 'book'; book: Book; price: number }
   | { kind: 'feed'; news: NewsItem[]; posts: Post[] }
+  | { kind: 'brief'; days: string[]; brief: Brief | null }
   | { kind: 'save'; savedAt: number; stored: Stored }
   | { kind: 'export'; data: SaveFile }
   | { kind: 'ok' };

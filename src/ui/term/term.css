@@ -985,6 +985,10 @@ body {
 .lv.lv-sys {
   color: var(--muted);
 }
+.lv.lv-pres {
+  color: #ff6b5b;
+  font-weight: 700;
+}
 
 /* 전체 종목 */
 .tm-board {
@@ -1171,4 +1175,66 @@ body {
 .page-top .tm-logo {
   width: 30px;
   height: 30px;
+}
+
+/* 밝은/어두운 모드 전환 단추 (탭 줄 오른쪽 끝) */
+.theme-toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  margin-left: 8px;
+  padding: 3px 9px 3px 4px;
+  border: 1px solid var(--edge);
+  border-radius: 999px;
+  background: var(--panel);
+  color: var(--muted);
+  font: inherit;
+  font-size: 11px;
+  cursor: pointer;
+  white-space: nowrap;
+}
+.theme-toggle:hover {
+  color: var(--text);
+  border-color: var(--edge-hi);
+}
+.theme-toggle .tt-track {
+  position: relative;
+  width: 30px;
+  height: 16px;
+  border-radius: 999px;
+  background: var(--panel-2);
+  border: 1px solid var(--edge);
+}
+.theme-toggle .tt-knob {
+  position: absolute;
+  top: 1px;
+  left: 1px;
+  width: 12px;
+  height: 12px;
+  border-radius: 50%;
+  display: grid;
+  place-items: center;
+  background: var(--purple);
+  color: #0b0810;
+  transition: transform 0.18s ease;
+}
+.theme-toggle.light .tt-knob {
+  transform: translateX(14px);
+  background: var(--amber);
+}
+.theme-toggle .tt-knob svg {
+  width: 9px;
+  height: 9px;
+}
+@media (max-width: 760px) {
+  /* 좁은 화면: 탭 줄이 가로로 밀리므로 전환 단추를 맨 앞에 */
+  .theme-toggle {
+    order: -1;
+    margin-left: 0;
+    margin-right: 6px;
+    padding-right: 4px;
+  }
+  .theme-toggle .tt-label {
+    display: none;
+  }
 }

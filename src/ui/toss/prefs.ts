@@ -1,4 +1,4 @@
-// 종목 화면 개인 설정: 관심 종목(하트), 가격 알림(종), 차트 모양, 밝은/어두운 화면. 이 기기 브라우저에 저장한다.
+// 개인 설정: 관심 종목(하트), 가격 알림(종), 차트 모양, 화면 전체 밝은/어두운 모드. 이 기기 브라우저에 저장한다.
 import { useCallback, useEffect, useState } from 'react';
 
 function read<T>(key: string, fallback: T): T {
@@ -50,4 +50,14 @@ export interface PriceAlert {
 
 export const useWatchlist = () => useStored<string[]>('nacsq.watch', []);
 export const useAlerts = () => useStored<PriceAlert[]>('nacsq.alerts', []);
-export const useTheme = () => useStored<'light' | 'dark'>('nacsq.stockTheme', 'light');
+export type Theme = 'light' | 'dark';
+/** 화면 전체 밝은/어두운 모드. 모든 화면이 이 값 하나를 따른다 (index.html이 첫 그리기 전에 미리 적용) */
+export const THEME_KEY = 'nacsq.theme';
+export const useTheme = () => useStored<Theme>(THEME_KEY, 'dark');
+
+/** <html data-theme>와 주소창 색을 맞춘다 */
+export function applyTheme(t: Theme): void {
+  document.documentElement.dataset.theme = t;
+  document.documentElement.style.colorScheme = t;
+  document.querySelector('meta[name="theme-color"]')?.setAttribute('content', t === 'light' ? '#f6f4f9' : '#0b0810');
+}
