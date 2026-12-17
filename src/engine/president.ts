@@ -35,7 +35,7 @@ import {
 } from './data/president';
 import { BAR_MS, DAY, HOUR, etWall } from './calendar';
 import { eventRng, eventsBetween, type CalEvent } from './events';
-import { emit, type EmitSpec, type NewsContext } from './news';
+import { FRESH_OTHER, emit, pickFresh, type EmitSpec, type NewsContext } from './news';
 import { Rng, strKey } from './rng';
 import type { MarketState, NewsItem } from './types';
 
@@ -238,7 +238,7 @@ function diplomacy(ctx: NewsContext, rng: Rng, time: number) {
 }
 
 function noise(ctx: NewsContext, rng: Rng, time: number) {
-  const n = rng.pick(NOISE);
+  const n = pickFresh(ctx.state, rng, NOISE, (x) => `pres|${x.h}`, time, FRESH_OTHER);
   const item = post(ctx, time, n.text, n.h, {});
   item.importance = 1;
 }

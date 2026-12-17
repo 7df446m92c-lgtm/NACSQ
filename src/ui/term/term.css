@@ -1076,3 +1076,11 @@ body {
     display: none;
   }
 }
+
+/* 좁은 화면: 탭 제목은 언제나 로고 아래 줄에 왼쪽 맞춤 */
+@media (max-width: 900px) {
+  .page-top-title {
+    flex: 1 0 100%;
+    text-align: left;
+  }
+}
