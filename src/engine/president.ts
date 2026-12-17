@@ -76,7 +76,7 @@ export function initPresident(): PresidentState {
 const RATE = {
   policy: 0.03,
   chiral: 0.011,
-  contract: 0.03,
+  contract: 0.024,
   audit: 0.012,
   demens: 0.008,
   health: 0.004,
@@ -128,6 +128,8 @@ function sectorDirect(rng: Rng, sector: string, move: number, out: Record<string
 /** 공식 발표라 반응이 빠르고 되돌림이 적다 */
 const KERNEL_FIRM = { J: 0.8, tau: 2 * HOUR, R: 0.05, tauR: 120 * HOUR };
 const KERNEL_STOCK = { J: 0.7, tau: 2 * HOUR, R: 0.12, tauR: 120 * HOUR };
+/** 기대가 먼저 들어오는 좋은 소식: 며칠에 걸쳐 절반쯤 되돌린다 (뉴스에 팔자) */
+const KERNEL_FADE = { J: 0.8, tau: 2 * HOUR, R: 0.45, tauR: 120 * HOUR };
 
 function post(ctx: NewsContext, time: number, text: string, h: string, spec: Partial<EmitSpec>, bump = 0, source?: string): NewsItem {
   const st = ctx.state;
@@ -153,7 +155,7 @@ function policy(ctx: NewsContext, rng: Rng, time: number, p: PresidentState) {
   const sp = rng.pick(POLICIES);
   if (p.pending.some((x) => x.kind === 'bill' && x.label === sp.bill)) return;
   const move = sp.sign * rng.range(0.01, 0.022);
-  post(ctx, time, sp.text, sp.h, { direct: sectorDirect(rng, sp.sector, move), industry: false });
+  post(ctx, time, sp.text, sp.h, { direct: sectorDirect(rng, sp.sector, move), industry: false, kernel: sp.sign > 0 ? KERNEL_FADE : KERNEL_FIRM });
   p.pending.push({ id: p.seq++, kind: 'bill', target: sp.sector, label: sp.bill, move, sign: sp.sign, resolveAt: time + rng.range(8, 30) * DAY });
 }
 
@@ -162,14 +164,14 @@ function chiralLink(ctx: NewsContext, rng: Rng, time: number) {
   const d = sectorDirect(rng, 'CIV', rng.range(0.008, 0.016));
   d.BRGS = (d.BRGS ?? 0) + rng.range(0.025, 0.05);
   sectorDirect(rng, 'TEC', rng.range(0.003, 0.008), d);
-  post(ctx, time, l.text, `"${l.place} 카이랄망 연결"`, { direct: d, tags: [{ tag: '도시재건', I: 0.002 }], heat: { BRGS: 3 } });
+  post(ctx, time, l.text, `"${l.place} 카이랄망 연결"`, { direct: d, tags: [{ tag: '도시재건', I: 0.002 }], heat: { BRGS: 3 }, kernel: KERNEL_FADE });
 }
 
 function contract(ctx: NewsContext, rng: Rng, time: number) {
   const c = rng.pick(COMPANIES);
   const n = shortName(c.ticker, c.name);
   const text = fillJ(rng.pick(CONTRACTS), { n, b: rng.pick([800, 1500, 3000, 5000]).toLocaleString('en-US') });
-  post(ctx, time, text, `"${josa(n, '와/과')} 연합 계약"`, { direct: { [c.ticker]: rng.range(0.015, 0.045) }, kernel: KERNEL_STOCK, heat: { [c.ticker]: 2 } });
+  post(ctx, time, text, `"${josa(n, '와/과')} 연합 계약"`, { direct: { [c.ticker]: rng.range(0.015, 0.045) }, kernel: KERNEL_FADE, heat: { [c.ticker]: 2 } });
 }
 
 /** 감사는 의혹이 잦은 회사에 몰린다 */
@@ -324,11 +326,11 @@ function summit(ctx: NewsContext, ev: CalEvent) {
     const d = summitSectors(rng, s, k);
     const text = out === 'deal' ? `${l.name} ${josa(l.title, '와/과')} 무역·원자재 협력 합의문에 서명했습니다.` : out === 'flat' ? `${l.name} ${josa(l.title, '와/과')} 솔직한 대화를 나눴습니다. 실무 협의를 이어 갑니다.` : `${l.nation}과의 입장 차이를 확인했습니다. 대화의 문은 열어 두겠습니다.`;
     const h = out === 'deal' ? `[${s.short}] 무역·원자재 협력 합의` : out === 'flat' ? `[${s.short}] 회담 종료, 구체적 합의는 없어` : `[${s.short}] 회담 결렬, 입장 차 확인`;
-    it = post(ctx, ev.time, text, h, { direct: d, vib: out === 'deal' ? s.vib : s.vib ? -s.vib : undefined, uno: out === 'deal' ? s.uno : s.uno ? -s.uno : undefined }, 0, `${s.short} 공동 기자단`);
+    it = post(ctx, ev.time, text, h, { direct: d, kernel: KERNEL_FADE, vib: out === 'deal' ? s.vib : s.vib ? -s.vib : undefined, uno: out === 'deal' ? s.uno : s.uno ? -s.uno : undefined }, 0, `${s.short} 공동 기자단`);
     it.importance = out === 'flat' ? 1 : 2;
   } else if (out === 'deal') {
     const big = rng.range(0.008, 0.018);
-    it = post(ctx, ev.time, `${s.short}에서 ${leaders} 등과 공동선언에 합의했습니다. 약속은 이제 실행의 문제입니다.`, `[${s.short}] 공동선언 채택, 예상보다 큰 합의`, { direct: summitSectors(rng, s, big), vib: s.vib, uno: s.uno }, 0, `${s.short} 공동 기자단`);
+    it = post(ctx, ev.time, `${s.short}에서 ${leaders} 등과 공동선언에 합의했습니다. 약속은 이제 실행의 문제입니다.`, `[${s.short}] 공동선언 채택, 예상보다 큰 합의`, { direct: summitSectors(rng, s, big), vib: s.vib, uno: s.uno, kernel: KERNEL_FADE }, 0, `${s.short} 공동 기자단`);
   } else if (out === 'flat') {
     // 예상대로: 이미 가격에 들어가 있어 오히려 조금 빠진다
     it = post(ctx, ev.time, `${s.short}가 끝났습니다. 의제마다 의미 있는 진전이 있었습니다.`, `[${s.short}] 폐막, 예상 범위의 합의`, { direct: summitSectors(rng, s, -rng.range(0.001, 0.004)) }, 0, `${s.short} 공동 기자단`);
