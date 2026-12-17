@@ -295,7 +295,7 @@ export function generatePosts(inp: CommunityInput): Post[] {
     }
     K('news', n);
     if (n.category === 'macro') return make('잡담', V(MACRO_REACT, GAL_MACRO).replaceAll('{headline}', headline));
-    if (n.category === 'politics') return make(rng.chance(0.5) ? '뇌피셜' : '잡담', V(PRES_REACT, GAL_PRES).replaceAll('{headline}', headline.replace('홀컴 대통령 ', '')), n.tickers.length === 1 ? n.tickers[0] : undefined);
+    if (n.category === 'politics') return make(rng.chance(0.5) ? '뇌피셜' : '잡담', V(PRES_REACT, GAL_PRES).replaceAll('{headline}', headline.replace('스트랜드 대통령 ', '')), n.tickers.length === 1 ? n.tickers[0] : undefined);
     return make(rng.chance(0.4) ? '정보' : '잡담', V(NEWS_REACT, GAL_NEWS).replaceAll('{headline}', headline).replaceAll('{t}', COMPANIES[i].ticker), n.tickers[0]);
   };
 
@@ -326,11 +326,11 @@ export function generatePosts(inp: CommunityInput): Post[] {
 
   // 종목 밖 이야기: 거시경제·대통령·CEO·세계관 사건·일상·커뮤 분위기
   const pres = state.president;
-  const presHot = (pres?.threats.length ?? 0) > 0;
+  const presHot = (pres?.pending.length ?? 0) > 0;
   const talkFill = (x: string) =>
     x
-      .replaceAll('{pres}', rng.pick(['렉스', '렉형', '홀컴', '대통령']))
-      .replaceAll('{chair}', rng.chance(0.6) ? PRESIDENT.chairNick : '프라이스')
+      .replaceAll('{pres}', rng.pick(['스트랜드', '스트랜드', '대통령', '브리짓']))
+      .replaceAll('{chair}', PRESIDENT.chairShort)
       .replaceAll('{rate}', String(state.schedule.policyRate ?? 4.25))
       .replaceAll('{vib}', Math.round(state.vib.display).toLocaleString('en-US'))
       .replaceAll('{uno}', Math.round(state.uno.display).toLocaleString('en-US'));

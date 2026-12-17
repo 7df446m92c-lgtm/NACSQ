@@ -1,5 +1,5 @@
 // 메인 화면: 퀀트 터미널. 위쪽 지표 줄 → 지수·오늘의 급등락·포커스 종목(캔들) →
-// 업종 흐름·시세표 → 관계 그래프·NUX Space·시장 리포트 → 일정·분포·출력 로그 → 상태 줄.
+// 업종 흐름·시세표 → Chiral Network 미리보기·NUX Space·시장 리포트 → 일정·분포·출력 로그 → 상태 줄.
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { COMPANIES, SECTORS, SECTOR_LIST, TICKER_INDEX } from '../../engine/data/companies';
 import { EXCHANGE_KO, INDEX_NAME } from '../../engine/data/world';
@@ -15,7 +15,8 @@ import { Avatar } from '../hud/Avatar';
 import { defaultRange } from '../toss/TossChart';
 import { useWatchlist } from '../toss/prefs';
 import { MiniChart } from './MiniChart';
-import { RelGraph, SECTOR_COLOR } from './RelGraph';
+import { ChiralGraph, SECTOR_COLOR, graphOnce } from '../chiral/ChiralGraph';
+import '../chiral/chiral.css';
 import './term.css';
 
 const VERSION = 'v0.9';
@@ -177,10 +178,10 @@ export function Terminal({ eng, open }: { eng: EngineView; open: (ticker: string
         </Panel>
       </div>
 
-      {/* 3줄: 관계 그래프 · NUX Space · 시장 리포트 */}
+      {/* 3줄: Chiral Network 미리보기 · 커뮤니티 · 시장 리포트 */}
       <div className="tm-row tm-r3">
-        <Panel title="NETWORK" sub="종목·업종·원자재·기사·이용자 관계" badge="실시간">
-          <RelGraph quotes={snap.quotes} news={eng.news} posts={eng.posts} open={open} />
+        <Panel title="CHIRAL NETWORK" sub="공급망·기업 관계도 미리보기" badge="#/chiral" onBadge={() => (location.hash = '#/chiral')}>
+          <ChiralPreview eng={eng} />
         </Panel>
         <div className="tm-stack">
           <Panel title="COMMUNITY" sub="커뮤니티 실시간" badge="#/nux" onBadge={() => (location.hash = '#/nux')}>
@@ -256,6 +257,36 @@ function Stat({ k, v, big: isBig, cls, sub, subCls }: { k: string; v: string; bi
         {sub && <i className={subCls}> {sub}</i>}
       </b>
     </div>
+  );
+}
+
+/** 메인 화면 Chiral Network 미리보기: 누르면 탭으로 */
+function ChiralPreview({ eng }: { eng: EngineView }) {
+  const snap = eng.snap!;
+  const g = graphOnce();
+  const links = g.edges.filter((e) => e.type !== 'sector').length;
+  const supply = g.edges.filter((e) => e.type === 'raw' || e.type === 'supplier' || e.type === 'jv').length;
+  return (
+    <>
+      <div className="cg-stats mono">
+        <span>
+          노드 <b>{g.nodes.filter((n) => n.kind !== 'sector').length}</b>
+        </span>
+        <span>
+          연결 <b>{links}</b>
+        </span>
+        <span>
+          공급망 <b>{supply}</b>
+        </span>
+        <span>
+          원자재 <b>{g.nodes.filter((n) => n.kind === 'material').length}</b>
+        </span>
+      </div>
+      <button className="cg-open" onClick={() => (location.hash = '#/chiral')} aria-label="Chiral Network 탭 열기">
+        <ChiralGraph quotes={snap.quotes} mats={{ VIB: snap.vib.chgPct, UNO: snap.uno.chgPct }} preview />
+        <span className="cg-open-hint">눌러서 자세히 보기 · 끌기·확대 가능 →</span>
+      </button>
+    </>
   );
 }
 

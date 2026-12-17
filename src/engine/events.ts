@@ -9,8 +9,9 @@
 import { COMPANIES, N, type SectorCode } from './data/companies';
 import { DAY, HOUR, addDays, dow, etToUtc, etWall, isTradingDay, ymdKey, type YMD } from './calendar';
 import { Rng, strKey } from './rng';
+import { LEADERS, SUMMITS, SUMMIT_HOSTS } from './data/president';
 
-export type EventKind = 'earnings' | 'macro' | 'rate' | 'minutes' | 'company' | 'conference' | 'commodity' | 'president';
+export type EventKind = 'earnings' | 'macro' | 'rate' | 'minutes' | 'company' | 'conference' | 'commodity' | 'president' | 'summit';
 
 export interface CalEvent {
   id: string;
@@ -28,6 +29,10 @@ export interface CalEvent {
   code?: MacroCode;
   /** 실적 분기 (예: 'RE26 4Q') */
   quarter?: string;
+  /** 정상회의 key (data/president.ts SUMMITS, 양자 회담은 'bi:정상key') */
+  summit?: string;
+  /** 정상회의 개막 / 폐막 */
+  phase?: 'open' | 'close';
 }
 
 export type MacroCode = 'jobs' | 'cpi' | 'ppi' | 'retail' | 'gdp' | 'sentiment' | 'claims';
@@ -58,6 +63,10 @@ const SECTOR_SLOT: Record<SectorCode, { week: number; timing: 'BMO' | 'AMC'; day
 
 function hash01(s: string): number {
   return strKey(s) / 4294967296;
+}
+/** 비슷한 문자열끼리도 고르게 흩어지는 0~1 값 (고르기용) */
+function pick01(s: string): number {
+  return Rng.of(strKey(s), 1).next();
 }
 
 function earningsSector(i: number): SectorCode {
@@ -242,16 +251,46 @@ function commodityFor(y: number, m: number): CalEvent[] {
   return out;
 }
 
-// ── 대통령 일정 (엔진 president.ts가 발언을 낸다) ──
-// 주마다 연설·회견 1~2번, 달마다 정상회담 1번. 무슨 말이 나올지는 그때 정해진다.
+// ── 대통령 일정 (엔진 president.ts가 성명을 낸다) ──
+// 주마다 연설·회견 1~2번. 무슨 말이 나올지는 그때 정해진다.
 const PRES_SPEECH: { title: string; detail: string; min: number }[] = [
-  { title: '홀컴 대통령 경제 연설', detail: '연합 상공회의소 · 관세·감세 언급 예상', min: 11 * 60 },
-  { title: '홀컴 대통령 백악궁 기자회견', detail: '무역·금리 질문 예상', min: 15 * 60 },
-  { title: '홀컴 대통령 지지 집회 연설', detail: '즉흥 발언이 많은 자리', min: 19 * 60 },
-  { title: '홀컴 대통령 기업인 초청 간담회', detail: '대기업 CEO 다수 참석', min: 10 * 60 + 30 },
-  { title: '홀컴 대통령 행정명령 서명식', detail: '서명 뒤 질의응답', min: 13 * 60 },
+  { title: '스트랜드 대통령 대국민 카이랄 연설', detail: '카이랄망 생중계 · 재건·연결 정책 언급 예상', min: 20 * 60 },
+  { title: '스트랜드 대통령 집무실 기자회견', detail: '재건 예산·외교 질문 예상', min: 14 * 60 },
+  { title: '스트랜드 대통령 노트 시티 순방', detail: '현지 연설 · 지역 인프라 발표 가능성', min: 11 * 60 },
+  { title: '스트랜드 대통령 기업인 간담회', detail: '브리지스·조달 협력사 대표 참석', min: 10 * 60 + 30 },
+  { title: '스트랜드 대통령 행정명령 서명식', detail: '서명 뒤 짧은 질의응답', min: 13 * 60 },
 ];
-const PRES_SUMMIT = ['와칸다 국왕', '환태평양 도시동맹 의장', '유라시아 연방 대통령', '외곽 성계 자치령 총독', '유럽 도시연맹 총리'];
+
+/** 정상회의 날짜: 연도별로 정해진 날, 없으면 규칙 */
+const SUMMIT_DATES: Record<string, Record<number, [number, number]>> = {
+  g20: { 2025: [11, 22], 2026: [12, 14], 2027: [11, 27] },
+  g7: { 2026: [6, 15] },
+  apec: { 2026: [11, 18] },
+  nato: { 2026: [7, 7] },
+};
+function summitStart(key: string, y: number): YMD {
+  const fixed = SUMMIT_DATES[key]?.[y];
+  if (fixed) return { y, m: fixed[0], d: fixed[1] };
+  if (key === 'g20') return nthWeekdayOf(y, 11, 6, 3);
+  if (key === 'g7') return nthWeekdayOf(y, 6, 1, 2);
+  if (key === 'apec') return nthWeekdayOf(y, 11, 3, 2);
+  if (key === 'nato') return nthWeekdayOf(y, 7, 2, 2);
+  return { y, m: 1, d: 1 };
+}
+
+const SUMMIT_HOST_RULE: Record<string, string> = { g20: '의장국 도시', g7: '의장국 도시', apec: '의장국 도시', nato: '브뤼셀', senate: '원로원 궤도 회의장', vibranium: '와칸다 비르닌 자나', chiral: 'NUCA 캐피털 노트 시티', peace: '중립 성계 만달로어' };
+export function summitHost(key: string, y: number): string {
+  return SUMMIT_HOSTS[key]?.[y] ?? SUMMIT_HOST_RULE[key] ?? 'NUCA 캐피털 노트 시티';
+}
+
+function summitEvents(key: string, start: YMD, days: number, title: string, detail: string, importance: 1 | 2 | 3 = 3): CalEvent[] {
+  const end = addDays(start, days - 1);
+  const id = `summit-${key}-${ymdKey(start)}`;
+  return [
+    { id: `${id}-open`, time: etToUtc(start, 9 * 60), kind: 'summit', title: `${title} 개막`, detail, tickers: [], importance: 2, summit: key, phase: 'open' },
+    { id: `${id}-close`, time: etToUtc(end, 17 * 60), kind: 'summit', title: `${title} 폐막 · 공동선언`, detail, tickers: [], importance, summit: key, phase: 'close' },
+  ];
+}
 
 function presidentFor(y: number, m: number): CalEvent[] {
   const out: CalEvent[] = [];
@@ -263,13 +302,37 @@ function presidentFor(y: number, m: number): CalEvent[] {
     const h = hash01(`pres-${ymdKey(ymd)}`);
     // 평일 약 30% (주 1.5회)
     if (h < 0.3) {
-      const sp = PRES_SPEECH[Math.floor(hash01(`pres-k-${ymdKey(ymd)}`) * PRES_SPEECH.length)];
+      const sp = PRES_SPEECH[Math.floor(pick01(`pres-k-${ymdKey(ymd)}`) * PRES_SPEECH.length)];
       out.push({ id: `pres-${ymdKey(ymd)}`, time: etToUtc(ymd, sp.min), kind: 'president', title: sp.title, detail: sp.detail, tickers: [], importance: 2 });
     }
   }
-  const sd = nextTradingDay(nthWeekdayOf(y, m, 2 + Math.floor(hash01(`summit-${y}-${m}`) * 3), 2 + Math.floor(hash01(`summit-w-${y}-${m}`) * 2)));
-  const who = PRES_SUMMIT[Math.floor(hash01(`summit-who-${y}-${m}`) * PRES_SUMMIT.length)];
-  out.push({ id: `summit-${ymdKey(sd)}`, time: etToUtc(sd, 12 * 60), kind: 'president', title: `홀컴 대통령 · ${who} 정상회담`, detail: '무역·관세·안보 논의. 회담 뒤 발언에 주목', tickers: [], importance: 3 });
+  // 연합 국정연설 (2월 첫째 화요일 21시)
+  if (m === 2) {
+    const d = nthWeekdayOf(y, 2, 2, 1);
+    out.push({ id: `pres-sotu-${ymdKey(d)}`, time: etToUtc(d, 21 * 60), kind: 'president', title: '스트랜드 대통령 연합 국정연설', detail: '연합의회 합동회의 · 한 해 예산·정책 방향', tickers: [], importance: 3 });
+  }
+  return out;
+}
+
+/** 정상회의 일정 (다자 회의 + 달마다 양자 회담 하나) */
+function summitsFor(y: number, m: number): CalEvent[] {
+  const out: CalEvent[] = [];
+  const multi = (key: string, start: YMD) => {
+    if (start.m !== m) return;
+    const s = SUMMITS[key];
+    out.push(...summitEvents(key, start, s.days, s.name, `${summitHost(key, y)} · ${s.detail}`));
+  };
+  for (const k of ['g20', 'g7', 'apec', 'nato']) multi(k, summitStart(k, y));
+  if (m === 3 || m === 9) multi('senate', nthWeekdayOf(y, m, 2, 3));
+  if (m === 10) multi('vibranium', nthWeekdayOf(y, 10, 4, 1));
+  if (m === 5) multi('chiral', nthWeekdayOf(y, 5, 2, 2));
+  // 평화회담: 분기마다 35% 확률로 열린다
+  if (m % 3 === 2 && pick01(`peace-${y}-${m}`) < 0.35) multi('peace', nthWeekdayOf(y, m, 4, 3));
+  // 양자 정상회담
+  const bi = LEADERS.filter((l) => l.key !== 'cis' && l.key !== 'talokan');
+  const who = bi[Math.floor(pick01(`summit-who-${y}-${m}`) * bi.length)];
+  const sd = nextTradingDay(nthWeekdayOf(y, m, 2 + Math.floor(pick01(`summit-w-${y}-${m}`) * 3), 2 + Math.floor(pick01(`summit-n-${y}-${m}`) * 2)));
+  out.push(...summitEvents(`bi:${who.key}`, sd, 1, `스트랜드 대통령 · ${who.nation} ${who.name} ${who.title} 정상회담`, `${pick01(`summit-at-${y}-${m}`) < 0.5 ? 'NUCA 캐피털 노트 시티' : who.nation} · 무역·원자재·안보 논의`, 2));
   return out;
 }
 
@@ -279,7 +342,7 @@ export function eventsOfMonth(y: number, m: number): CalEvent[] {
   const key = `${y}-${m}`;
   let v = monthCache.get(key);
   if (!v) {
-    v = [...earningsFor(y, m), ...companyEventsFor(y, m), ...macroFor(y, m), ...commodityFor(y, m), ...presidentFor(y, m)].sort((a, b) => a.time - b.time);
+    v = [...earningsFor(y, m), ...companyEventsFor(y, m), ...macroFor(y, m), ...commodityFor(y, m), ...presidentFor(y, m), ...summitsFor(y, m)].sort((a, b) => a.time - b.time);
     // 이 달에 속하는 것만 (공휴일로 밀린 일정은 그대로 둔다)
     monthCache.set(key, v);
     if (monthCache.size > 48) monthCache.delete(monthCache.keys().next().value!);

@@ -1,6 +1,6 @@
 // 마켓 리포트: 매 거래일 정규장 마감 30분 뒤(뉴욕 16:30 = 한국 06:30 무렵, 서머타임엔 05:30) 그날 장을 요약해 발행한다.
 // 현실의 증권사·커뮤니티 마감 시황(오늘 요약 → 공포·탐욕/변동성 → 장중 타임라인 → 주요 소식 → 개별 기업 → 다음 거래일 일정) 순서를 따르되,
-// NUCA 세계관에 맞게 대통령(렉스 홀컴) 리버티 피드 요약과 원자재(VIB·UNO)를 넣었다.
+// NUCA 세계관에 맞게 대통령(브리짓 스트랜드)·정상회의 소식 요약과 원자재(VIB·UNO)를 넣었다.
 // 엔진이 가진 일봉·5분봉·뉴스·일정만으로 만든다. 같은 날 리포트는 어느 기기에서 열어도 같다.
 
 import { COMPANIES, N, SECTORS, SECTOR_LIST, type SectorCode } from './data/companies';
@@ -42,7 +42,7 @@ export interface Brief {
   nvx: { value: number; prev: number; series: number[] };
   fearGreed: { score: number; label: string; prev: number; parts: { k: string; v: number }[] };
   summary: string[];
-  president: { posts: NewsItem[]; sens: number; threats: number; fatigue: number };
+  president: { posts: NewsItem[]; approval: number; pending: string[] };
   timeline: NewsItem[];
   top: NewsItem[];
   companies: { ticker: string; name: string; items: { headline: string; rumor: boolean; id: string }[] }[];
@@ -60,7 +60,7 @@ export interface BriefInput {
   index5m: Bar[];
   news: NewsItem[];
   rate: number | null;
-  president: { fatigue: number; threats: number; sens: number };
+  president: { approval: number; pending: string[] };
 }
 
 export function publishTime(day: string): number {
@@ -136,7 +136,7 @@ function indexImpact(n: NewsItem): number {
   return s / 100;
 }
 
-const KIND_ORDER: Record<string, number> = { rate: 0, president: 1, macro: 2, earnings: 3, commodity: 4, company: 5, conference: 6, minutes: 7 };
+const KIND_ORDER: Record<string, number> = { rate: 0, president: 1, summit: 1, macro: 2, earnings: 3, commodity: 4, company: 5, conference: 6, minutes: 7 };
 
 export function buildBrief(pubDay: string, inp: BriefInput): Brief | null {
   const s = parseYmd(pubDay);
@@ -248,6 +248,7 @@ export function buildBrief(pubDay: string, inp: BriefInput): Brief | null {
     { label: '경제 지표', items: uniq(names(weekEv.filter((e) => e.kind === 'macro' && e.importance >= 2))) },
     { label: '금리·연합준비은행', items: uniq(names(weekEv.filter((e) => e.kind === 'rate' || e.kind === 'minutes'))) },
     { label: '대통령 일정', items: uniq(names(weekEv.filter((e) => e.kind === 'president'))) },
+    { label: '정상회의', items: uniq(names(weekEv.filter((e) => e.kind === 'summit' && e.phase === 'open'))) },
     { label: '원자재·기업 행사', items: uniq(names(weekEv.filter((e) => e.kind === 'commodity' || e.kind === 'company' || e.kind === 'conference'))) },
   ].filter((g) => g.items.length);
 
@@ -265,7 +266,7 @@ export function buildBrief(pubDay: string, inp: BriefInput): Brief | null {
   summary.push(`업종별로는 ${best.name}(${pp(best.chg)})이 가장 강했고 ${worst.name}(${pp(worst.chg)})이 가장 약했다. ${sorted[0] ? `개별 종목은 ${sorted[0].name} ${pp(sorted[0].chg)}, ${sorted[sorted.length - 1].name} ${pp(sorted[sorted.length - 1].chg)}.` : ''}`);
   if (presPosts.length) {
     const loud = [...presPosts].sort((a, b) => Math.abs(indexImpact(b)) - Math.abs(indexImpact(a)) || b.importance - a.importance)[0];
-    summary.push(`${PRESIDENT.name} 대통령은 ${PRESIDENT.platform}에 글 ${presPosts.length}개를 올렸다. ${Math.abs(indexImpact(loud)) > 0.05 ? `그중 ${loud.headline.replace('홀컴 대통령 ', '')} 글에 시장이 가장 크게 반응했다.` : '시장을 크게 흔든 글은 없었다.'}`);
+    summary.push(`${PRESIDENT.call} 관련 소식은 ${presPosts.length}건. ${Math.abs(indexImpact(loud)) > 0.05 ? `그중 "${loud.headline.replace('스트랜드 대통령 ', '')}"에 시장이 가장 크게 반응했다.` : '시장을 크게 흔든 발표는 없었다.'}`);
   }
   summary.push(`변동성 지수 NVX ${nvx.toFixed(2)} (${pp(pct(nvx, nvxPrev))}), 공포·탐욕 지수 ${fg.score} "${fgLabel(fg.score)}".`);
 

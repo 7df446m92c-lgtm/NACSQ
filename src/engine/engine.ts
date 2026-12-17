@@ -50,7 +50,7 @@ import type { KV } from './persist';
 import { simulateBar, type BarResult } from './sim';
 import type { Bar, DailyBar, MarketState, NewsItem, Post } from './types';
 import { buildBrief, pubDayOf, publishTime, type Brief } from './brief';
-import { sens as presSens } from './president';
+import { pendingLabel } from './president';
 import { buildMacro, type MacroView } from './macro';
 import { isMajorNews, newsMagnitude } from './newsLevel';
 
@@ -268,7 +268,7 @@ export interface NewsPage {
  * 시장 계산 방식(sim·news·arcs 등)을 바꿔 과거가 달라지면 version을 올린다. 그러면 모든 기기가 시작 시각부터 새로 계산한다.
  */
 export const WORLD = {
-  version: 3,
+  version: 4,
   seed: 20261215,
   /** 이 거래일(미국 동부 날짜) 정규장 마감에서 세계가 시작된다 (한국 시각 2026-12-15 06:00) */
   startDay: '2026-12-14',
@@ -463,7 +463,7 @@ export class Engine {
       index5m: this.bars5.index,
       news: [...this.news].reverse(),
       rate: this.state.schedule.policyRate ?? 4.25,
-      president: { fatigue: p?.fatigue ?? 0, threats: p?.threats.length ?? 0, sens: p ? presSens(p) : 1 },
+      president: { approval: p?.approval ?? 0, pending: (p?.pending ?? []).map((x) => pendingLabel(x).label) },
     });
     if (brief) {
       // 지난 리포트는 모두 남긴다 (하나에 10KB 안팎, 1년 약 2.5MB)

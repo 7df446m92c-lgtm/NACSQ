@@ -141,7 +141,7 @@ export interface MarketState {
   lastSession: Session;
   pandora: ArcState;
   schedule: Schedule;
-  /** NUCA 대통령 렉스 홀컴 (리버티 피드 글, 진행 중인 위협, 시장 둔감도) */
+  /** NUCA 대통령 브리짓 스트랜드 (표결·감사·테러 대응 등 진행 중인 일, 지지율) */
   president?: PresidentState;
   newsSeq: number;
   postSeq: number;
@@ -167,7 +167,7 @@ export interface NewsItem {
   /** NUX Calendar 일정과 연결 */
   eventId?: string;
   eventPhase?: 'preview' | 'result';
-  /** 대통령 글 원문 (리버티 피드) */
+  /** 대통령 성명 원문 */
   post?: string;
 }
 

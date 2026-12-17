@@ -17,15 +17,27 @@ function run(seed: number, days: number): NewsItem[] {
   return out;
 }
 
-describe('NUCA 대통령 렉스 홀컴', () => {
-  it('리버티 피드 글이 꾸준히 나오고, 같은 시드면 같은 글이다', () => {
-    const a = run(7, 120);
-    const b = run(7, 120);
-    expect(a.length).toBeGreaterThan(80);
+describe('NUCA 대통령 브리짓 스트랜드', () => {
+  it('성명·정상회의 소식이 나오고, 같은 시드면 같은 결과다', () => {
+    const a = run(7, 200);
+    const b = run(7, 200);
+    expect(a.length).toBeGreaterThan(40);
     expect(a.map((n) => n.headline)).toEqual(b.map((n) => n.headline));
-    expect(a.every((n) => !!n.post)).toBe(true);
-    // 시장을 움직이는 글(관세·의장·기업)이 섞여 있다
-    expect(a.some((n) => Object.keys(n.impact).length > 20)).toBe(true);
-    expect(a.some((n) => n.tickers.length === 1)).toBe(true);
+    // 정책 발표(업종)와 정상회의 결과가 섞여 있다
+    expect(a.some((n) => /^\[(G20|G7|APEC|방위조약|공화국 원로원|비브라늄 협정|재연결 서밋|평화회담|.+ 정상회담)\]/.test(n.headline))).toBe(true);
+    expect(a.some((n) => n.eventPhase === 'result' && !!n.eventId?.startsWith('summit-'))).toBe(true);
+    expect(a.some((n) => Object.keys(n.impact).length >= 3)).toBe(true);
+    // 성명은 스트랜드 대통령 이름으로 나온다
+    expect(a.some((n) => n.body.includes('스트랜드 대통령'))).toBe(true);
+  });
+
+  it('정상회의 일정: RE26 G20은 캐피털 노트 시티 12/14~15, RE27은 맨체스터 11/27~28', async () => {
+    const { eventsBetween } = await import('../src/engine/events');
+    const g = (from: string, to: string) => eventsBetween(Date.parse(from), Date.parse(to)).filter((e) => e.summit === 'g20');
+    const e26 = g('2026-12-01T00:00:00Z', '2026-12-31T00:00:00Z');
+    expect(e26.map((e) => e.phase)).toEqual(['open', 'close']);
+    expect(e26[0].detail).toContain('캐피털 노트 시티');
+    const e27 = g('2027-11-01T00:00:00Z', '2027-12-31T00:00:00Z');
+    expect(e27[0].detail).toContain('맨체스터');
   });
 });

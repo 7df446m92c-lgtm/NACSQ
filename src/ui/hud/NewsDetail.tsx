@@ -76,11 +76,9 @@ export function NewsDetail({ n, eng, open, close }: { n: NewsItem; eng: EngineVi
         {n.post && (
           <div className="nd-post">
             <div className="who">
-              <span className="av">RH</span>
-              <b>{PRESIDENT.name}</b>
-              <span className="dim">
-                {PRESIDENT.handle} · {PRESIDENT.platform}
-              </span>
+              <span className="av">BS</span>
+              <b>{PRESIDENT.call}</b>
+              <span className="dim">{n.source}</span>
             </div>
             <p>{n.post}</p>
           </div>

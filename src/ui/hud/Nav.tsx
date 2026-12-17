@@ -1,10 +1,11 @@
-// 위쪽 탭 (토스증권처럼 홈 · 순위 · 히트맵 · 골라보기 · 뉴스 · 커뮤니티 · 캘린더 · 매크로 · 리포트)
+// 위쪽 탭 (토스증권처럼 홈 · Chiral Network · 순위 · 히트맵 · 골라보기 · 뉴스 · 커뮤니티 · 캘린더 · 매크로 · 리포트)
 import { useEffect, type ReactNode } from 'react';
 import { applyTheme, useTheme } from '../toss/prefs';
-export type Page = 'main' | 'rank' | 'map' | 'screen' | 'news' | 'nux' | 'cal' | 'brief' | 'macro' | 'stock';
+export type Page = 'main' | 'chiral' | 'rank' | 'map' | 'screen' | 'news' | 'nux' | 'cal' | 'brief' | 'macro' | 'stock';
 
 const TABS: { k: Exclude<Page, 'stock'>; label: string; hash: string }[] = [
   { k: 'main', label: '홈', hash: '#/' },
+  { k: 'chiral', label: 'Chiral Network', hash: '#/chiral' },
   { k: 'rank', label: '실시간 순위', hash: '#/rank' },
   { k: 'map', label: '히트맵', hash: '#/map' },
   { k: 'screen', label: '골라보기', hash: '#/screen' },
