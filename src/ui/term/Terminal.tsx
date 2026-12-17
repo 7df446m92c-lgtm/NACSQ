@@ -183,7 +183,7 @@ export function Terminal({ eng, open }: { eng: EngineView; open: (ticker: string
           <RelGraph quotes={snap.quotes} news={eng.news} posts={eng.posts} open={open} />
         </Panel>
         <div className="tm-stack">
-          <Panel title="NUX SPACE" sub="커뮤니티 실시간" badge="#/nux" onBadge={() => (location.hash = '#/nux')}>
+          <Panel title="COMMUNITY" sub="커뮤니티 실시간" badge="#/nux" onBadge={() => (location.hash = '#/nux')}>
             <ul className="tm-feed">
               {eng.posts.slice(0, 7).map((p) => (
                 <li key={p.id} className={p.ticker ? 'link' : ''} onClick={() => p.ticker && open(p.ticker)}>
@@ -213,7 +213,7 @@ export function Terminal({ eng, open }: { eng: EngineView; open: (ticker: string
           <Spectrum quotes={snap.quotes} open={open} />
           <Histogram quotes={snap.quotes} />
         </Panel>
-        <Panel title="OUTPUT" sub={`wire ${eng.news.length} · posts ${eng.posts.length}`} badge="LIVE">
+        <Panel title="NEWS" sub={`오늘 ${eng.news.filter((n) => n.time > snap.now - 86400_000).length}건 · 실시간`} badge="#/news" onBadge={() => (location.hash = '#/news')}>
           <Output eng={eng} />
         </Panel>
       </div>
@@ -403,7 +403,7 @@ function Report({ eng, adv, dec }: { eng: EngineView; adv: number; dec: number }
   const bear = posts.filter((p) => (p.hold ?? 0) < 0 || /손절|떡락|망|하락|숏/.test(p.text)).length;
   const sent = bull + bear ? bull / (bull + bear) : 0.5;
   return (
-    <Panel title="ATLAS REPORT" sub="시장 요약" badge={snap.session === 'closed' ? 'CLOSED' : 'LIVE'}>
+    <Panel title="MARKET REPORT" sub="시장 요약 · 장 마감 리포트" badge="#/brief" onBadge={() => (location.hash = '#/brief')}>
       <div className="tm-report">
         <div>
           <span className="dim mono">상승 비율</span>
@@ -424,6 +424,9 @@ function Report({ eng, adv, dec }: { eng: EngineView; adv: number; dec: number }
           <dt>서킷</dt>
           <dd>{snap.cb.level ? `${snap.cb.level}단계` : '정상'}</dd>
         </dl>
+        <a className="tm-out-more" href="#/brief">
+          매일 리포트 · 지난 리포트 모두 보기 →
+        </a>
       </div>
     </Panel>
   );
@@ -492,7 +495,7 @@ function Histogram({ quotes }: { quotes: Quote[] }) {
 
 function Output({ eng }: { eng: EngineView }) {
   const openNews = useOpenNews();
-  const lines = eng.news.slice(0, 16);
+  const lines = eng.news.slice(0, 14);
   const lvl = (n: (typeof lines)[number]) => (n.category === 'politics' ? ['PRES', 'lv-pres'] : n.category === 'market' ? ['MKT', 'lv-mkt'] : n.certainty === '루머' ? ['RUMOR', 'lv-rumor'] : n.importance >= 3 ? ['ALERT', 'lv-alert'] : n.category === 'system' ? ['SYS', 'lv-sys'] : ['NEWS', 'lv-news']);
   return (
     <div className="tm-out mono">
@@ -503,7 +506,7 @@ function Output({ eng }: { eng: EngineView }) {
           <div key={n.id} className="link" onClick={() => openNews(n)}>
             <span className="dim">{hm(n.time)}</span>
             <span className={`lv ${c}`}>{k}</span>
-            <span className="src">{n.source}</span>
+            <span className="src">{n.source.split(' · ')[0]}</span>
             <span className="txt">{n.headline}</span>
             {imp && (
               <span className={tone(imp[1])}>
@@ -513,6 +516,9 @@ function Output({ eng }: { eng: EngineView }) {
           </div>
         );
       })}
+      <a className="tm-out-more" href="#/news">
+        지난 기사 전체 보기 →
+      </a>
     </div>
   );
 }

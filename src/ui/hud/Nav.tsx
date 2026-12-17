@@ -1,14 +1,15 @@
-// 위쪽 탭 (토스증권처럼 홈 · 순위 · 히트맵 · 골라보기 · 커뮤니티 · 캘린더)
+// 위쪽 탭 (토스증권처럼 홈 · 순위 · 히트맵 · 골라보기 · 뉴스 · 커뮤니티 · 캘린더 · 매크로 · 리포트)
 import { useEffect, type ReactNode } from 'react';
 import { applyTheme, useTheme } from '../toss/prefs';
-export type Page = 'main' | 'rank' | 'map' | 'screen' | 'nux' | 'cal' | 'brief' | 'macro' | 'stock';
+export type Page = 'main' | 'rank' | 'map' | 'screen' | 'news' | 'nux' | 'cal' | 'brief' | 'macro' | 'stock';
 
 const TABS: { k: Exclude<Page, 'stock'>; label: string; hash: string }[] = [
   { k: 'main', label: '홈', hash: '#/' },
   { k: 'rank', label: '실시간 순위', hash: '#/rank' },
   { k: 'map', label: '히트맵', hash: '#/map' },
   { k: 'screen', label: '골라보기', hash: '#/screen' },
-  { k: 'nux', label: 'NUX Space', hash: '#/nux' },
+  { k: 'news', label: '뉴스', hash: '#/news' },
+  { k: 'nux', label: '커뮤니티', hash: '#/nux' },
   { k: 'cal', label: '캘린더', hash: '#/cal' },
   { k: 'macro', label: '매크로', hash: '#/macro' },
   { k: 'brief', label: '리포트', hash: '#/brief' },

@@ -1,7 +1,8 @@
-// NUCA 모닝 브리핑 탭 (#/brief): 매 거래일 아침(한국 19:00 무렵) 발행되는 시장 리포트.
-// 순서: 표지 → 전일 요약(지수·업종·종목·원자재·금리) → 공포·탐욕/NVX → 대통령 피드 → 밤사이 타임라인 → 오늘의 소식 → 개별 기업 → 주요 일정
+// 마켓 리포트 탭 (#/brief): 매 거래일 정규장 마감 30분 뒤(한국 06:30 무렵) 발행되는 장 마감 리포트. 지난 리포트는 모두 남는다.
+// 순서: 지난 리포트 목록 → 표지 → 오늘 장 요약(지수·업종·종목·원자재·금리) → 공포·탐욕/NVX → 대통령 피드 → 장중 타임라인 → 주요 소식 → 개별 기업 → 다음 거래일 일정
 import { useEffect, useMemo, useState } from 'react';
 import type { Brief as BriefData } from '../../engine/brief';
+import type { BriefEntry } from '../../engine/engine';
 import { PRESIDENT } from '../../engine/data/president';
 import { COMPANIES, TICKER_INDEX } from '../../engine/data/companies';
 import type { NewsItem } from '../../engine/types';
@@ -102,15 +103,18 @@ function Impacts({ n, open }: { n: NewsItem; open: (t: string) => void }) {
   );
 }
 
+const WD_SHORT = ['일', '월', '화', '수', '목', '금', '토'];
 function evTime(e: CalEvent): string {
-  return hm(e.time);
+  const d = new Date(e.time + 9 * 3600_000);
+  return `${d.getUTCMonth() + 1}/${d.getUTCDate()}(${WD_SHORT[d.getUTCDay()]}) ${hm(e.time)}`;
 }
 
 export function Brief({ eng, open }: { eng: EngineView; open: (t: string) => void }) {
   const snap = eng.snap!;
   const openNews = useOpenNews();
   const [day, setDay] = useState<string | null>(null);
-  const [data, setData] = useState<{ days: string[]; brief: BriefData | null } | null>(null);
+  const [data, setData] = useState<{ days: string[]; brief: BriefData | null; list: BriefEntry[] } | null>(null);
+  const [allPast, setAllPast] = useState(false);
   const [who, setWho] = useState(false);
   // 새 리포트가 발행되면 목록이 바뀐다 (한 시간마다 확인)
   const hourKey = Math.floor(snap.now / 3600_000);
@@ -118,7 +122,7 @@ export function Brief({ eng, open }: { eng: EngineView; open: (t: string) => voi
   useEffect(() => {
     let alive = true;
     eng.request({ kind: 'brief', day }).then((r) => {
-      if (alive && r.kind === 'brief') setData({ days: r.days, brief: r.brief });
+      if (alive && r.kind === 'brief') setData({ days: r.days, brief: r.brief, list: r.list });
     });
     return () => {
       alive = false;
@@ -136,7 +140,7 @@ export function Brief({ eng, open }: { eng: EngineView; open: (t: string) => voi
   return (
     <div className="hud page brief">
       <div className="hud-bg" aria-hidden />
-      <PageTop page="brief" title="NUCA 리포트" sub={b ? `${dayLabel(b.day)} 발행 · ${shortDay(b.session)} 장 요약` : '매 거래일 한국 19:00 무렵 발행'} />
+      <PageTop page="brief" title="Market Report" sub={b ? `${shortDay(b.session)} 장 마감 리포트 · ${hm(b.publishedAt)} 발행` : '매 거래일 장 마감 30분 뒤 발행'} />
 
       <div className="bf-bar">
         <button disabled={!older} onClick={() => older && setDay(older)}>
@@ -154,14 +158,40 @@ export function Brief({ eng, open }: { eng: EngineView; open: (t: string) => voi
         </button>
       </div>
 
+      {data && data.list.length > 0 && (
+        <section className={`bf-archive ${allPast ? 'all' : ''}`}>
+          <h2>
+            지난 리포트 <small>{data.list.length}개 · 누르면 그날 리포트로</small>
+          </h2>
+          <ol>
+            {(allPast ? data.list : data.list.slice(0, 8)).map((e) => (
+              <li key={e.day}>
+                <button className={e.day === b?.day ? 'on' : ''} onClick={() => (setDay(e.day), window.scrollTo(0, 0))}>
+                  <span className="d">{dayLabel(e.day)}</span>
+                  <span className="mono">
+                    {price(e.close)} <em className={tone(e.chg)}>{pp(e.chg)}</em>
+                  </span>
+                  <span className="l">{e.line}</span>
+                </button>
+              </li>
+            ))}
+          </ol>
+          {data.list.length > 8 && (
+            <button className="bf-more" onClick={() => setAllPast(!allPast)}>
+              {allPast ? '접기' : `전체 ${data.list.length}개 보기`}
+            </button>
+          )}
+        </section>
+      )}
+
       {!data && <div className="bf-empty">리포트를 불러오는 중…</div>}
-      {data && !b && <div className="bf-empty">아직 발행된 리포트가 없습니다. 첫 정규장이 끝난 다음 거래일 아침(한국 19:00 무렵)에 발행됩니다.</div>}
+      {data && !b && <div className="bf-empty">아직 발행된 리포트가 없습니다. 정규장이 끝나고 30분 뒤(한국 06:30 무렵, 서머타임엔 05:30)에 발행됩니다.</div>}
       {b && (
         <article className="bf-doc">
           <header className="bf-cover">
             <div>
-              <div className="bf-kicker mono">NACSQ MORNING BRIEF</div>
-              <h1>NUCA 브리핑 자료</h1>
+              <div className="bf-kicker mono">NACSQ MARKET REPORT</div>
+              <h1>장 마감 리포트</h1>
               <div className="bf-date">{dayLabel(b.day)}</div>
             </div>
             <div className="bf-cover-idx">
@@ -180,7 +210,7 @@ export function Brief({ eng, open }: { eng: EngineView; open: (t: string) => voi
             ))}
           </div>
 
-          <Sec icon="📊" title="전일 요약" sub={`${shortDay(b.session)} 정규장`}>
+          <Sec icon="📊" title="오늘 장 요약" sub={`${shortDay(b.session)} 정규장`}>
             <div className="bf-grid3">
               <div className="bf-card">
                 <h3>{b.index.name}</h3>
@@ -227,7 +257,7 @@ export function Brief({ eng, open }: { eng: EngineView; open: (t: string) => voi
                     <em />
                   </li>
                 </ul>
-                <h3 className="mt">[오늘의 경제 일정]</h3>
+                <h3 className="mt">[다음 경제 일정]</h3>
                 <ul className="bf-sched mono">
                   {b.today.filter((e) => e.kind !== 'earnings').slice(0, 6).map((e) => (
                     <li key={e.id}>
@@ -364,7 +394,7 @@ export function Brief({ eng, open }: { eng: EngineView; open: (t: string) => voi
             </div>
           </Sec>
 
-          <Sec icon="🕘" title="밤사이 타임라인" sub="한국 시각">
+          <Sec icon="🕘" title="타임라인" sub="지난 리포트 이후 · 한국 시각">
             <ul className="bf-tl">
               {b.timeline.map((n) => (
                 <li key={n.id} className={`c-${n.category} imp-${n.importance}`}>
@@ -381,7 +411,7 @@ export function Brief({ eng, open }: { eng: EngineView; open: (t: string) => voi
             </ul>
           </Sec>
 
-          <Sec icon="📣" title="오늘의 소식">
+          <Sec icon="📣" title="주요 소식">
             <div className="bf-news">
               {b.top.map((n) => (
                 <article key={n.id} className="bf-card bf-story">
@@ -443,10 +473,10 @@ export function Brief({ eng, open }: { eng: EngineView; open: (t: string) => voi
             </Sec>
           </div>
 
-          <Sec icon="📅" title="주요 일정" sub={`${dayLabel(b.day)} · 한국 시각`}>
+          <Sec icon="📅" title="다가오는 일정" sub={`다음 거래일 ${dayLabel(b.next)}까지 · 한국 시각`}>
             <div className="bf-grid2">
               <div className="bf-card">
-                <h3>오늘</h3>
+                <h3>다음 거래일 마감까지</h3>
                 <ul className="bf-today">
                   {b.today.map((e) => (
                     <li key={e.id} className={`imp-${e.importance}`}>

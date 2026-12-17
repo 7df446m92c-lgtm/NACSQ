@@ -69,7 +69,11 @@ export function RelGraph({ quotes, news, posts, open }: { quotes: Quote[]; news:
   const [moved, setMoved] = useState<Record<string, { x: number; y: number }>>({});
   const drag = useRef<{ mode: 'pan' | 'node'; i?: number; sx: number; sy: number; vx: number; vy: number; dist: number } | null>(null);
   const pts = useRef(new Map<number, { x: number; y: number }>());
-  const pinch = useRef<{ d: number; k: number } | null>(null);
+  // 두 손가락: 시작 때 두 손가락 사이 거리·가운데(그래프 좌표)와 화면 상태
+  const pinch = useRef<{ d: number; wx: number; wy: number; k: number } | null>(null);
+  const viewRef = useRef(view);
+  viewRef.current = view;
+  const lastTap = useRef(0);
 
   /** 화면 좌표 → SVG viewBox 좌표 */
   const toSvg = (cx: number, cy: number) => {
@@ -200,52 +204,85 @@ export function RelGraph({ quotes, news, posts, open }: { quotes: Quote[]; news:
   };
   const rk = Math.sqrt(view.k);
 
+  /** 두 손가락 시작: 가운데 점이 손가락을 따라오도록 그 점의 그래프 좌표를 기억한다 */
+  const startPinch = () => {
+    const [p1, p2] = [...pts.current.values()];
+    const v = viewRef.current;
+    const c = toSvg((p1.x + p2.x) / 2, (p1.y + p2.y) / 2);
+    pinch.current = { d: Math.max(1, Math.hypot(p1.x - p2.x, p1.y - p2.y)), wx: (c.x - v.x) / v.k, wy: (c.y - v.y) / v.k, k: v.k };
+    drag.current = null;
+  };
+  /** 한 손가락으로 화면 옮기기 시작 */
+  const startPan = (cx: number, cy: number) => {
+    const p = toSvg(cx, cy);
+    const v = viewRef.current;
+    drag.current = { mode: 'pan', sx: p.x, sy: p.y, vx: v.x, vy: v.y, dist: 0 };
+  };
+
   const onDown = (e: React.PointerEvent, i?: number) => {
     e.stopPropagation();
     (e.currentTarget as Element).setPointerCapture?.(e.pointerId);
     pts.current.set(e.pointerId, { x: e.clientX, y: e.clientY });
-    if (pts.current.size === 2) {
-      const [p1, p2] = [...pts.current.values()];
-      pinch.current = { d: Math.hypot(p1.x - p2.x, p1.y - p2.y), k: view.k };
-      drag.current = null;
+    if (pts.current.size >= 2) {
+      startPinch();
       return;
     }
-    const p = toSvg(e.clientX, e.clientY);
-    drag.current = i == null ? { mode: 'pan', sx: p.x, sy: p.y, vx: view.x, vy: view.y, dist: 0 } : { mode: 'node', i, sx: e.clientX, sy: e.clientY, vx: 0, vy: 0, dist: 0 };
+    // 빈 곳을 두 번 누르면 처음 모양으로
+    if (i == null) {
+      const t = performance.now();
+      if (t - lastTap.current < 320) {
+        lastTap.current = 0;
+        reset();
+        return;
+      }
+      lastTap.current = t;
+    }
+    if (i == null) startPan(e.clientX, e.clientY);
+    else drag.current = { mode: 'node', i, sx: e.clientX, sy: e.clientY, vx: 0, vy: 0, dist: 0 };
   };
   const onMove = (e: React.PointerEvent) => {
     if (!pts.current.has(e.pointerId)) return;
     pts.current.set(e.pointerId, { x: e.clientX, y: e.clientY });
-    if (pinch.current && pts.current.size === 2) {
+    const pc = pinch.current;
+    if (pc && pts.current.size >= 2) {
+      // 두 손가락: 벌리면 확대, 모으면 축소, 같이 움직이면 이동
       const [p1, p2] = [...pts.current.values()];
       const d = Math.hypot(p1.x - p2.x, p1.y - p2.y);
       const c = toSvg((p1.x + p2.x) / 2, (p1.y + p2.y) / 2);
-      const target = Math.min(6, Math.max(0.5, (pinch.current.k * d) / pinch.current.d));
-      zoomAt(c.x, c.y, target / view.k);
+      const k = Math.min(6, Math.max(0.5, (pc.k * d) / pc.d));
+      setView({ k, x: c.x - pc.wx * k, y: c.y - pc.wy * k });
       return;
     }
     const g = drag.current;
     if (!g) return;
     if (g.mode === 'pan') {
       const p = toSvg(e.clientX, e.clientY);
-      // 이동한 만큼 (viewBox 좌표) 옮긴다. view 변경 전 좌표계 기준이라 차이를 누적하지 않고 시작점과 비교
       const dx = p.x - g.sx;
       const dy = p.y - g.sy;
       g.dist = Math.max(g.dist, Math.hypot(dx, dy));
+      if (g.dist > 3) lastTap.current = 0;
       setView((v) => ({ ...v, x: g.vx + dx, y: g.vy + dy }));
-      g.sx = p.x - dx;
-      g.sy = p.y - dy;
     } else if (g.i != null) {
       g.dist = Math.max(g.dist, Math.hypot(e.clientX - g.sx, e.clientY - g.sy));
       const p = toSvg(e.clientX, e.clientY);
       const n = graph.nodes[g.i];
-      setMoved((m) => ({ ...m, [n.id]: { x: (p.x - view.x) / view.k, y: (p.y - view.y) / view.k } }));
+      const v = viewRef.current;
+      setMoved((m) => ({ ...m, [n.id]: { x: (p.x - v.x) / v.k, y: (p.y - v.y) / v.k } }));
     }
   };
   const onUp = (e: React.PointerEvent) => {
     pts.current.delete(e.pointerId);
-    if (pts.current.size < 2) pinch.current = null;
     const g = drag.current;
+    if (pinch.current) {
+      if (pts.current.size < 2) pinch.current = null;
+      // 한 손가락만 뗐으면 남은 손가락으로 이어서 옮긴다 (화면이 튀지 않게)
+      if (pts.current.size === 1) {
+        const [p] = [...pts.current.values()];
+        startPan(p.x, p.y);
+        lastTap.current = 0;
+      } else drag.current = null;
+      return;
+    }
     drag.current = null;
     if (g?.mode === 'node' && g.i != null && g.dist < 5) setSel(g.i);
   };
@@ -286,11 +323,8 @@ export function RelGraph({ quotes, news, posts, open }: { quotes: Quote[]; news:
           <input type="checkbox" checked={labels} onChange={(e) => setLabels(e.target.checked)} /> 이름 표시
         </label>
       </div>
-      <div className="rg-zoom mono">
-        <button onClick={() => zoomAt(W / 2, H / 2, 1.3)} aria-label="확대">＋</button>
-        <button onClick={() => zoomAt(W / 2, H / 2, 1 / 1.3)} aria-label="축소">－</button>
-        <button onClick={reset} aria-label="처음 모양으로">⟲</button>
-        <span>{Math.round(view.k * 100)}%</span>
+      <div className="rg-zoom mono" aria-hidden>
+        {view.k !== 1 || Object.keys(moved).length ? <span>{Math.round(view.k * 100)}% · 빈 곳 두 번 눌러 원래대로</span> : <span>휠·두 손가락으로 확대 · 끌어서 이동</span>}
       </div>
       <svg
         ref={svgRef}
@@ -352,7 +386,7 @@ export function RelGraph({ quotes, news, posts, open }: { quotes: Quote[]; news:
         </span>
         <span>
           <i style={{ background: KIND_COLOR.user }} />
-          NUX Space 이용자
+          커뮤니티 이용자
         </span>
       </div>
       {node && (

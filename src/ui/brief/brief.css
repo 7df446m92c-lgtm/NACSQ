@@ -635,3 +635,84 @@
   font-size: 15px;
   line-height: 1.6;
 }
+
+/* 지난 리포트 목록 */
+.brief .bf-archive {
+  max-width: 1180px;
+  margin: 0 auto 16px;
+}
+.brief .bf-archive h2 {
+  font-size: 13px;
+  font-weight: 600;
+  margin: 0 0 8px;
+  color: var(--text);
+}
+.brief .bf-archive h2 small {
+  margin-left: 6px;
+  font-weight: 400;
+  color: var(--muted);
+}
+.brief .bf-archive ol {
+  list-style: none;
+  margin: 0;
+  padding: 0 0 4px;
+  display: flex;
+  gap: 8px;
+  overflow-x: auto;
+  scrollbar-width: thin;
+}
+.brief .bf-archive li {
+  flex: 0 0 220px;
+}
+.brief .bf-archive li button {
+  width: 100%;
+  height: 100%;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  text-align: left;
+  background: var(--panel);
+  color: var(--text);
+  border: 1px solid var(--edge);
+  border-radius: 8px;
+  padding: 9px 11px;
+  font: inherit;
+  font-size: 12px;
+  cursor: pointer;
+}
+.brief .bf-archive li button.on {
+  border-color: var(--orange);
+  box-shadow: 0 0 0 1px var(--orange) inset;
+}
+.brief .bf-archive li button:hover {
+  border-color: var(--edge-hi);
+}
+.brief .bf-archive .d {
+  font-weight: 600;
+}
+.brief .bf-archive em {
+  font-style: normal;
+  margin-left: 4px;
+}
+.brief .bf-archive .l {
+  color: var(--muted);
+  line-height: 1.45;
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+.brief .bf-archive.all ol {
+  flex-wrap: wrap;
+}
+.brief .bf-more {
+  margin-top: 6px;
+  background: none;
+  border: 1px solid var(--edge);
+  color: var(--muted);
+  border-radius: 6px;
+  padding: 4px 10px;
+  font: inherit;
+  font-size: 12px;
+  cursor: pointer;
+}

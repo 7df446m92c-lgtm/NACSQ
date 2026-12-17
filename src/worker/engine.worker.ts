@@ -92,8 +92,10 @@ async function handle(body: Request): Promise<Response> {
     }
     case 'brief': {
       const r = e.brief(body.day, t);
-      return { kind: 'brief', days: r.days, brief: r.brief };
+      return { kind: 'brief', days: r.days, brief: r.brief, list: r.list };
     }
+    case 'news':
+      return { kind: 'news', page: e.newsPage(body.query, t) };
     case 'macro':
       return { kind: 'macro', view: e.macro(t) };
     case 'save': {

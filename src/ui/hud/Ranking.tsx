@@ -14,7 +14,7 @@ const TABS: { k: Key; label: string; hint: string }[] = [
   { k: 'gain', label: '급상승', hint: '전일 종가 대비 상승률' },
   { k: 'loss', label: '급하락', hint: '전일 종가 대비 하락률' },
   { k: 'heat', label: '거래 급증', hint: '평소 대비 지금 거래가 몰리는 정도' },
-  { k: 'talk', label: '커뮤니티 화제', hint: '최근 1시간 NUX Space 글 수' },
+  { k: 'talk', label: '커뮤니티 화제', hint: '최근 1시간 커뮤니티 글 수' },
 ];
 
 export function Ranking({ eng, open }: { eng: EngineView; open: (t: string) => void }) {

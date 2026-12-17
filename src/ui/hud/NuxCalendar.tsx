@@ -101,7 +101,7 @@ export function NuxCalendar({ eng, open }: { eng: EngineView; open: (t: string) 
       <div className="hud-bg" aria-hidden />
       <header className="page-top">
         <div>
-          <div className="hud-logo small-logo">NUX Calendar</div>
+          <div className="hud-logo small-logo">캘린더</div>
           <div className="hud-online">
             <i /> 모든 시각은 한국 시각 · 실적 시즌은 1·4·7·10월
           </div>
