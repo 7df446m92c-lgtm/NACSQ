@@ -128,6 +128,8 @@ export interface MarketState {
    * 같은 시상수의 지수 감쇠는 하나로 합칠 수 있어서, 충격 수천 개를 수백 개 칸으로 줄인다.
    */
   pending: Record<string, number>;
+  /** 최근 일상 기사 틀 → 마지막으로 쓴 시각 (같은 기사가 되풀이되지 않게) */
+  recentHeads?: Record<string, number>;
   index: {
     calc: IndexState;
     level: number;

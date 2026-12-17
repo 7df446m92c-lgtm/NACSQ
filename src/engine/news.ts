@@ -177,11 +177,33 @@ function poolOf(ticker: string) {
   return v;
 }
 
+/**
+ * 같은 제목이 한동안 다시 나오지 않게 기사 틀을 고른다.
+ * 최근에 쓴 틀은 빼고 뽑는다. 기록은 상태(recentHeads)에 남겨 껐다 켜도 같다.
+ */
+const FRESH_COMPANY = 30 * DAY;
+export const FRESH_OTHER = 7 * DAY;
+export function pickFresh<T>(state: MarketState, rng: Rng, list: T[], key: (t: T) => string, time: number, window: number): T {
+  const seen = (state.recentHeads ??= {});
+  const last = (t: T) => seen[key(t)] ?? -Infinity;
+  const fresh = list.filter((t) => time - last(t) >= window);
+  // 다 최근에 썼으면 가장 오래전에 쓴 틀
+  const pick = fresh.length ? rng.pick(fresh) : list.reduce((a, b) => (last(b) < last(a) ? b : a));
+  seen[key(pick)] = time;
+  return pick;
+}
+
+function pruneRecentHeads(state: MarketState, now: number): void {
+  const seen = state.recentHeads;
+  if (!seen) return;
+  for (const [k, at] of Object.entries(seen)) if (now - at >= FRESH_COMPANY) delete seen[k];
+}
+
 function companyNews(ctx: NewsContext, rng: Rng, time: number) {
   const i = rng.int(0, N - 1);
   const c = COMPANIES[i];
   const pool = poolOf(c.ticker);
-  const tpl = rng.pick(rng.chance(pool.pPos) ? pool.pos : pool.neg);
+  const tpl = pickFresh(ctx.state, rng, rng.chance(pool.pPos) ? pool.pos : pool.neg, (t) => `${c.ticker}|${t.h}`, time, FRESH_COMPANY);
   const certainty = rng.weighted<NewsItem['certainty']>(['공식', '보도', '루머'], [0.3, 0.45, 0.25]);
   // 종목 고유 변동성에 맞춰 크기를 조절한다 (대형주는 작게, 소형주는 크게)
   const scale = 0.5 * Math.min(1.6, Math.max(0.5, c.idio / 0.28));
@@ -214,7 +236,7 @@ function companyNews(ctx: NewsContext, rng: Rng, time: number) {
 }
 
 function sectorNews(ctx: NewsContext, rng: Rng, time: number) {
-  const tpl = rng.pick(SECTOR_NEWS);
+  const tpl = pickFresh(ctx.state, rng, SECTOR_NEWS, (t) => t.h, time, FRESH_OTHER);
   const members = COMPANIES.filter((c) => c.sector === tpl.sector || c.sector2 === tpl.sector);
   const direct: Record<string, number> = {};
   for (const c of members) direct[c.ticker] = (0.7 * tpl.sign * rng.range(tpl.mag[0], tpl.mag[1])) / 100;
@@ -232,7 +254,7 @@ function sectorNews(ctx: NewsContext, rng: Rng, time: number) {
 }
 
 function macroNews(ctx: NewsContext, rng: Rng, time: number) {
-  const tpl = rng.pick(MACRO_NEWS);
+  const tpl = pickFresh(ctx.state, rng, MACRO_NEWS, (t) => t.h, time, FRESH_OTHER);
   const direct: Record<string, number> = {};
   for (const c of COMPANIES) direct[c.ticker] = (0.5 * tpl.market / 100) * c.beta * rng.range(0.7, 1.3);
   emit(ctx, {
@@ -267,7 +289,7 @@ const COMMODITY_RANDOM: { h: string; b: string; vib?: [number, number]; uno?: [n
 ];
 
 function commodityNews(ctx: NewsContext, rng: Rng, time: number) {
-  const tpl = rng.pick(COMMODITY_RANDOM);
+  const tpl = pickFresh(ctx.state, rng, COMMODITY_RANDOM, (t) => t.h, time, FRESH_OTHER);
   emit(ctx, {
     time,
     category: 'commodity',
@@ -493,7 +515,7 @@ function followUps(ctx: NewsContext, t0: number, t1: number) {
       time: f.time,
       category: 'company',
       source: 'NACSQ 공시',
-      headline: f.kind === 'deny' ? `${shortName(c.ticker, c.name)}, "${f.headline.slice(0, 24)}…" 보도 부인` : `${shortName(c.ticker, c.name)}, 관련 보도 사실 확인`,
+      headline: f.kind === 'deny' ? `${shortName(c.ticker, c.name)}, "${f.headline.slice(0, 24)}…" 보도 부인` : `${shortName(c.ticker, c.name)}, "${f.headline.slice(0, 24)}…" 보도 사실 확인`,
       body: f.kind === 'deny' ? '회사는 "사실무근"이라는 입장을 냈다. 소문에 움직였던 주가가 되돌아갔다.' : '회사가 공시로 사실을 확인했다.',
       certainty: '공식',
       direct: { [f.ticker]: f.A },
@@ -513,6 +535,7 @@ export function generateBarNews(ctx: NewsContext): void {
     return d === 0 || d === 6;
   })();
   const at = () => t0 + rng.int(0, 299) * 1000;
+  if (bar % BARS_PER_DAY === 0) pruneRecentHeads(state, t0);
 
   const nCompany = rng.poisson((8 / BARS_PER_DAY) * w);
   for (let k = 0; k < nCompany; k++) companyNews(ctx, rng, at());

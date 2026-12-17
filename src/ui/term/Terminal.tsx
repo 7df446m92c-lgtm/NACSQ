@@ -69,8 +69,6 @@ export function Terminal({ eng, open }: { eng: EngineView; open: (ticker: string
             <em>NUCA Market Engine · {VERSION}</em>
           </span>
         </a>
-        <Stat k={INDEX_NAME} v={price(ix.level)} big />
-        <Stat k="오늘" v={pp(ix.chgPct)} cls={tone(ix.chg)} big />
         <Stat k="상승 / 하락" v={`${adv} / ${dec}`} />
         <Stat k="거래대금" v={big(totalValue)} />
         <Stat k="시가총액" v={big(totalCap)} />
@@ -121,7 +119,7 @@ export function Terminal({ eng, open }: { eng: EngineView; open: (ticker: string
               <span className="dim">전일 {price(ix.prev)}</span>
             </div>
           </div>
-          <MiniChart bars={indexChart?.bars ?? []} live={snap.session !== 'closed' ? ix.level : undefined} base={indexChart?.prevClose ?? ix.prev} height={196} color="var(--blue)" />
+          <MiniChart bars={indexChart?.bars ?? []} live={snap.session !== 'closed' ? ix.level : undefined} base={indexChart?.prevClose ?? ix.prev} height={196} />
           <dl className="tm-kv mono">
             <dt>고가</dt>
             <dd>{price(ix.high)}</dd>
