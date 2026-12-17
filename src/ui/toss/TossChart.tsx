@@ -255,7 +255,8 @@ export function TossChart({ ticker, request, live, now, session, range, setRange
             )}
             {kind === 'line' && lastClose != null && liveNow && (
               <g className={lineUp ? 'tc-up' : 'tc-down'}>
-                <circle className="tc-halo" cx={geo.x(bars.length - 1)} cy={geo.y(lastClose)} r={16} />
+                {/* 토스증권처럼: 점에서 원이 퍼져 나가며 사라진다 */}
+                <circle className="tc-pulse" cx={geo.x(bars.length - 1)} cy={geo.y(lastClose)} r={16} />
                 <circle className="tc-dot" cx={geo.x(bars.length - 1)} cy={geo.y(lastClose)} r={5} />
               </g>
             )}

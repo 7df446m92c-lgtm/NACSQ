@@ -60,7 +60,7 @@ export function NuxSpace({ eng, open }: { eng: EngineView; open: (t: string) => 
   return (
     <div className="hud page">
       <div className="hud-bg" aria-hidden />
-      <PageTop page="nux" title="NUX Space" sub={<>오늘 거래일 글 {int(today.length)}개 · 최근 1시간 {int(lastHour)}개</>} />
+      <PageTop page="nux" title="커뮤니티" sub={<>오늘 거래일 글 {int(today.length)}개 · 최근 1시간 {int(lastHour)}개</>} />
 
       <div className="nux-grid">
         <section className="hud-panel nux-board">

@@ -52,6 +52,7 @@ import type { Bar, DailyBar, MarketState, NewsItem, Post } from './types';
 import { buildBrief, pubDayOf, publishTime, type Brief } from './brief';
 import { sens as presSens } from './president';
 import { buildMacro, type MacroView } from './macro';
+import { isMajorNews, newsMagnitude } from './newsLevel';
 
 export interface Meta {
   version: number;
@@ -195,15 +196,71 @@ export interface ChartMarker {
 }
 
 const KST = 9 * HOUR;
+
+/** 저장된 기사 불러오기: 달별 묶음 + 예전 방식(한 덩어리)도 합친다 */
+async function loadNews(kv: KV): Promise<{ items: NewsItem[]; counts: Record<string, number>; legacy: boolean }> {
+  const months = (await kv.get<string[]>('newsMonths')) ?? [];
+  const parts = await Promise.all(months.map((m) => kv.get<NewsItem[]>(`news:${m}`)));
+  const counts: Record<string, number> = {};
+  const seen = new Set<string>();
+  const items: NewsItem[] = [];
+  months.forEach((m, k) => {
+    const arr = parts[k] ?? [];
+    counts[m] = arr.length;
+    for (const n of arr) if (!seen.has(n.id)) (seen.add(n.id), items.push(n));
+  });
+  const old = (await kv.get<NewsItem[]>('news')) ?? [];
+  for (const n of old) if (!seen.has(n.id)) (seen.add(n.id), items.push(n));
+  items.sort((a, b) => b.time - a.time);
+  return { items, counts, legacy: old.length > 0 };
+}
 const FULL_CATCHUP_BARS = (7 * DAY) / BAR_MS;
 /** 커뮤니티 글은 지금 거래일 게시판 시작부터 채운다. 연휴가 길어도 최대 사흘치만 */
 const COMMUNITY_MAX_BARS = (3 * DAY) / BAR_MS;
 /** 거래일이 바뀌면 지난 게시판에서 남기는 베스트 글 수 */
 const BEST_KEEP = 20;
 const KEEP_5M = 7 * DAY;
-/** 기사·글 보관 개수. 다시 접속해도 지난 기사와 댓글이 남도록 넉넉히 둔다 */
-export const NEWS_KEEP = 3000;
+/** 커뮤니티 글 보관 개수. 기사는 모두 보관한다 (하루 25건 안팎, 1년 약 2~3MB) */
 export const POSTS_KEEP = 3000;
+
+/** 기사 저장 묶음: 한국 시각 기준 달 (YYYY-MM). 저장할 때 바뀐 달만 다시 쓴다 */
+export function newsMonth(t: number): string {
+  const k = new Date(t + 9 * 3600_000);
+  return `${k.getUTCFullYear()}-${String(k.getUTCMonth() + 1).padStart(2, '0')}`;
+}
+
+/** 지난 리포트 목록 한 줄 */
+export interface BriefEntry {
+  day: string;
+  session: string;
+  publishedAt: number;
+  close: number;
+  chg: number;
+  line: string;
+}
+
+/** 뉴스 탭 찾기 조건 */
+export interface NewsQuery {
+  /** all: 전체, major: 시장 영향이 큰 기사(isMajorNews), breaking: 속보(중요도 3) */
+  level?: 'all' | 'major' | 'breaking';
+  category?: NewsItem['category'] | null;
+  ticker?: string | null;
+  q?: string;
+  /** 이 시각 이후 기사만 */
+  since?: number | null;
+  sort?: 'time' | 'impact';
+  limit?: number;
+}
+
+export interface NewsPage {
+  items: NewsItem[];
+  /** 조건에 맞는 전체 기사 수 */
+  total: number;
+  more: boolean;
+  /** 보관 중인 전체 기사 수와 가장 오래된 기사 시각 */
+  stored: number;
+  since: number | null;
+}
 
 /**
  * 공용 세계: 시드와 시작 시각을 모두 고정한다. 시장은 (시드, 시작 시각)으로 완전히 정해지므로
@@ -252,8 +309,13 @@ export class Engine {
   private dirty = false;
   /** 현재 바가 시작될 때의 상태 (저장용: 다시 열면 현재 바부터 같은 결과로 다시 계산) */
   private baseState: MarketState | null = null;
-  /** 발행된 모닝 브리핑 (발행일 → 리포트). 기사가 보관 한도로 밀려나도 리포트는 남는다 */
+  /** 발행된 마켓 리포트 (거래일 → 리포트). 모두 남긴다 */
   briefs: Record<string, Brief> = {};
+  briefsDirty = false;
+  /** 달별로 마지막에 저장한 기사 수 */
+  savedMonths: Record<string, number> = {};
+  /** 예전 방식(최근 기사 한 덩어리)으로 저장돼 있던 기사를 옮기는 중 */
+  private legacyNews = false;
 
   private constructor(
     private kv: KV,
@@ -293,11 +355,19 @@ export class Engine {
         kv.get<Account>('account'),
         kv.get<Bars5>('bars5'),
         kv.get<Daily>('daily'),
-        kv.get<NewsItem[]>('news'),
+        loadNews(kv),
         kv.get<Post[]>('posts'),
       ]);
-      e = new Engine(kv, meta!, state!, account ?? newAccount(opts.now), bars5 ?? emptyBars5(), daily ?? emptyDaily(), news ?? [], posts ?? []);
+      e = new Engine(kv, meta!, state!, account ?? newAccount(opts.now), bars5 ?? emptyBars5(), daily ?? emptyDaily(), news.items, posts ?? []);
+      e.savedMonths = news.counts;
+      e.legacyNews = news.legacy;
       e.briefs = (await kv.get<Record<string, Brief>>('briefs')) ?? {};
+      // 예전 아침 발행 리포트(발행일 ≠ 요약 거래일)는 장 마감 리포트로 다시 만든다
+      for (const [k, b] of Object.entries(e.briefs))
+        if (b.day !== b.session || !b.next) {
+          delete e.briefs[k];
+          e.briefsDirty = true;
+        }
     }
     e.advance(opts.now, opts.onProgress);
     // 처음 만든 세계는 '자리 비운 사이' 요약을 보여 주지 않는다
@@ -396,9 +466,9 @@ export class Engine {
       president: { fatigue: p?.fatigue ?? 0, threats: p?.threats.length ?? 0, sens: p ? presSens(p) : 1 },
     });
     if (brief) {
+      // 지난 리포트는 모두 남긴다 (하나에 10KB 안팎, 1년 약 2.5MB)
       this.briefs[day] = brief;
-      const keys = Object.keys(this.briefs).sort();
-      for (const k of keys.slice(0, Math.max(0, keys.length - 60))) delete this.briefs[k];
+      this.briefsDirty = true;
       this.dirty = true;
     }
     return brief;
@@ -409,12 +479,17 @@ export class Engine {
     return buildMacro(this.state, this.news, now);
   }
 
-  /** 모닝 브리핑 (day가 없으면 가장 최근) */
-  brief(day: string | null, now: number): { days: string[]; brief: Brief | null } {
+  /** 마켓 리포트 (day가 없으면 가장 최근) + 지난 리포트 목록 */
+  brief(day: string | null, now: number): { days: string[]; brief: Brief | null; list: BriefEntry[] } {
     const days = this.briefDays(now);
     const d = day && days.includes(day) ? day : days[0];
-    if (!d) return { days, brief: null };
-    return { days, brief: this.briefs[d] ?? this.makeBrief(d) };
+    const brief = d ? (this.briefs[d] ?? this.makeBrief(d)) : null;
+    const list: BriefEntry[] = [];
+    for (const k of days) {
+      const b = this.briefs[k] ?? this.makeBrief(k);
+      if (b) list.push({ day: b.day, session: b.session, publishedAt: b.publishedAt, close: b.index.close, chg: b.index.chg, line: b.summary[0] ?? '' });
+    }
+    return { days, brief, list };
   }
 
   private onBarStart(res: BarResult) {
@@ -492,7 +567,7 @@ export class Engine {
       if (ready.length) {
         this.pendingNews = this.pendingNews.filter((n) => n.time > now);
         ready.sort((a, b) => a.time - b.time);
-        this.news = [...ready.reverse(), ...this.news].slice(0, NEWS_KEEP);
+        this.news.unshift(...ready.reverse());
         this.dirty = true;
         this.outNews.push(...ready);
       }
@@ -951,11 +1026,62 @@ export class Engine {
       this.kv.set('account', this.account),
       this.kv.set('bars5', this.bars5),
       this.kv.set('daily', this.daily),
-      this.kv.set('news', this.news.filter((n) => n.time < curStart).slice(0, NEWS_KEEP)),
+      this.saveNews(curStart),
       this.kv.set('posts', this.posts.filter((p) => p.time < curStart).slice(0, POSTS_KEEP)),
-      this.kv.set('briefs', this.briefs),
+      this.briefsDirty ? this.kv.set('briefs', this.briefs).then(() => void (this.briefsDirty = false)) : Promise.resolve(),
     ]);
     this.dirty = false;
+  }
+
+  /** 기사는 달마다 따로 저장하고, 기사 수가 바뀐 달만 다시 쓴다 */
+  private async saveNews(curStart: number): Promise<void> {
+    const months = new Map<string, NewsItem[]>();
+    for (const n of this.news) {
+      if (n.time >= curStart) continue;
+      const m = newsMonth(n.time);
+      let arr = months.get(m);
+      if (!arr) months.set(m, (arr = []));
+      arr.push(n);
+    }
+    const writes: Promise<void>[] = [];
+    const counts: Record<string, number> = {};
+    for (const [m, arr] of months) {
+      counts[m] = arr.length;
+      if (this.savedMonths[m] !== arr.length) writes.push(this.kv.set(`news:${m}`, arr));
+    }
+    await Promise.all(writes);
+    await this.kv.set('newsMonths', Object.keys(counts).sort());
+    // 예전 방식(최근 3000건 한 덩어리)은 옮겼으니 비운다
+    if (this.legacyNews) {
+      await this.kv.set('news', []);
+      this.legacyNews = false;
+    }
+    this.savedMonths = counts;
+  }
+
+  /** 뉴스 탭: 보관한 모든 기사에서 찾기 (최신 먼저, sort=impact면 영향 큰 순) */
+  newsPage(qy: NewsQuery, now: number): NewsPage {
+    const level = qy.level ?? 'all';
+    const q = qy.q?.trim().toLowerCase() ?? '';
+    const limit = qy.limit ?? 60;
+    const items: NewsItem[] = [];
+    let total = 0;
+    for (const n of this.news) {
+      if (n.time > now) continue;
+      if (qy.since != null && n.time < qy.since) break;
+      if (level === 'major' ? !isMajorNews(n) : level === 'breaking' && n.importance < 3) continue;
+      if (qy.category && n.category !== qy.category) continue;
+      if (qy.ticker && !n.tickers.includes(qy.ticker) && !(qy.ticker in n.impact)) continue;
+      if (q && !n.headline.toLowerCase().includes(q) && !n.body.toLowerCase().includes(q) && !n.source.toLowerCase().includes(q)) continue;
+      total++;
+      if (qy.sort === 'impact' || items.length < limit) items.push(n);
+    }
+    if (qy.sort === 'impact') {
+      items.sort((a, b) => newsMagnitude(b) - newsMagnitude(a) || b.time - a.time);
+      items.length = Math.min(items.length, limit);
+    }
+    const last = this.news[this.news.length - 1];
+    return { items, total, more: items.length < total, stored: this.news.length, since: last ? last.time : null };
   }
 
   needsSave(): boolean {

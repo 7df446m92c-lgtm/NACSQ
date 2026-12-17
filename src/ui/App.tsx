@@ -1,4 +1,4 @@
-// 화면: 메인 퀀트 터미널(#/), 실시간 순위(#/rank), 히트맵(#/map), 골라보기(#/screen), NUX Space(#/nux), 캘린더(#/cal), 리포트(#/brief), 매크로(#/macro), 종목 상세(#/s/티커).
+// 화면: 메인 퀀트 터미널(#/), 실시간 순위(#/rank), 히트맵(#/map), 골라보기(#/screen), 뉴스(#/news), 커뮤니티(#/nux), 캘린더(#/cal), 리포트(#/brief), 매크로(#/macro), 종목 상세(#/s/티커).
 // 매매(주문·계좌)는 이번 버전에서 화면에서 뺐다. 엔진과 컴포넌트(OrderPanel·AccountPanel)는 남겨 두고 다듬은 뒤 다시 붙인다.
 import { useCallback, useEffect, useState } from 'react';
 import type { NewsItem } from '../engine/types';
@@ -9,6 +9,7 @@ import { Loading } from './components/Loading';
 import { Terminal } from './term/Terminal';
 import { TossStock, AlertWatcher } from './toss/TossStock';
 import { NuxSpace } from './hud/NuxSpace';
+import { NewsPage } from './hud/NewsPage';
 import { NuxCalendar } from './hud/NuxCalendar';
 import { Ranking } from './hud/Ranking';
 import { Heatmap } from './hud/Heatmap';
@@ -28,9 +29,9 @@ function readRoute(): string | null {
   return t && t in TICKER_INDEX ? t : null;
 }
 
-type Top = 'main' | 'rank' | 'map' | 'screen' | 'nux' | 'cal' | 'brief' | 'macro';
+type Top = 'main' | 'rank' | 'map' | 'screen' | 'news' | 'nux' | 'cal' | 'brief' | 'macro';
 function readPage(): Top {
-  const m = /^#\/(rank|map|screen|nux|cal|brief|macro)/.exec(location.hash);
+  const m = /^#\/(rank|map|screen|news|nux|cal|brief|macro)/.exec(location.hash);
   return (m?.[1] as Top) ?? 'main';
 }
 
@@ -87,6 +88,8 @@ export function App() {
     <NewsOpen.Provider value={openNews}>
       {ticker ? (
         <TossStock eng={eng} ticker={ticker} back={back} open={open} />
+      ) : page === 'news' ? (
+        <NewsPage eng={eng} open={open} />
       ) : page === 'nux' ? (
         <NuxSpace eng={eng} open={open} />
       ) : page === 'rank' ? (

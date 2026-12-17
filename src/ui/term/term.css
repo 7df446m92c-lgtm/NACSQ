@@ -613,29 +613,9 @@ body {
   top: 34px;
   left: 6px;
   z-index: 2;
-  display: flex;
-  gap: 4px;
-  align-items: center;
-  font-size: 11px;
-  color: var(--muted);
-}
-.rg-zoom button {
-  width: 26px;
-  height: 26px;
-  border: 1px solid var(--edge-hi);
-  background: var(--panel);
-  color: var(--text);
-  border-radius: 5px;
-  cursor: pointer;
-  font: inherit;
-  font-size: 14px;
-  line-height: 1;
-}
-.rg-zoom button:hover {
-  border-color: var(--orange);
-}
-.rg-zoom span {
-  margin-left: 4px;
+  pointer-events: none;
+  font-size: 10px;
+  color: var(--dim-2, #6f6684);
 }
 .rg-e {
   stroke: rgba(176, 160, 214, 0.14);
@@ -983,15 +963,26 @@ body {
   color: var(--dim-2);
 }
 
-/* 출력 로그 */
+/* 뉴스 로그: 줄이 중간에 잘리지 않게 개수로 자른다 */
 .tm-out {
   font-size: 11px;
-  max-height: 290px;
-  overflow: hidden;
+}
+.tm-out-more {
+  display: block;
+  margin-top: 8px;
+  padding-top: 8px;
+  border-top: 1px solid var(--edge);
+  color: var(--muted);
+  font-size: 11px;
+  text-decoration: none;
+  text-align: right;
+}
+.tm-out-more:hover {
+  color: var(--orange);
 }
 .tm-out div {
   display: grid;
-  grid-template-columns: 38px 46px 78px 1fr auto;
+  grid-template-columns: 38px 46px 92px minmax(0, 1fr) auto;
   gap: 8px;
   padding: 2px 0;
   white-space: nowrap;
@@ -1197,10 +1188,21 @@ body {
     margin-top: 4px;
   }
   .tm-out div {
-    grid-template-columns: 38px 44px 1fr auto;
+    grid-template-columns: 38px 44px minmax(0, 1fr);
+    gap: 1px 8px;
+    padding: 4px 0;
+    white-space: normal;
+    align-items: start;
   }
   .tm-out .src {
     display: none;
+  }
+  .tm-out .txt {
+    overflow: visible;
+    line-height: 1.45;
+  }
+  .tm-out div > span:last-child:not(.txt) {
+    grid-column: 3;
   }
   .tm-status span:nth-child(n + 4):not(:last-child) {
     display: none;

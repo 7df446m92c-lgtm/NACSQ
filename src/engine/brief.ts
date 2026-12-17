@@ -1,17 +1,17 @@
-// NUCA 모닝 브리핑: 매 거래일 아침(뉴욕 05:00 = 한국 19:00 무렵, 정규장 개장 전) 발행하는 시장 리포트.
-// 현실의 증권사·커뮤니티 브리핑 자료(전일 요약 → 공포·탐욕/변동성 → 밤사이 타임라인 → 오늘의 소식 → 개별 기업 → 주요 일정) 순서를 따르되,
+// 마켓 리포트: 매 거래일 정규장 마감 30분 뒤(뉴욕 16:30 = 한국 06:30 무렵, 서머타임엔 05:30) 그날 장을 요약해 발행한다.
+// 현실의 증권사·커뮤니티 마감 시황(오늘 요약 → 공포·탐욕/변동성 → 장중 타임라인 → 주요 소식 → 개별 기업 → 다음 거래일 일정) 순서를 따르되,
 // NUCA 세계관에 맞게 대통령(렉스 홀컴) 리버티 피드 요약과 원자재(VIB·UNO)를 넣었다.
 // 엔진이 가진 일봉·5분봉·뉴스·일정만으로 만든다. 같은 날 리포트는 어느 기기에서 열어도 같다.
 
 import { COMPANIES, N, SECTORS, SECTOR_LIST, type SectorCode } from './data/companies';
 import { INDEX_NAME } from './data/world';
 import { PRESIDENT } from './data/president';
-import { DAY, addDays, dow, etToUtc, isTradingDay, parseYmd, regularCloseMin, ymdKey, REG_OPEN_MIN, type YMD } from './calendar';
+import { addDays, dow, etToUtc, isTradingDay, parseYmd, regularCloseMin, ymdKey, REG_OPEN_MIN, type YMD } from './calendar';
 import { eventsBetween, type CalEvent } from './events';
 import type { Bar, DailyBar, NewsItem } from './types';
 
-/** 발행 시각: 뉴욕 05:00 (정규장 4시간 30분 전) */
-export const BRIEF_MIN = 5 * 60;
+/** 발행 시각: 정규장 마감 30분 뒤 */
+export const BRIEF_AFTER_CLOSE_MIN = 30;
 
 export interface BriefMove {
   ticker: string;
@@ -22,10 +22,12 @@ export interface BriefMove {
 }
 
 export interface Brief {
-  /** 발행일 (뉴욕 날짜. 한국 날짜와 같다) */
+  /** 리포트 날짜 = 요약하는 거래일 (뉴욕 날짜) */
   day: string;
-  /** 요약하는 거래일 */
+  /** 요약하는 거래일 (day와 같다) */
   session: string;
+  /** 다음 거래일 (일정 소개용) */
+  next: string;
   publishedAt: number;
   index: { name: string; close: number; prev: number; chg: number; open: number; high: number; low: number; spark: number[]; hi52: number; lo52: number };
   breadth: { up: number; down: number; flat: number };
@@ -62,7 +64,8 @@ export interface BriefInput {
 }
 
 export function publishTime(day: string): number {
-  return etToUtc(parseYmd(day), BRIEF_MIN);
+  const d = parseYmd(day);
+  return etToUtc(d, regularCloseMin(d) + BRIEF_AFTER_CLOSE_MIN);
 }
 
 function nextTradingDay(d: YMD): YMD {
@@ -71,9 +74,16 @@ function nextTradingDay(d: YMD): YMD {
   return x;
 }
 
-/** 거래일 T의 리포트 발행일 (다음 거래일) */
+/** 거래일 T의 리포트 날짜 (그날 장 마감 직후 발행하므로 T 그대로) */
 export function pubDayOf(session: string): string {
-  return ymdKey(nextTradingDay(parseYmd(session)));
+  return session;
+}
+
+/** 이전 거래일 */
+function prevTradingDay(d: YMD): YMD {
+  let x = addDays(d, -1);
+  for (let k = 0; k < 10 && !isTradingDay(x); k++) x = addDays(x, -1);
+  return x;
 }
 
 const pct = (a: number, b: number) => (b ? (a / b - 1) * 100 : 0);
@@ -129,12 +139,12 @@ function indexImpact(n: NewsItem): number {
 const KIND_ORDER: Record<string, number> = { rate: 0, president: 1, macro: 2, earnings: 3, commodity: 4, company: 5, conference: 6, minutes: 7 };
 
 export function buildBrief(pubDay: string, inp: BriefInput): Brief | null {
-  const pub = parseYmd(pubDay);
-  const publishedAt = etToUtc(pub, BRIEF_MIN);
-  // 요약할 거래일 = 발행일 이전 마지막 거래일
-  let s = addDays(pub, -1);
-  for (let k = 0; k < 10 && !isTradingDay(s); k++) s = addDays(s, -1);
-  const session = ymdKey(s);
+  const s = parseYmd(pubDay);
+  if (!isTradingDay(s)) return null;
+  const publishedAt = publishTime(pubDay);
+  const session = pubDay;
+  const nx = nextTradingDay(s);
+  const prevPub = publishTime(ymdKey(prevTradingDay(s)));
   const ix = inp.indexDaily.findIndex((d) => d.day === session);
   if (ix < 1) return null;
   const closes = inp.indexDaily.slice(0, ix + 1).map((d) => d.c);
@@ -196,10 +206,8 @@ export function buildBrief(pubDay: string, inp: BriefInput): Brief | null {
   const fg = fearGreedAt(closes, closes.length - 1, breadth, nvx, nvxAvg);
   const fgPrev = fearGreedAt(closes, closes.length - 2, 0.5, nvxPrev, nvxAvg).score;
 
-  // 뉴스 창: 거래일 정규장 개장 ~ 발행 (주말이면 더 길다)
-  const from = open;
-  const inWin = inp.news.filter((n) => n.time >= from && n.time < publishedAt && n.category !== 'market' && n.category !== 'system');
-  const prevPub = etToUtc(s, BRIEF_MIN);
+  // 뉴스 창: 지난 리포트 발행 ~ 이번 발행 (밤사이·프리마켓·정규장. 주말·연휴면 더 길다)
+  const inWin = inp.news.filter((n) => n.time >= prevPub && n.time < publishedAt && n.category !== 'market' && n.category !== 'system');
   const presPosts = inp.news.filter((n) => n.category === 'politics' && n.time >= prevPub && n.time < publishedAt).sort((a, b) => a.time - b.time);
   const maxImp = (n: NewsItem) => Object.entries(n.impact).reduce((m, [t, v]) => (t === 'VIB' || t === 'UNO' ? m : Math.max(m, Math.abs(v))), 0);
   const score = (n: NewsItem) => n.importance * 2 + Math.abs(indexImpact(n)) * 8 + maxImp(n) / 2 + (n.category === 'politics' && n.importance >= 2 ? 1 : 0);
@@ -229,10 +237,9 @@ export function buildBrief(pubDay: string, inp: BriefInput): Brief | null {
     .slice(0, 14);
   const commodity = inWin.filter((n) => n.category === 'commodity' || n.category === 'arc').sort((a, b) => b.time - a.time).slice(0, 6);
 
-  // 일정: 발행일 뉴욕 04:00 ~ 다음 날 04:00 (한국 18:00 ~ 다음 날 18:00 무렵)
-  const dayFrom = etToUtc(pub, 4 * 60);
-  const todayEv = eventsBetween(dayFrom, dayFrom + DAY).filter((e) => e.importance >= 2 || e.kind === 'earnings');
-  const mon = addDays(pub, dow(pub) === 0 ? -6 : 1 - dow(pub));
+  // 일정: 지금부터 다음 거래일 장 마감까지 (애프터마켓 실적·다음 날 지표·실적)
+  const todayEv = eventsBetween(publishedAt, etToUtc(nx, regularCloseMin(nx) + 60)).filter((e) => e.importance >= 2 || e.kind === 'earnings');
+  const mon = addDays(nx, dow(nx) === 0 ? -6 : 1 - dow(nx));
   const weekEv = eventsBetween(etToUtc(mon, 0), etToUtc(addDays(mon, 5), 0));
   const names = (es: CalEvent[]) => es.map((e) => (e.kind === 'earnings' ? COMPANIES.find((c) => c.ticker === e.tickers[0])?.name ?? e.tickers[0] : e.title));
   const uniq = (xs: string[]) => [...new Set(xs)];
@@ -265,6 +272,7 @@ export function buildBrief(pubDay: string, inp: BriefInput): Brief | null {
   return {
     day: pubDay,
     session,
+    next: ymdKey(nx),
     publishedAt,
     index: { name: INDEX_NAME, close: today.c, prev, chg, open: today.o, high: today.h, low: today.l, spark, hi52: Math.max(...closes.slice(-252)), lo52: Math.min(...closes.slice(-252)) },
     breadth: { up, down, flat: moves.length - up - down },
