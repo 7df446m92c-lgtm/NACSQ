@@ -1,9 +1,10 @@
-// 매크로 탭: 지금 NUCA 시장에 걸려 있는 큰 흐름 (세계관 아크, 대통령 위협, 금리·지표 일정, 과거 큰 사건).
+// 매크로 탭: 지금 NUCA 시장에 걸려 있는 큰 흐름 (세계관 아크, 대통령 정책·진행 중인 일, 정상회의, 금리·지표 일정, 과거 큰 사건).
 // 저장하지 않고 상태와 뉴스로 그때그때 만든다.
 
 import { ACTIVE_ARCS, DORMANT_ARCS, STAGES, type ArcImpact } from './data/arcsInfo';
 import { COMPANIES, TICKER_INDEX } from './data/companies';
-import { PARTNERS, PRESIDENT } from './data/president';
+import { PRESIDENT } from './data/president';
+import { pendingLabel, type PendingKind } from './president';
 import { HISTORY_EVENTS } from './data/world';
 import { DAY } from './calendar';
 import { eventsBetween, type CalEvent } from './events';
@@ -29,8 +30,8 @@ export interface ArcView {
   past: { branch: string; time: number }[];
 }
 
-export interface ThreatView {
-  kind: 'tariff' | 'mega' | 'fed' | 'company';
+export interface PendingView {
+  kind: PendingKind;
   label: string;
   detail: string;
 }
@@ -42,7 +43,9 @@ export interface MacroView {
   upcoming: CalEvent[];
   /** 최근 거시 뉴스 */
   macroNews: NewsItem[];
-  president: { name: string; threats: ThreatView[]; numb: string; posts: NewsItem[] };
+  president: { name: string; pending: PendingView[]; approval: number; mood: string; posts: NewsItem[] };
+  /** 3주 안의 정상회의 (개막 기준) */
+  summits: CalEvent[];
   arcs: ArcView[];
   dormant: { name: string; hint: string; tickers: string[] }[];
   history: { title: string; grade: string; start: string; summary: string }[];
@@ -73,18 +76,9 @@ export function buildMacro(state: MarketState, news: NewsItem[], now: number): M
   });
 
   const p = state.president;
-  const threats: ThreatView[] = (p?.threats ?? []).map((th) => {
-    if (th.kind === 'company') return { kind: th.kind, label: `${nameOf(th.target)} 저격`, detail: '대통령이 특정 기업을 공개 비판한 상태' };
-    if (th.kind === 'fed') return { kind: th.kind, label: `${PRESIDENT.chairNick} 압박`, detail: '금리 인하 요구와 의장 교체 위협' };
-    const pt = PARTNERS.find((x) => x.key === th.target);
-    return {
-      kind: th.kind,
-      label: `${pt?.short ?? th.target} ${th.kind === 'mega' ? '초대형 관세' : '관세'} 위협`,
-      detail: pt ? `${pt.goods}. 타격: ${pt.hit.map(nameOf).join('·')}` : '',
-    };
-  });
-  const fatigue = p?.fatigue ?? 0;
-  const numb = fatigue >= 6 ? '시장이 대통령 말에 많이 무뎌졌다' : fatigue >= 3 ? '반응이 조금씩 무뎌지는 중' : '말 한마디에 크게 반응하는 시기';
+  const pending: PendingView[] = (p?.pending ?? []).map((x) => ({ kind: x.kind, ...pendingLabel(x) }));
+  const approval = p?.approval ?? PRESIDENT.approval;
+  const mood = approval >= 58 ? '지지율 높음. 법안 통과 가능성이 큰 시기' : approval >= 48 ? '지지율 무난. 의회와 줄다리기' : '지지율 낮음. 법안이 막힐 수 있다';
 
   const ev = eventsBetween(now, now + 21 * DAY);
   const upcoming = ev.filter((e) => (e.kind === 'macro' || e.kind === 'rate' || e.kind === 'minutes' || e.kind === 'commodity') && e.importance >= 2).slice(0, 10);
@@ -95,7 +89,8 @@ export function buildMacro(state: MarketState, news: NewsItem[], now: number): M
     nextRate,
     upcoming,
     macroNews: news.filter((n) => n.time <= now && n.category === 'macro').slice(0, 8),
-    president: { name: PRESIDENT.name, threats, numb, posts: news.filter((n) => n.time <= now && n.category === 'politics').slice(0, 5) },
+    president: { name: PRESIDENT.name, pending, approval, mood, posts: news.filter((n) => n.time <= now && n.category === 'politics').slice(0, 5) },
+    summits: ev.filter((e) => e.kind === 'summit' && e.phase === 'open'),
     arcs,
     dormant: DORMANT_ARCS,
     history: HISTORY_EVENTS.filter((h) => h.grade !== 'B').reverse().map((h) => ({ title: h.title, grade: h.grade, start: h.start, summary: h.summary })),

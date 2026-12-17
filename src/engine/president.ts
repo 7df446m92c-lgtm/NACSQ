@@ -1,113 +1,117 @@
-// NUCA 대통령 렉스 홀컴의 리버티 피드 글이 시장을 흔드는 엔진.
-// 근거와 규칙은 data/president.ts 머리 주석(트럼프 2기 시장 영향 자료조사)을 따른다.
+// NUCA 대통령 브리짓 스트랜드의 성명·연설과 정상회의가 시장을 움직이는 엔진.
+// 인물·규칙은 data/president.ts 머리 주석을 따른다.
 //
 // 바(5분)마다:
-// 1) 일정(연설·정상회담 등, events.ts의 'president')이 오면 발언을 낸다.
-// 2) 진행 중인 위협(관세·의장 압박·기업 저격)의 결말 시각이 오면 후퇴/강행/뒤집기 글을 낸다.
-// 3) 시각대 가중(새벽·이른 아침·주말에도 글이 많다)을 준 포아송 과정으로 새 글을 낸다.
-// 4) 지수가 크게 빠진 날은 "남 탓", 신고가 근처면 "자랑" 글.
-// 같은 시드·같은 바면 언제 계산해도 같은 글이 나온다.
+// 1) 일정(연설·회견, events.ts의 'president')이 오면 성명을 낸다.
+// 2) 정상회의(events.ts의 'summit')는 개막 날 기대, 폐막 날 결과(합의·예상대로·불발)를 낸다.
+// 3) 진행 중인 일(의회 표결·감사·테러 대응·건강 브리핑)의 결말 시각이 오면 결과를 낸다.
+// 4) 업무 시간에 몰린 포아송 과정으로 새 성명을 낸다. SNS가 없어 새벽·주말 글은 드물다.
+// 같은 시드·같은 바면 언제 계산해도 같은 결과가 나온다.
 
 import { shortName } from './data/nicknames';
 import { COMPANIES, TICKER_INDEX } from './data/companies';
 import {
-  BLAME_LOW,
-  BRAG_HIGH,
-  BUY_CALL,
-  COMPANY_ATTACK,
-  COMPANY_PRAISE,
-  COMPANY_TURN,
-  DEAL_OPTIMISM,
-  FED_ATTACK,
-  FED_FIRE,
-  FED_WALKBACK,
-  GEO_POSTS,
+  AUDITS,
+  AUDIT_CLEAR,
+  AUDIT_FINE,
+  BILL_AMEND,
+  BILL_FAIL,
+  BILL_PASS,
+  CHIRAL_LINKS,
+  CONTRACTS,
+  DEMENS_ATTACK,
+  DEMENS_RESPONSE,
+  DIPLOMACY,
+  HEALTH_CANCEL,
+  HEALTH_OK,
+  HEALTH_TREAT,
+  LEADERS,
   NOISE,
-  PARTNERS,
+  POLICIES,
   PRESIDENT,
-  SECTOR_POSTS,
-  TARIFF_BACKDOWN,
-  TARIFF_ESCALATE,
-  TARIFF_MEGA,
-  TARIFF_THREAT,
-  type Partner,
+  SUMMITS,
+  leaderOf,
+  type Summit,
 } from './data/president';
 import { BAR_MS, DAY, HOUR, etWall } from './calendar';
-import { eventRng, eventsBetween } from './events';
+import { eventRng, eventsBetween, type CalEvent } from './events';
 import { emit, type EmitSpec, type NewsContext } from './news';
 import { Rng, strKey } from './rng';
 import type { MarketState, NewsItem } from './types';
 
-const STREAM_PRESIDENT = strKey('president');
+const STREAM_PRESIDENT = strKey('president-strand');
 const BARS_PER_DAY = DAY / BAR_MS;
-/** 둔감도 반감기 */
-const FATIGUE_HALF = 60 * DAY;
 
-export type ThreatKind = 'tariff' | 'mega' | 'fed' | 'company';
+export type PendingKind = 'bill' | 'audit' | 'demens' | 'health';
 
-export interface Threat {
+/** 발표 뒤 결말을 기다리는 일 */
+export interface Pending {
   id: number;
-  kind: ThreatKind;
-  /** 상대 (무역 상대 key 또는 티커) */
+  kind: PendingKind;
+  /** 업종 코드(법안), 티커(감사), 장소(테러), 'health' */
   target: string;
-  /** 처음 충격 (시장 전체 로그, 기업이면 그 종목) */
-  drop: number;
-  rate: number;
+  /** 이름 (법안 이름·장소) */
+  label: string;
+  /** 처음 충격 크기와 방향 */
+  move: number;
+  sign: 1 | -1;
   resolveAt: number;
-  /** 후퇴 전에 "지금 사라" 글을 이미 냈는지 */
-  teased?: boolean;
 }
 
 export interface PresidentState {
-  /** 반복 위협에 대한 시장 둔감도 (클수록 반응이 작다) */
-  fatigue: number;
-  threats: Threat[];
+  pending: Pending[];
   seq: number;
-  /** 마지막 남 탓 글을 낸 거래일 */
-  blameDay: string | null;
-  /** 최근 최고 지수와 마지막 자랑 시각 */
-  hi: number;
-  bragAt: number;
-  /** 마지막 초대형 관세 시각 */
-  megaAt: number;
+  /** 지지율 (%) */
+  approval: number;
+  /** 마지막 건강 이상설·테러 시각 (너무 잦지 않게) */
+  healthAt: number;
+  demensAt: number;
 }
 
-export function initPresident(level = 0): PresidentState {
-  return { fatigue: 3, threats: [], seq: 1, blameDay: null, hi: level, bragAt: 0, megaAt: 0 };
+export function initPresident(): PresidentState {
+  return { pending: [], seq: 1, approval: PRESIDENT.approval, healthAt: 0, demensAt: 0 };
 }
 
-/** 하루 평균 글 수 (평일 기준). 시장을 움직이는 글은 하루 0.3개 남짓 */
+/** 하루 평균 건수 (평일 기준) */
 const RATE = {
-  tariff: 0.035,
-  fed: 0.022,
-  attack: 0.035,
-  praise: 0.045,
-  deal: 0.022,
-  sector: 0.035,
-  geo: 0.02,
-  noise: 1.1,
+  policy: 0.03,
+  chiral: 0.011,
+  contract: 0.03,
+  audit: 0.012,
+  demens: 0.008,
+  health: 0.004,
+  diplomacy: 0.02,
+  noise: 0.22,
 };
 
-/** 뉴욕 시각대별 글 가중 (새벽 0~2시, 아침 6~9시가 많다). 평균이 1이 되게 맞춘다 */
-const HOUR_W = [2.2, 2.0, 1.2, 0.4, 0.3, 0.5, 1.6, 1.9, 1.8, 1.2, 1.0, 1.0, 0.9, 0.9, 1.0, 1.0, 0.9, 0.8, 0.8, 0.9, 1.0, 1.2, 1.5, 1.9];
+/** 뉴욕 시각대 가중: 공식 성명이라 업무 시간에 몰린다. 평균이 1이 되게 맞춘다 */
+const HOUR_W = [0.1, 0.05, 0.05, 0.05, 0.05, 0.1, 0.3, 0.8, 1.4, 1.8, 2.0, 2.0, 1.6, 1.8, 2.0, 1.9, 1.6, 1.2, 0.9, 1.1, 1.3, 0.8, 0.4, 0.2];
 const HOUR_SUM = HOUR_W.reduce((a, b) => a + b, 0) / 24;
 
 function hourWeight(t: number): number {
   const w = etWall(t);
   const base = HOUR_W[w.hh] / HOUR_SUM;
-  return w.dow === 0 || w.dow === 6 ? base * 0.6 : base;
+  return w.dow === 0 || w.dow === 6 ? base * 0.3 : base;
 }
 
-/** 둔감도 → 반응 배수 */
-export function sens(p: PresidentState): number {
-  return Math.max(0.4, 1 / (1 + 0.08 * p.fatigue));
+/** 받침에 맞는 조사 (영문·숫자로 끝나면 받침 있음으로 본다) */
+export function josa(word: string, pair: '이/가' | '을/를' | '와/과' | '은/는' | '으로/로'): string {
+  const ch = word.charCodeAt(word.length - 1);
+  const has = ch >= 0xac00 && ch <= 0xd7a3 ? (ch - 0xac00) % 28 !== 0 : true;
+  const rieul = ch >= 0xac00 && ch <= 0xd7a3 && (ch - 0xac00) % 28 === 8;
+  const [a, b] = pair.split('/');
+  if (pair === '으로/로') return word + (has && !rieul ? a : b);
+  // 와/과는 순서가 반대 (받침 없으면 와)
+  if (pair === '와/과') return word + (has ? b : a);
+  return word + (has ? a : b);
 }
-
-const fill = (tpl: string, v: Record<string, string | number>) => tpl.replace(/\{(\w+)\}/g, (_, k) => String(v[k] ?? ''));
-
-function partnerOf(key: string): Partner {
-  return PARTNERS.find((p) => p.key === key) ?? PARTNERS[0];
-}
+/** 문장 안의 {n}와 / {b}이 같은 자리를 받침에 맞게 채운다 */
+const fillJ = (tpl: string, v: Record<string, string | number>) =>
+  tpl.replace(/\{(\w+)\}(와|이|을|은)?/g, (_, k, j) => {
+    const w = String(v[k] ?? '');
+    if (!j) return w;
+    return josa(w, j === '와' ? '와/과' : j === '이' ? '이/가' : j === '을' ? '을/를' : '은/는');
+  });
 
 /** 시장 전체 충격 (베타 비례) + 종목별 덧셈 */
 function marketDirect(rng: Rng, move: number, extra: Record<string, number> = {}): Record<string, number> {
@@ -116,243 +120,284 @@ function marketDirect(rng: Rng, move: number, extra: Record<string, number> = {}
   for (const [t, a] of Object.entries(extra)) if (t in d) d[t] += a;
   return d;
 }
+function sectorDirect(rng: Rng, sector: string, move: number, out: Record<string, number> = {}): Record<string, number> {
+  for (const c of COMPANIES) if (c.sector === sector || c.sector2 === sector) out[c.ticker] = (out[c.ticker] ?? 0) + move * rng.range(0.7, 1.3);
+  return out;
+}
 
-const KERNEL_FAST = { J: 0.75, tau: 1.5 * HOUR, R: 0.1, tauR: 96 * HOUR };
-const KERNEL_STOCK = { J: 0.7, tau: 2 * HOUR, R: 0.15, tauR: 120 * HOUR };
+/** 공식 발표라 반응이 빠르고 되돌림이 적다 */
+const KERNEL_FIRM = { J: 0.8, tau: 2 * HOUR, R: 0.05, tauR: 120 * HOUR };
+const KERNEL_STOCK = { J: 0.7, tau: 2 * HOUR, R: 0.12, tauR: 120 * HOUR };
 
-function post(ctx: NewsContext, time: number, text: string, h: string, spec: Partial<EmitSpec>, bump = 0): NewsItem {
+function post(ctx: NewsContext, time: number, text: string, h: string, spec: Partial<EmitSpec>, bump = 0, source?: string): NewsItem {
   const st = ctx.state;
   if (bump) st.marketVol = Math.min(2.5, st.marketVol + bump);
   const big = Object.values(spec.direct ?? {}).reduce((m, a) => Math.max(m, Math.abs(a)), 0);
   const item = emit(ctx, {
     time,
     category: 'politics',
-    source: `${PRESIDENT.platform} · ${PRESIDENT.name}`,
-    headline: `홀컴 대통령 ${h}`,
-    body: `“${text}”\n— ${PRESIDENT.name} (${PRESIDENT.handle}), ${PRESIDENT.platform}`,
+    source: source ?? `${PRESIDENT.platform} · ${PRESIDENT.name}`,
+    headline: h.startsWith('[') || h.includes('스트랜드') ? h : `스트랜드 대통령 ${h}`,
+    body: `“${text}”\n— ${PRESIDENT.call}, ${PRESIDENT.office}`,
     certainty: '공식',
-    importance: big >= 0.02 || (spec.direct && Object.keys(spec.direct).length > 20 && big >= 0.009) ? 3 : big >= 0.006 ? 2 : 1,
-    kernel: KERNEL_FAST,
+    importance: big >= 0.04 || (spec.direct && Object.keys(spec.direct).length > 20 && big >= 0.009) ? 3 : big >= 0.006 ? 2 : 1,
+    kernel: KERNEL_FIRM,
     ...spec,
   });
   item.post = text;
   return item;
 }
 
-// ── 글 종류 ──
-function tariffThreat(ctx: NewsContext, rng: Rng, time: number, p: PresidentState, forceMega = false) {
-  const partner = rng.pick(PARTNERS);
-  const mega = forceMega || ((!p.megaAt || time - p.megaAt > 300 * DAY) && rng.chance(0.08));
-  const m = mega ? 1 : sens(p);
-  const rate = mega ? rng.pick([10, 15, 20]) : rng.pick([20, 25, 30, 35, 50]);
-  const move = -(mega ? rng.range(0.03, 0.05) : rng.range(0.006, 0.014)) * m;
-  const extra: Record<string, number> = {};
-  for (const t of partner.hit) extra[t] = -rng.range(0.01, 0.025) * m;
-  for (const t of partner.gain) extra[t] = rng.range(0.008, 0.02) * m;
-  const text = fill(rng.pick(mega ? TARIFF_MEGA : TARIFF_THREAT), { p: partner.name, g: partner.goods, r: rate });
-  post(
-    ctx,
+// ── 성명 종류 ──
+function policy(ctx: NewsContext, rng: Rng, time: number, p: PresidentState) {
+  const sp = rng.pick(POLICIES);
+  if (p.pending.some((x) => x.kind === 'bill' && x.label === sp.bill)) return;
+  const move = sp.sign * rng.range(0.01, 0.022);
+  post(ctx, time, sp.text, sp.h, { direct: sectorDirect(rng, sp.sector, move), industry: false });
+  p.pending.push({ id: p.seq++, kind: 'bill', target: sp.sector, label: sp.bill, move, sign: sp.sign, resolveAt: time + rng.range(8, 30) * DAY });
+}
+
+function chiralLink(ctx: NewsContext, rng: Rng, time: number) {
+  const l = rng.pick(CHIRAL_LINKS);
+  const d = sectorDirect(rng, 'CIV', rng.range(0.008, 0.016));
+  d.BRGS = (d.BRGS ?? 0) + rng.range(0.025, 0.05);
+  sectorDirect(rng, 'TEC', rng.range(0.003, 0.008), d);
+  post(ctx, time, l.text, `"${l.place} 카이랄망 연결"`, { direct: d, tags: [{ tag: '도시재건', I: 0.002 }], heat: { BRGS: 3 } });
+}
+
+function contract(ctx: NewsContext, rng: Rng, time: number) {
+  const c = rng.pick(COMPANIES);
+  const n = shortName(c.ticker, c.name);
+  const text = fillJ(rng.pick(CONTRACTS), { n, b: rng.pick([800, 1500, 3000, 5000]).toLocaleString('en-US') });
+  post(ctx, time, text, `"${josa(n, '와/과')} 연합 계약"`, { direct: { [c.ticker]: rng.range(0.015, 0.045) }, kernel: KERNEL_STOCK, heat: { [c.ticker]: 2 } });
+}
+
+/** 감사는 의혹이 잦은 회사에 몰린다 */
+const AUDIT_POOL = ['UMBR', 'WYLT', 'RDA', 'ARSK', 'TYRL', 'OSCP', 'APTS', 'INGT', 'SHRA', 'BLKM', 'CYDY'];
+function audit(ctx: NewsContext, rng: Rng, time: number, p: PresidentState) {
+  const t = rng.pick(AUDIT_POOL);
+  if (p.pending.some((x) => x.kind === 'audit' && x.target === t)) return;
+  const c = COMPANIES[TICKER_INDEX[t]];
+  const n = shortName(c.ticker, c.name);
+  const move = -rng.range(0.03, 0.07);
+  post(ctx, time, fillJ(rng.pick(AUDITS), { n }), `"${n} 특허장 감사" 지시`, { direct: { [t]: move }, kernel: KERNEL_STOCK, heat: { [t]: 3 } });
+  p.pending.push({ id: p.seq++, kind: 'audit', target: t, label: n, move, sign: -1, resolveAt: time + rng.range(10, 40) * DAY });
+}
+
+function demens(ctx: NewsContext, rng: Rng, time: number, p: PresidentState) {
+  if (time - p.demensAt < 40 * DAY) return;
+  p.demensAt = time;
+  const a = rng.pick(DEMENS_ATTACK);
+  const m = rng.range(0.004, 0.01);
+  const extra: Record<string, number> = { BRGS: -rng.range(0.04, 0.08) };
+  sectorDirect(rng, 'CIV', -m * 1.5, extra);
+  for (const t of ['HELX', 'TRAT', 'MLTC', 'ARSK']) extra[t] = (extra[t] ?? 0) + rng.range(0.01, 0.025);
+  emit(ctx, {
     time,
-    text,
-    mega ? `"모든 수입품에 ${rate}% 관세… 오늘은 해방의 날"` : `"${partner.short} ${partner.goods}에 ${rate}% 관세"`,
-    {
-      direct: marketDirect(rng, move, extra),
-      vib: partner.vib ? partner.vib * m : undefined,
-      uno: partner.uno ? partner.uno * m : undefined,
-      importance: mega ? 3 : undefined,
-      // 초대형 발표는 며칠에 걸쳐 빠진다
-      kernel: mega ? { J: 0.45, tau: 30 * HOUR, R: 0.1, tauR: 240 * HOUR } : KERNEL_FAST,
-      tags: mega ? [{ tag: '금융경색', I: 0.004 }] : undefined,
-    },
-    mega ? 0.6 : 0.12 * m,
-  );
-  p.fatigue += mega ? 3 : 1;
-  if (mega) p.megaAt = time;
-  p.threats.push({ id: p.seq++, kind: mega ? 'mega' : 'tariff', target: partner.key, drop: move, rate, resolveAt: time + (mega ? rng.range(4, 8) * DAY : rng.range(1.5, 12) * DAY) });
+    category: 'politics',
+    source: '브리지스 상황실',
+    headline: a.h,
+    body: `${a.where}이(가) 공격을 받아 일대 카이랄망 연결이 끊겼다. 브리지스는 복구 인력을 보냈다고 밝혔다.`,
+    certainty: '보도',
+    importance: 3,
+    direct: marketDirect(rng, -m, extra),
+    tags: [{ tag: '군사충돌', I: 0.003 }],
+    kernel: { J: 0.7, tau: 3 * HOUR, R: 0.2, tauR: 96 * HOUR },
+    heat: { BRGS: 4 },
+  });
+  ctx.state.marketVol = Math.min(2.5, ctx.state.marketVol + 0.15);
+  p.pending.push({ id: p.seq++, kind: 'demens', target: 'BRGS', label: a.where, move: -m, sign: -1, resolveAt: time + rng.range(3, 12) * HOUR });
 }
 
-function fedAttack(ctx: NewsContext, rng: Rng, time: number, p: PresidentState) {
-  if (p.threats.some((x) => x.kind === 'fed')) return;
-  const m = sens(p);
-  const fire = rng.chance(0.15);
-  const move = -(fire ? rng.range(0.01, 0.018) : rng.range(0.003, 0.007)) * m;
-  const extra: Record<string, number> = {};
-  for (const c of COMPANIES) if (c.sector === 'FIN' || c.sector2 === 'FIN') extra[c.ticker] = move * 0.6;
-  const text = fill(rng.pick(fire ? FED_FIRE : FED_ATTACK), { c: `${PRESIDENT.chairNick}` });
-  post(ctx, time, text, fire ? `"${PRESIDENT.chair} 의장 해임 검토"` : `"${PRESIDENT.chairNick}, 금리 당장 내려라"`, { direct: marketDirect(rng, move, extra) }, fire ? 0.2 : 0.05);
-  p.fatigue += fire ? 1.2 : 0.5;
-  if (fire || rng.chance(0.4)) p.threats.push({ id: p.seq++, kind: 'fed', target: 'chair', drop: move, rate: 0, resolveAt: time + rng.range(2, 8) * DAY });
+function health(ctx: NewsContext, rng: Rng, time: number, p: PresidentState) {
+  if (time - p.healthAt < 120 * DAY || p.pending.some((x) => x.kind === 'health')) return;
+  p.healthAt = time;
+  const move = -rng.range(0.005, 0.012);
+  emit(ctx, {
+    time,
+    category: 'politics',
+    source: '연합 기자단',
+    headline: rng.pick(HEALTH_CANCEL),
+    body: '대통령실은 이유를 밝히지 않았다. 지난 투병 이력 때문에 건강 이상설이 돌고 있다.',
+    certainty: '루머',
+    importance: 2,
+    direct: marketDirect(rng, move, { BRGS: -rng.range(0.01, 0.025) }),
+    kernel: KERNEL_FIRM,
+  });
+  p.pending.push({ id: p.seq++, kind: 'health', target: 'health', label: '건강 브리핑', move, sign: -1, resolveAt: time + rng.range(1, 3) * DAY });
 }
 
-function companyAttack(ctx: NewsContext, rng: Rng, time: number, p: PresidentState) {
-  const c = rng.pick(COMPANIES);
-  if (p.threats.some((x) => x.kind === 'company' && x.target === c.ticker)) return;
-  const move = -rng.range(0.03, 0.08) * Math.max(0.6, sens(p));
-  const text = fill(rng.pick(COMPANY_ATTACK), { n: shortName(c.ticker, c.name) });
-  post(ctx, time, text, `"${shortName(c.ticker, c.name)} 정조준"`, { direct: { [c.ticker]: move }, kernel: KERNEL_STOCK, heat: { [c.ticker]: 3 } });
-  if (rng.chance(0.35)) p.threats.push({ id: p.seq++, kind: 'company', target: c.ticker, drop: move, rate: 0, resolveAt: time + rng.range(5, 30) * DAY });
-}
-
-function companyPraise(ctx: NewsContext, rng: Rng, time: number) {
-  const c = rng.pick(COMPANIES);
-  const move = rng.range(0.015, 0.05);
-  const text = fill(rng.pick(COMPANY_PRAISE), { n: shortName(c.ticker, c.name), b: rng.pick([1000, 2000, 3000, 5000]).toLocaleString('en-US') });
-  post(ctx, time, text, `"${shortName(c.ticker, c.name)}는 위대한 기업"`, { direct: { [c.ticker]: move }, kernel: KERNEL_STOCK, heat: { [c.ticker]: 2 } });
-}
-
-function dealOptimism(ctx: NewsContext, rng: Rng, time: number, p: PresidentState) {
-  const partner = rng.pick(PARTNERS);
-  const move = rng.range(0.003, 0.008) * sens(p);
-  const text = fill(rng.pick(DEAL_OPTIMISM), { p: partner.name });
-  post(ctx, time, text, `"${partner.short}와 아주 생산적인 대화"`, { direct: marketDirect(rng, move) });
-}
-
-function sectorPolicy(ctx: NewsContext, rng: Rng, time: number) {
-  const sp = rng.pick(SECTOR_POSTS);
-  const direct: Record<string, number> = {};
-  for (const c of COMPANIES) if (c.sector === sp.sector || c.sector2 === sp.sector) direct[c.ticker] = sp.sign * rng.range(0.01, 0.022);
-  post(ctx, time, sp.text, sp.h, { direct, industry: false });
-}
-
-function geoPost(ctx: NewsContext, rng: Rng, time: number) {
-  const g = rng.pick(GEO_POSTS);
-  const direct: Record<string, number> = {};
-  for (const c of COMPANIES) if (c.sector === g.sector) direct[c.ticker] = g.sign * rng.range(0.008, 0.02);
-  post(ctx, time, g.text, g.h, { direct, vib: g.vib, uno: g.uno, tags: g.sign > 0 ? [{ tag: '군사충돌', I: 0.003 }] : undefined });
+function diplomacy(ctx: NewsContext, rng: Rng, time: number) {
+  const l = rng.pick(LEADERS.filter((x) => x.key !== 'cis' && x.key !== 'talokan'));
+  const text = fillJ(rng.pick(DIPLOMACY), { l: l.name, t: l.title, nation: l.nation });
+  const d: Record<string, number> = {};
+  for (const t of l.tickers) d[t] = rng.range(0.004, 0.012);
+  post(ctx, time, text, `${l.nation} ${l.name} ${josa(l.title, '와/과')} 통화`, { direct: d, vib: l.vib ? -l.vib * 0.3 : undefined });
 }
 
 function noise(ctx: NewsContext, rng: Rng, time: number) {
   const n = rng.pick(NOISE);
-  const item = post(ctx, time, fill(n.text, { c: PRESIDENT.chairNick }), fill(n.h, { c: PRESIDENT.chairNick }), {});
+  const item = post(ctx, time, n.text, n.h, {});
   item.importance = 1;
 }
 
-// ── 위협의 결말 ──
-function resolve(ctx: NewsContext, rng: Rng, th: Threat, p: PresidentState) {
-  const time = th.resolveAt;
-  if (th.kind === 'tariff' || th.kind === 'mega') {
-    const partner = partnerOf(th.target);
+// ── 결말 ──
+function resolve(ctx: NewsContext, rng: Rng, x: Pending, p: PresidentState) {
+  const time = x.resolveAt;
+  if (x.kind === 'bill') {
     const roll = rng.next();
-    const backP = th.kind === 'mega' ? 0.75 : 0.6;
-    if (roll < backP) {
-      // 물러선다 (RABD)
-      const k = th.kind === 'mega' ? rng.range(0.65, 0.95) : rng.range(0.45, 0.85);
-      const move = -th.drop * k;
-      const extra: Record<string, number> = {};
-      for (const t of partner.hit) extra[t] = rng.range(0.008, 0.02) * (th.kind === 'mega' ? 1.5 : 1);
-      const text = fill(rng.pick(TARIFF_BACKDOWN), { p: partner.name, r2: Math.max(5, Math.round(th.rate / 3)) });
-      post(ctx, time, text, th.kind === 'mega' ? '"관세 90일 유예"' : `"${partner.short} 관세 유예·합의"`, {
-        direct: marketDirect(rng, move, extra),
-        vib: partner.vib ? -partner.vib * 0.7 : undefined,
-        uno: partner.uno ? -partner.uno * 0.7 : undefined,
-        importance: th.kind === 'mega' ? 3 : undefined,
-        kernel: { J: 0.85, tau: HOUR, R: 0.05, tauR: 120 * HOUR },
-      });
-    } else if (roll < backP + 0.25) {
-      // 밀어붙인다
-      const move = th.drop * rng.range(0.25, 0.5);
-      const text = fill(rng.pick(TARIFF_ESCALATE), { p: partner.name, g: partner.goods, r: Math.min(145, th.rate * 2) });
-      post(ctx, time, text, `"${partner.short} 관세 ${Math.min(145, th.rate * 2)}%로 인상"`, { direct: marketDirect(rng, move), vib: partner.vib ? partner.vib * 0.5 : undefined, uno: partner.uno ? partner.uno * 0.5 : undefined }, 0.12);
-      p.fatigue += 0.5;
-      // 강행 뒤에도 대부분은 결국 협상 (한 번 더 기회)
-      if (rng.chance(0.6)) p.threats.push({ ...th, id: p.seq++, kind: 'tariff', drop: th.drop + move, rate: Math.min(145, th.rate * 2), resolveAt: time + rng.range(7, 30) * DAY, teased: false });
-    }
-    // 나머지는 흐지부지 (말 없이 잊힌다)
-    return;
-  }
-  if (th.kind === 'fed') {
-    if (rng.chance(0.6)) {
-      const move = -th.drop * rng.range(0.5, 0.8);
-      const text = fill(rng.pick(FED_WALKBACK), { c: PRESIDENT.chair });
-      post(ctx, time, text, `"${PRESIDENT.chair} 의장 해임할 생각 없다"`, { direct: marketDirect(rng, move) });
+    if (roll < 0.72) {
+      // 통과. 발표 때 대부분 반영돼 반응이 작고, 가끔 "소문에 사서 뉴스에 판다"
+      const k = rng.chance(0.35) ? -rng.range(0.1, 0.25) : rng.range(0.1, 0.3);
+      post(ctx, time, fillJ(rng.pick(BILL_PASS), { b: x.label }), `"${x.label} 의회 통과"`, { direct: sectorDirect(rng, x.target, x.move * k) });
+      p.approval = Math.min(70, p.approval + 0.6);
+    } else if (roll < 0.88) {
+      post(ctx, time, fillJ(rng.pick(BILL_AMEND), { b: x.label }), `"${x.label} 축소 통과"`, { direct: sectorDirect(rng, x.target, -x.move * rng.range(0.3, 0.5)) });
+    } else {
+      post(ctx, time, fillJ(rng.pick(BILL_FAIL), { b: x.label }), `"${x.label} 부결"`, { direct: sectorDirect(rng, x.target, -x.move * rng.range(0.7, 1.0)) });
+      p.approval = Math.max(30, p.approval - 1.5);
     }
     return;
   }
-  if (th.kind === 'company') {
-    const i = TICKER_INDEX[th.target];
-    if (i === undefined) return;
-    const c = COMPANIES[i];
-    const text = fill(rng.pick(COMPANY_TURN), { n: shortName(c.ticker, c.name), s: rng.pick([5, 8, 10]) });
-    post(ctx, time, text, `"${shortName(c.ticker, c.name)}와 훌륭한 합의"`, { direct: { [c.ticker]: rng.range(0.04, 0.09) }, kernel: KERNEL_STOCK, heat: { [c.ticker]: 3 } });
+  if (x.kind === 'audit') {
+    const t = x.target;
+    if (rng.chance(0.55)) post(ctx, time, fillJ(rng.pick(AUDIT_CLEAR), { n: x.label }), `"${x.label} 감사 종결, 중대 위반 없어"`, { direct: { [t]: -x.move * rng.range(0.6, 0.9) }, kernel: KERNEL_STOCK });
+    else post(ctx, time, fillJ(rng.pick(AUDIT_FINE), { n: x.label }), `"${x.label} 과징금·시정 명령"`, { direct: { [t]: -rng.range(0.01, 0.03) }, kernel: KERNEL_STOCK });
+    return;
+  }
+  if (x.kind === 'demens') {
+    const text = fillJ(rng.pick(DEMENS_RESPONSE), { w: x.label });
+    post(ctx, time, text, '"연결은 끊기지 않는다" 테러 대응 성명', { direct: marketDirect(rng, -x.move * 0.5, { BRGS: rng.range(0.015, 0.03) }) });
+    return;
+  }
+  if (x.kind === 'health') {
+    if (rng.chance(0.8)) {
+      post(ctx, time, rng.pick(HEALTH_OK), '주치의 "정기 검진, 결과 양호"', { direct: marketDirect(rng, -x.move * rng.range(0.7, 1.1)) }, 0, '대통령 주치의 브리핑');
+    } else {
+      post(ctx, time, rng.pick(HEALTH_TREAT), '주치의 "예정된 치료 재개, 직무는 유지"', { direct: marketDirect(rng, x.move * 0.6), kernel: { J: 0.5, tau: 24 * HOUR, R: 0.4, tauR: 240 * HOUR } }, 0.15, '대통령 주치의 브리핑');
+      p.approval = Math.min(70, p.approval + 2);
+    }
   }
 }
 
-// ── 일정 발언 (연설·회견·정상회담) ──
+// ── 정상회의 ──
+/** 정상회의 결과를 미리 정한다 (같은 회의는 개막·폐막 모두 같은 결과를 본다) */
+export function summitOutcome(seed: number, evId: string): 'deal' | 'flat' | 'fail' {
+  const r = eventRng(seed, evId, 11).next();
+  return r < 0.42 ? 'deal' : r < 0.78 ? 'flat' : 'fail';
+}
+
+function summitSectors(rng: Rng, s: Summit, k: number): Record<string, number> {
+  const d: Record<string, number> = {};
+  for (const [sec, sign] of Object.entries(s.sectors)) sectorDirect(rng, sec, (sign ?? 1) * k, d);
+  for (const key of s.with) for (const t of leaderOf(key).tickers) d[t] = (d[t] ?? 0) + k * 0.6;
+  return d;
+}
+
+/** 양자 회담은 상대 정상으로 회의 설정을 만든다 */
+function summitOf(key: string): Summit | undefined {
+  if (!key.startsWith('bi:')) return SUMMITS[key];
+  const l = leaderOf(key.slice(3));
+  return { key, name: `${l.nation} 정상회담`, short: `${l.short} 정상회담`, days: 1, theme: 'trade', with: [l.key], detail: '무역·원자재·안보 논의', sectors: {}, vib: l.vib ? -l.vib * 0.5 : undefined, uno: l.uno ? -l.uno * 0.5 : undefined };
+}
+
+function summit(ctx: NewsContext, ev: CalEvent) {
+  const s = summitOf(ev.summit ?? '');
+  if (!s) return;
+  const rng = eventRng(ctx.state.seed, ev.id, 13);
+  const where = ev.detail.split(' · ')[0];
+  const bi = s.key.startsWith('bi:');
+  const leaders = s.with.map((k) => `${leaderOf(k).name} ${leaderOf(k).title}`).slice(0, 3).join(', ');
+  if (ev.phase === 'open') {
+    // 개막: 기대가 먼저 들어온다 (작게)
+    const it = post(ctx, ev.time, bi ? `오늘 ${leaders}을 만납니다. ${s.detail}가 중심입니다.` : `${where}에서 ${s.name}가 열립니다. ${s.detail}.`, bi ? `[${s.short}] 스트랜드 대통령, ${josa(leaders, '와/과')} 회담 시작` : `[${s.short}] 개막, 스트랜드 대통령 ${where} 도착`, { direct: summitSectors(rng, s, rng.range(0.002, 0.005)) }, 0, `${s.short} 공동 기자단`);
+    it.importance = 2;
+    it.eventId = ev.id;
+    it.eventPhase = 'preview';
+    return;
+  }
+  const out = summitOutcome(ctx.state.seed, ev.id);
+  let it: NewsItem;
+  if (bi) {
+    const l = leaderOf(s.with[0]);
+    const k = out === 'deal' ? rng.range(0.01, 0.025) : out === 'flat' ? -rng.range(0.001, 0.004) : -rng.range(0.01, 0.02);
+    const d = summitSectors(rng, s, k);
+    const text = out === 'deal' ? `${l.name} ${josa(l.title, '와/과')} 무역·원자재 협력 합의문에 서명했습니다.` : out === 'flat' ? `${l.name} ${josa(l.title, '와/과')} 솔직한 대화를 나눴습니다. 실무 협의를 이어 갑니다.` : `${l.nation}과의 입장 차이를 확인했습니다. 대화의 문은 열어 두겠습니다.`;
+    const h = out === 'deal' ? `[${s.short}] 무역·원자재 협력 합의` : out === 'flat' ? `[${s.short}] 회담 종료, 구체적 합의는 없어` : `[${s.short}] 회담 결렬, 입장 차 확인`;
+    it = post(ctx, ev.time, text, h, { direct: d, vib: out === 'deal' ? s.vib : s.vib ? -s.vib : undefined, uno: out === 'deal' ? s.uno : s.uno ? -s.uno : undefined }, 0, `${s.short} 공동 기자단`);
+    it.importance = out === 'flat' ? 1 : 2;
+  } else if (out === 'deal') {
+    const big = rng.range(0.008, 0.018);
+    it = post(ctx, ev.time, `${s.short}에서 ${leaders} 등과 공동선언에 합의했습니다. 약속은 이제 실행의 문제입니다.`, `[${s.short}] 공동선언 채택, 예상보다 큰 합의`, { direct: summitSectors(rng, s, big), vib: s.vib, uno: s.uno }, 0, `${s.short} 공동 기자단`);
+  } else if (out === 'flat') {
+    // 예상대로: 이미 가격에 들어가 있어 오히려 조금 빠진다
+    it = post(ctx, ev.time, `${s.short}가 끝났습니다. 의제마다 의미 있는 진전이 있었습니다.`, `[${s.short}] 폐막, 예상 범위의 합의`, { direct: summitSectors(rng, s, -rng.range(0.001, 0.004)) }, 0, `${s.short} 공동 기자단`);
+  } else {
+    it = post(ctx, ev.time, `이번에는 모두가 같은 문장에 서명하지 못했습니다. 그래도 대화는 계속됩니다.`, `[${s.short}] 공동선언 무산, 일부 회원 서명 거부`, { direct: marketDirect(rng, -rng.range(0.002, 0.006), summitSectors(rng, s, -rng.range(0.006, 0.012))), vib: s.vib ? -s.vib : undefined, uno: s.uno ? -s.uno : undefined }, 0.08, `${s.short} 공동 기자단`);
+  }
+  if (!bi) it.importance = out === 'flat' ? 2 : 3;
+  it.eventId = ev.id;
+  it.eventPhase = 'result';
+}
+
+// ── 일정 발언 (연설·회견) ──
 function scheduled(ctx: NewsContext, t0: number, t1: number, p: PresidentState) {
   for (const ev of eventsBetween(t0, t1)) {
+    if (ev.kind === 'summit') {
+      summit(ctx, ev);
+      continue;
+    }
     if (ev.kind !== 'president') continue;
     const r = eventRng(ctx.state.seed, ev.id, 7);
     const roll = r.next();
     const before = ctx.items.length;
-    if (roll < 0.33) dealOptimism(ctx, r, ev.time, p);
-    else if (roll < 0.43) tariffThreat(ctx, r, ev.time, p);
-    else if (roll < 0.63) sectorPolicy(ctx, r, ev.time);
-    else if (roll < 0.7) fedAttack(ctx, r, ev.time, p);
+    if (roll < 0.35) policy(ctx, r, ev.time, p);
+    else if (roll < 0.5) chiralLink(ctx, r, ev.time);
+    else if (roll < 0.62) contract(ctx, r, ev.time);
+    else if (roll < 0.72) diplomacy(ctx, r, ev.time);
     else noise(ctx, r, ev.time);
     for (const n of ctx.items.slice(before)) {
       n.eventId = ev.id;
       n.eventPhase = 'result';
-      n.headline = n.headline.replace('홀컴 대통령', `[${ev.title.replace('홀컴 대통령 ', '').replace('홀컴 대통령', '')}] 홀컴 대통령`);
+      n.headline = `[${ev.title.replace('스트랜드 대통령 ', '')}] ${n.headline}`;
     }
   }
 }
 
-/** 한 바의 대통령 글 */
+/** 한 바의 대통령 성명 */
 export function stepPresident(ctx: NewsContext): void {
   const st: MarketState = ctx.state;
-  const p = (st.president ??= initPresident(st.index.level));
+  if (!st.president || !Array.isArray((st.president as Partial<PresidentState>).pending)) st.president = initPresident();
+  const p = st.president;
   const t0 = ctx.t0;
   const t1 = t0 + BAR_MS;
   const rng = Rng.of(st.seed, STREAM_PRESIDENT, ctx.bar);
-  p.fatigue *= Math.pow(0.5, BAR_MS / FATIGUE_HALF);
   const at = () => t0 + rng.int(0, 299) * 1000;
 
-  // 위협 결말
-  if (p.threats.length) {
-    const due = p.threats.filter((x) => x.resolveAt >= t0 && x.resolveAt < t1);
-    p.threats = p.threats.filter((x) => x.resolveAt >= t1);
-    for (const th of due) resolve(ctx, Rng.of(st.seed, STREAM_PRESIDENT, th.id, 99), th, p);
-    // 큰 후퇴 몇 시간 전 "지금 사라" (2025-04-09 참고)
-    for (const th of p.threats) {
-      if (th.teased || (th.kind !== 'mega' && th.kind !== 'tariff')) continue;
-      const lead = th.resolveAt - t0;
-      if (lead > 2 * HOUR && lead <= 4 * HOUR) {
-        th.teased = true;
-        const r = Rng.of(st.seed, STREAM_PRESIDENT, th.id, 99);
-        // 결말이 후퇴로 정해진 경우에만 (같은 난수로 미리 본다)
-        if (r.next() < (th.kind === 'mega' ? 0.75 : 0.6) && (th.kind === 'mega' || rng.chance(0.4))) {
-          post(ctx, at(), rng.pick(BUY_CALL), '"지금이 매수 적기!!!"', { direct: marketDirect(rng, 0.003) });
-        }
-      }
-    }
+  if (p.pending.length) {
+    const due = p.pending.filter((x) => x.resolveAt >= t0 && x.resolveAt < t1);
+    p.pending = p.pending.filter((x) => x.resolveAt >= t1);
+    for (const x of due) resolve(ctx, Rng.of(st.seed, STREAM_PRESIDENT, x.id, 99), x, p);
   }
 
   scheduled(ctx, t0, t1, p);
 
   const w = hourWeight(t0) / BARS_PER_DAY;
-  if (rng.chance(RATE.tariff * w)) tariffThreat(ctx, rng, at(), p);
-  if (rng.chance(RATE.fed * w)) fedAttack(ctx, rng, at(), p);
-  if (rng.chance(RATE.attack * w)) companyAttack(ctx, rng, at(), p);
-  if (rng.chance(RATE.praise * w)) companyPraise(ctx, rng, at());
-  if (rng.chance(RATE.deal * w)) dealOptimism(ctx, rng, at(), p);
-  if (rng.chance(RATE.sector * w)) sectorPolicy(ctx, rng, at());
-  if (rng.chance(RATE.geo * w)) geoPost(ctx, rng, at());
+  if (rng.chance(RATE.policy * w)) policy(ctx, rng, at(), p);
+  if (rng.chance(RATE.chiral * w)) chiralLink(ctx, rng, at());
+  if (rng.chance(RATE.contract * w)) contract(ctx, rng, at());
+  if (rng.chance(RATE.audit * w)) audit(ctx, rng, at(), p);
+  if (rng.chance(RATE.diplomacy * w)) diplomacy(ctx, rng, at());
   if (rng.chance(RATE.noise * w)) noise(ctx, rng, at());
-
-  // 지수 반응 글: 크게 빠진 날 남 탓, 신고가면 자랑
-  if (ctx.session === 'regular' && st.tradingDay) {
-    const chg = st.index.prevClose ? st.index.level / st.index.prevClose - 1 : 0;
-    if (chg <= -0.018 && p.blameDay !== st.tradingDay && rng.chance(0.04)) {
-      p.blameDay = st.tradingDay;
-      post(ctx, at(), fill(rng.pick(BLAME_LOW), { c: PRESIDENT.chairNick }), '"주가 하락은 내 탓 아니다"', {});
-    }
-    if (st.index.level > p.hi) {
-      p.hi = st.index.level;
-      if (t0 - p.bragAt > 5 * DAY && rng.chance(0.08)) {
-        p.bragAt = t0;
-        post(ctx, at(), rng.pick(BRAG_HIGH), '"낙스큐 또 사상 최고치!!!"', {});
-      }
-    }
-  }
+  // 테러·건강 이상설은 시각과 상관없이
+  if (rng.chance(RATE.demens / BARS_PER_DAY)) demens(ctx, rng, at(), p);
+  if (rng.chance(RATE.health / BARS_PER_DAY)) health(ctx, rng, at(), p);
 }
 
+/** 진행 중인 일 설명 (매크로·리포트 화면용) */
+export function pendingLabel(x: Pending): { label: string; detail: string } {
+  if (x.kind === 'bill') return { label: `${x.label} 의회 표결 대기`, detail: x.sign > 0 ? '통과하면 소폭 추가 반영, 부결이면 되돌림' : '통과하면 규제 확정, 부결이면 안도 반등' };
+  if (x.kind === 'audit') return { label: `${x.label} 특허장 감사 중`, detail: '감사 결과에 따라 반등 또는 과징금' };
+  if (x.kind === 'demens') return { label: `${x.label} 복구 중`, detail: '호모 데멘스 공격 뒤 브리지스 복구·대응 성명 대기' };
+  return { label: '대통령 건강 브리핑 대기', detail: '주치의 데드맨 브리핑 예정' };
+}

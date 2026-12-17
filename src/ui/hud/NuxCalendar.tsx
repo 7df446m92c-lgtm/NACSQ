@@ -22,6 +22,7 @@ export const KIND_LABEL: Record<EventKind, string> = {
   conference: '박람회',
   commodity: '원자재',
   president: '대통령',
+  summit: '정상회의',
 };
 const FILTERS: { k: string; label: string; kinds: EventKind[] }[] = [
   { k: 'earnings', label: '실적', kinds: ['earnings'] },
@@ -30,6 +31,7 @@ const FILTERS: { k: string; label: string; kinds: EventKind[] }[] = [
   { k: 'company', label: '기업행사·박람회', kinds: ['company', 'conference'] },
   { k: 'commodity', label: '원자재', kinds: ['commodity'] },
   { k: 'president', label: '대통령 일정', kinds: ['president'] },
+  { k: 'summit', label: '정상회의', kinds: ['summit'] },
 ];
 
 /** 한국 날짜 0시 (UTC ms) */
@@ -63,7 +65,7 @@ export function useEventNews(eng: EngineView): Map<string, { preview?: NewsItem;
 export function NuxCalendar({ eng, open }: { eng: EngineView; open: (t: string) => void }) {
   const snap = eng.snap!;
   const [week, setWeek] = useState(() => mondayOf(snap.now));
-  const [on, setOn] = useState<Record<string, boolean>>({ earnings: true, macro: true, rate: true, company: true, commodity: true, president: true });
+  const [on, setOn] = useState<Record<string, boolean>>({ earnings: true, macro: true, rate: true, company: true, commodity: true, president: true, summit: true });
   const [ticker, setTicker] = useState('');
   const [minor, setMinor] = useState(false);
   const evNews = useEventNews(eng);

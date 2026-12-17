@@ -4,7 +4,7 @@ import { withLightTheme } from './scripts/lightTheme';
 
 /** 어두운 화면 CSS에 밝은 화면 짝을 자동으로 붙인다 (scripts/lightTheme.ts) */
 function lightTheme(): Plugin {
-  const target = /src[\\/]ui[\\/](styles|hud[\\/]hud|term[\\/]term|brief[\\/]brief|macro[\\/]macro)\.css$/;
+  const target = /src[\\/]ui[\\/](styles|hud[\\/]hud|term[\\/]term|brief[\\/]brief|macro[\\/]macro|chiral[\\/]chiral)\.css$/;
   return {
     name: 'nacsq-light-theme',
     enforce: 'pre',

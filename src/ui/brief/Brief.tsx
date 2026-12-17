@@ -345,13 +345,13 @@ export function Brief({ eng, open }: { eng: EngineView; open: (t: string) => voi
             </div>
           </Sec>
 
-          <Sec icon="🏛️" title={`대통령 피드 · ${PRESIDENT.name}`} sub={`${PRESIDENT.platform} ${PRESIDENT.handle}`}>
+          <Sec icon="🏛️" title={`대통령·정상회의 · ${PRESIDENT.call}`} sub={PRESIDENT.office}>
             <div className="bf-pres-head">
-              <div className="bf-pres-av">RH</div>
+              <div className="bf-pres-av">BS</div>
               <div>
                 <b>{PRESIDENT.title} {PRESIDENT.name}</b>
                 <div className="dim small">
-                  직전 리포트 뒤 글 {b.president.posts.length}개 · 진행 중인 위협 {b.president.threats}건 · 시장 민감도 {Math.round(b.president.sens * 100)}%
+                  직전 리포트 뒤 소식 {b.president.posts.length}건 · 지지율 {b.president.approval?.toFixed(0) ?? '-'}% · 진행 중인 일 {b.president.pending?.length ?? 0}건
                 </div>
               </div>
               <button className="bf-who" onClick={() => setWho(!who)}>
@@ -367,7 +367,9 @@ export function Brief({ eng, open }: { eng: EngineView; open: (t: string) => voi
                   <b>말투</b> {PRESIDENT.style}. 구호는 "{PRESIDENT.slogan}".
                 </p>
                 <p>
-                  <b>시장에 끼치는 영향</b> 관세 위협·연합준비은행 의장({PRESIDENT.chair}, 대통령이 붙인 별명 "{PRESIDENT.chairNick}") 압박·기업 저격 글 하나에 지수와 종목이 바로 움직입니다. 위협 뒤 대부분은 물러서고(반등), 가끔은 그대로 밀어붙입니다. 같은 위협이 되풀이되면 시장이 둔감해지고(민감도↓), 아주 큰 발표는 그래도 크게 맞습니다.
+                  <b>시장에 끼치는 영향</b> SNS 없이 성명·연설로만 말하고, 발표한 정책은 대부분 실행합니다. 그래서 발표 날 업종이 크게 움직이고, 몇 주 뒤 연합의회 표결은 반응이 작습니다(부결되면 되돌림). 카이랄망 확장 발표는 브리지스·인프라주를, 특허장청 감사 지시는 해당 기업을 움직입니다. 호모 데멘스 테러와 건강 이상설이 드물게 시장 전체를 흔듭니다. 금리는 연합준비은행({PRESIDENT.chair} 의장)에 맡기고 말하지 않습니다.</p>
+                <p>
+                  <b>건강</b> {PRESIDENT.health}.
                 </p>
                 <ul>
                   {PRESIDENT.slang.map((s) => (
@@ -378,12 +380,12 @@ export function Brief({ eng, open }: { eng: EngineView; open: (t: string) => voi
                 </ul>
               </div>
             )}
-            {b.president.posts.length === 0 && <div className="bf-empty small">이번 리포트 기간에 올라온 글이 없습니다.</div>}
+            {b.president.posts.length === 0 && <div className="bf-empty small">이번 리포트 기간에 대통령 발표가 없습니다.</div>}
             <div className="bf-posts">
               {b.president.posts.map((n) => (
                 <div key={n.id} className={`bf-post imp-${n.importance}`}>
                   <div className="bf-post-top small">
-                    <b>{PRESIDENT.name}</b> <span className="dim">{PRESIDENT.handle} · {shortDayOf(n.time)} {hm(n.time)}</span>
+                    <b>{n.source.split(' · ')[0]}</b> <span className="dim">{shortDayOf(n.time)} {hm(n.time)}</span>
                   </div>
                   <button className="bf-post-text" onClick={() => openNews(n)}>
                     {n.post ?? n.body}

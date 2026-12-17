@@ -107,9 +107,9 @@ export function Macro({ eng, open }: { eng: EngineView; open: (t: string) => voi
               <em className={tone(snap.uno.chgPct)}>{pct(snap.uno.chgPct / 100)}</em>
             </div>
             <div className="mc-stat">
-              <span>대통령 리스크</span>
-              <b>{v.president.threats.length ? `위협 ${v.president.threats.length}건 진행 중` : '잠잠함'}</b>
-              <em>{v.president.numb}</em>
+              <span>스트랜드 대통령</span>
+              <b>지지율 {v.president.approval.toFixed(0)}%{v.president.pending.length ? ` · 진행 중 ${v.president.pending.length}건` : ''}</b>
+              <em>{v.president.mood}</em>
             </div>
           </section>
 
@@ -147,10 +147,10 @@ export function Macro({ eng, open }: { eng: EngineView; open: (t: string) => voi
 
           <div className="mc-grid2">
             <section className="mc-card">
-              <h2>렉스 홀컴 대통령</h2>
-              {v.president.threats.length ? (
+              <h2>스트랜드 대통령</h2>
+              {v.president.pending.length ? (
                 <ul className="mc-threats">
-                  {v.president.threats.map((t, k) => (
+                  {v.president.pending.map((t, k) => (
                     <li key={k} className={`k-${t.kind}`}>
                       <b>{t.label}</b>
                       <span>{t.detail}</span>
@@ -158,9 +158,19 @@ export function Macro({ eng, open }: { eng: EngineView; open: (t: string) => voi
                   ))}
                 </ul>
               ) : (
-                <div className="mc-none">진행 중인 관세·저격 위협이 없어요</div>
+                <div className="mc-none">표결·감사를 기다리는 일이 없어요</div>
               )}
-              <h4>최근 리버티 피드</h4>
+              <h4>다가오는 정상회의 (3주)</h4>
+              {v.summits.length ? (
+                <ul className="mc-cal">
+                  {v.summits.map((e) => (
+                    <EventRow key={e.id} e={e} />
+                  ))}
+                </ul>
+              ) : (
+                <div className="mc-none">3주 안에 잡힌 정상회의가 없어요</div>
+              )}
+              <h4>최근 대통령 소식</h4>
               <NewsList items={v.president.posts} now={snap.now} />
             </section>
 
