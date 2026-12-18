@@ -1,14 +1,14 @@
-// 위쪽 탭 (토스증권처럼 홈 · Chiral Network · 순위 · 히트맵 · 골라보기 · 뉴스 · 커뮤니티 · 캘린더 · 매크로 · 리포트)
+// 위쪽 탭 (토스증권처럼 홈 · 카이랄 네트워크 · 순위 · 히트맵 · 뉴스 · 커뮤니티 · 캘린더 · 매크로 · 리포트)
 import { useEffect, type ReactNode } from 'react';
 import { applyTheme, useTheme } from '../toss/prefs';
-export type Page = 'main' | 'chiral' | 'rank' | 'map' | 'screen' | 'news' | 'nux' | 'cal' | 'brief' | 'macro' | 'stock';
+import { NacsqMark } from '../components/Logo';
+export type Page = 'main' | 'chiral' | 'rank' | 'map' | 'news' | 'nux' | 'cal' | 'brief' | 'macro' | 'stock';
 
 const TABS: { k: Exclude<Page, 'stock'>; label: string; hash: string }[] = [
   { k: 'main', label: '홈', hash: '#/' },
-  { k: 'chiral', label: 'Chiral Network', hash: '#/chiral' },
+  { k: 'chiral', label: '카이랄 네트워크', hash: '#/chiral' },
   { k: 'rank', label: '실시간 순위', hash: '#/rank' },
   { k: 'map', label: '히트맵', hash: '#/map' },
-  { k: 'screen', label: '골라보기', hash: '#/screen' },
   { k: 'news', label: '뉴스', hash: '#/news' },
   { k: 'nux', label: '커뮤니티', hash: '#/nux' },
   { k: 'cal', label: '캘린더', hash: '#/cal' },
@@ -66,7 +66,7 @@ export function PageTop({ page, title, sub }: { page: Page; title: string; sub: 
   return (
     <header className="page-top">
       <a className="tm-brand" href="#/">
-        <span className="tm-logo">N</span>
+        <NacsqMark className="tm-logo" size={32} />
       </a>
       <div className="page-top-title">
         <div className="hud-logo small-logo">{title}</div>

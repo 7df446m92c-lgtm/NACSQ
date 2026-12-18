@@ -146,16 +146,12 @@ body {
   color: inherit;
 }
 .tm-logo {
-  display: grid;
-  place-items: center;
-  width: 32px;
-  height: 32px;
-  border-radius: 7px;
-  background: #f4f0fa;
-  color: #0b0810;
-  font-family: var(--mono);
-  font-weight: 800;
-  font-size: 17px;
+  display: block;
+  flex: none;
+  width: 34px;
+  height: 34px;
+  border-radius: 8px;
+  filter: drop-shadow(0 0 6px rgba(245, 185, 66, 0.25));
 }
 .tm-brand b {
   display: block;
@@ -1011,8 +1007,8 @@ body {
   margin-left: auto;
 }
 .page-top .tm-logo {
-  width: 30px;
-  height: 30px;
+  width: 32px;
+  height: 32px;
 }
 
 /* 밝은/어두운 모드 전환 단추 (탭 줄 오른쪽 끝) */

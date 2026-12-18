@@ -5,6 +5,14 @@
 
 import { COMPANIES, N, TICKER_INDEX } from './data/companies';
 import {
+  EARN_CALL_DOWN,
+  EARN_CALL_FLIP_DOWN,
+  EARN_CALL_FLIP_UP,
+  EARN_CALL_UP,
+  GAL_EARN_CALL_DOWN,
+  GAL_EARN_CALL_FLIP_DOWN,
+  GAL_EARN_CALL_FLIP_UP,
+  GAL_EARN_CALL_UP,
   BADGES,
   BUY_PROOF,
   BUY_PROOF_GAL,
@@ -289,6 +297,12 @@ export function generatePosts(inp: CommunityInput): Post[] {
       K('earnPre');
       if (n.eventPhase === 'preview') return make('잡담', fill(V(EARN_PREVIEW, GAL_EARN_PREVIEW)).replace('{when}', n.headline.includes('내일') ? '내일' : '오늘'), COMPANIES[i].ticker);
       const A = n.impact[COMPANIES[i].ticker] ?? 0;
+      if (n.eventPhase === 'call') {
+        K(A > 1 ? 'earnUp' : A < -1 ? 'earnDown' : 'chatter');
+        const flip = /하락 전환/.test(n.headline) ? 'down' : /상승 전환/.test(n.headline) ? 'up' : '';
+        const [toss, gal] = flip === 'down' ? [EARN_CALL_FLIP_DOWN, GAL_EARN_CALL_FLIP_DOWN] : flip === 'up' ? [EARN_CALL_FLIP_UP, GAL_EARN_CALL_FLIP_UP] : A >= 0 ? [EARN_CALL_UP, GAL_EARN_CALL_UP] : [EARN_CALL_DOWN, GAL_EARN_CALL_DOWN];
+        return make('잡담', fill(V(toss, gal)), COMPANIES[i].ticker);
+      }
       K(A > 3 ? 'earnUp' : A < -3 ? 'earnDown' : 'chatter');
       const pool = A > 3 ? (gall ? GAL_EARN_BEAT : EARN_BEAT) : A < -3 ? (gall ? GAL_EARN_MISS : EARN_MISS) : EARN_INLINE;
       return make(rng.chance(0.3) ? '정보' : '잡담', fill(rng.pick(pool)), COMPANIES[i].ticker);

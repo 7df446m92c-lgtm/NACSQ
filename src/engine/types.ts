@@ -168,7 +168,7 @@ export interface NewsItem {
   arc?: string;
   /** NUX Calendar 일정과 연결 */
   eventId?: string;
-  eventPhase?: 'preview' | 'result';
+  eventPhase?: 'preview' | 'result' | 'call';
   /** 대통령 성명 원문 */
   post?: string;
 }

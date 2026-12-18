@@ -42,3 +42,43 @@ describe('실적 시즌', () => {
     expect(new Set(recent).size).toBeGreaterThan(recent.length * 0.98);
   });
 });
+
+describe('어닝콜', () => {
+  it('발표 → 가이던스 → 질의응답 충격을 더하면 총 실적 충격이고, 콜에서 방향이 뒤집히는 경우가 있다', async () => {
+    const { earningsPlan, earningsCallScript } = await import('../src/engine/earningsCall');
+    const from = Date.parse('2027-01-01T00:00:00Z');
+    const ev = eventsBetween(from, from + 75 * DAY).filter((e) => e.kind === 'earnings');
+    let flips = 0;
+    for (const e of ev) {
+      for (let seed = 1; seed <= 20; seed++) {
+        const p = earningsPlan(seed, e);
+        expect(p.A1 + p.A2g + p.A2q).toBeCloseTo(p.A, 10);
+        expect(p.callStart).toBeGreaterThan(e.time);
+        expect(p.guideAt).toBeGreaterThan(p.callStart);
+        expect(p.qaAt).toBeGreaterThan(p.guideAt);
+        expect(p.callEnd).toBeGreaterThan(p.qaAt);
+        if (Math.sign(p.A1) !== Math.sign(p.A)) flips++;
+      }
+    }
+    const share = flips / (ev.length * 20);
+    expect(share).toBeGreaterThan(0.1);
+    expect(share).toBeLessThan(0.3);
+    const lines = earningsCallScript(1, ev[0]);
+    expect(lines.length).toBeGreaterThan(8);
+    expect(lines.some((l) => l.kind === 'analyst')).toBe(true);
+  });
+
+  it('엔진이 실적 발표 뒤 어닝콜 기사를 낸다', async () => {
+    const kv = new MemoryKV();
+    const t0 = Date.parse('2026-10-19T15:00:00Z');
+    const e = await Engine.open(kv, { now: t0, seed: 3 });
+    for (let t = t0; t < t0 + 4 * DAY; t += 3600_000) e.tick(t);
+    const res = e.news.filter((n) => n.eventId?.startsWith('earn-') && n.eventPhase === 'result');
+    const calls = e.news.filter((n) => n.eventId?.startsWith('earn-') && n.eventPhase === 'call');
+    expect(calls.length).toBeGreaterThanOrEqual(res.length);
+    for (const c of calls) {
+      const r = res.find((x) => x.eventId === c.eventId);
+      if (r) expect(c.time).toBeGreaterThan(r.time);
+    }
+  });
+});
