@@ -135,15 +135,24 @@ export function ChiralPage({ eng, open }: { eng: EngineView; open: (t: string) =
               </span>
             </div>
           </div>
-          <aside className="cp-side">{sel ? <Detail id={sel} eng={eng} setSel={(id) => (id ? pick(id) : setSel(null))} open={open} /> : <Summary hubs={hubs} setSel={pick} />}</aside>
+          <aside className="cp-side">{sel ? <Detail id={sel} eng={eng} setSel={(id) => (id ? pick(id) : setSel(null))} open={open} /> : <Summary hubs={hubs} setSel={pick} eng={eng} />}</aside>
         </div>
       </section>
     </div>
   );
 }
 
-function Summary({ hubs, setSel }: { hubs: [number, number][]; setSel: (id: string) => void }) {
+function Summary({ hubs, setSel, eng }: { hubs: [number, number][]; setSel: (id: string) => void; eng: EngineView }) {
   const g = graphOnce();
+  const snap = eng.snap!;
+  // 원자재마다 연결된 상장 종목 수
+  const users = (id: string) => {
+    const i = g.idx.get(id);
+    if (i === undefined) return 0;
+    const set = new Set<number>();
+    for (const e of g.edges) if (e.type !== 'sector' && (e.a === i || e.b === i)) set.add(e.a === i ? e.b : e.a);
+    return [...set].filter((k) => g.nodes[k].kind === 'stock').length;
+  };
   return (
     <div className="cp-detail">
       <h4>네트워크 한눈에</h4>
@@ -164,7 +173,14 @@ function Summary({ hubs, setSel }: { hubs: [number, number][]; setSel: (id: stri
         {MATERIALS.map((m) => (
           <li key={m.id}>
             <button onClick={() => setSel(m.id)}>
-              <b>{m.name}</b> <span>{m.from}</span>
+              <b>{m.name}</b> <span>{m.origin}</span>
+              {m.quoted ? (
+                <i className={`mono ${tone(snap[m.quoted].chgPct)}`}>
+                  {price(snap[m.quoted].price)} {pp(snap[m.quoted].chgPct)}
+                </i>
+              ) : (
+                <em className="mono">종목 {users(m.id)}곳</em>
+              )}
             </button>
           </li>
         ))}
@@ -277,8 +293,10 @@ function Detail({ id, eng, setSel, open }: { id: string; eng: EngineView; setSel
         )}
         {mat && (
           <>
-            <dt>원작</dt>
-            <dd>{mat.from}</dd>
+            <dt>산지</dt>
+            <dd>{mat.origin}</dd>
+            <dt>거래</dt>
+            <dd>{mat.market}</dd>
           </>
         )}
       </dl>

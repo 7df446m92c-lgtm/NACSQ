@@ -1,6 +1,6 @@
 // NUX Calendar: 실적 발표·경제 지표·금리 결정·기업 행사·업종 박람회·원자재 일정 (한국 시각)
 import { useMemo, useState } from 'react';
-import { COMPANIES, SECTORS, TICKER_INDEX } from '../../engine/data/companies';
+import { SECTORS, TICKER_INDEX } from '../../engine/data/companies';
 import { MACRO, epsConsensus, eventsBetween, macroConsensus, revenueConsensus, type CalEvent, type EventKind } from '../../engine/events';
 import type { NewsItem } from '../../engine/types';
 import type { EngineView } from '../useEngine';
@@ -24,15 +24,6 @@ export const KIND_LABEL: Record<EventKind, string> = {
   president: '대통령',
   summit: '정상회의',
 };
-const FILTERS: { k: string; label: string; kinds: EventKind[] }[] = [
-  { k: 'earnings', label: '실적', kinds: ['earnings'] },
-  { k: 'macro', label: '경제지표', kinds: ['macro'] },
-  { k: 'rate', label: '금리', kinds: ['rate', 'minutes'] },
-  { k: 'company', label: '기업행사·박람회', kinds: ['company', 'conference'] },
-  { k: 'commodity', label: '원자재', kinds: ['commodity'] },
-  { k: 'president', label: '대통령 일정', kinds: ['president'] },
-  { k: 'summit', label: '정상회의', kinds: ['summit'] },
-];
 
 /** 한국 날짜 0시 (UTC ms) */
 function kstMidnight(t: number): number {
@@ -90,13 +81,10 @@ export function NuxCalendar({ eng, open }: { eng: EngineView; open: (t: string) 
     // 이번 달이면 오늘이 든 주, 아니면 그 달 1일이 든 주
     setWeekRaw(mondayOf(now >= first && now < end ? now : first));
   };
-  const [on, setOn] = useState<Record<string, boolean>>({ earnings: true, macro: true, rate: true, company: true, commodity: true, president: true, summit: true });
-  const [ticker, setTicker] = useState('');
-  const [minor, setMinor] = useState(false);
   const evNews = useEventNews(eng);
 
-  const kinds = new Set(FILTERS.filter((f) => on[f.k]).flatMap((f) => f.kinds));
-  const filt = (e: CalEvent) => kinds.has(e.kind) && (!ticker || e.tickers.includes(ticker)) && (minor || e.importance >= 2);
+  // 작은 지표(실업수당·심리지수)는 빼고 모두 보여 준다
+  const filt = (e: CalEvent) => e.importance >= 2;
   const events = useMemo(() => eventsBetween(week, week + 7 * DAY), [week]).filter(filt);
 
   // 월 보기 (이번 주가 속한 달)
@@ -162,29 +150,6 @@ export function NuxCalendar({ eng, open }: { eng: EngineView; open: (t: string) 
               <button onClick={() => goMonth(-1)}>← 지난달</button>
               <button onClick={() => setWeek(mondayOf(snap.now))}>오늘</button>
               <button onClick={() => goMonth(1)}>다음달 →</button>
-            </div>
-          </section>
-          <section className="hud-panel">
-            <h3>
-              <b>//</b> 보기
-            </h3>
-            <div className="cal-filters">
-              {FILTERS.map((f) => (
-                <label key={f.k}>
-                  <input type="checkbox" checked={on[f.k]} onChange={(e) => setOn({ ...on, [f.k]: e.target.checked })} /> {f.label}
-                </label>
-              ))}
-              <label>
-                <input type="checkbox" checked={minor} onChange={(e) => setMinor(e.target.checked)} /> 작은 지표도 (실업수당·심리지수)
-              </label>
-              <select value={ticker} onChange={(e) => setTicker(e.target.value)} aria-label="종목">
-                <option value="">전체 종목</option>
-                {COMPANIES.map((c) => (
-                  <option key={c.ticker} value={c.ticker}>
-                    {c.ticker} {c.name}
-                  </option>
-                ))}
-              </select>
             </div>
           </section>
           <p className="dim small nux-note">실적은 금융 → 군수·인프라 → AI·우주 → 바이오·에너지 → 연구 순서로 2~3주에 걸쳐 나와요. 장 시작 전(BMO)은 한국 밤 9시, 장 마감 뒤(AMC)는 새벽 6시쯤.</p>

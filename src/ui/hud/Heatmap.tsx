@@ -134,7 +134,7 @@ export function Heatmap({ eng, open }: { eng: EngineView; open: (t: string) => v
   return (
     <div className="hud page">
       <div className="hud-bg" aria-hidden />
-      <PageTop page="map" title="NACSQ 히트맵" sub={`넓이 = ${size === 'cap' ? '시가총액' : '거래대금'} · 색 = 오늘 등락률 (빨강 상승, 파랑 하락)`} />
+      <PageTop page="map" title="히트맵" sub={`넓이 = ${size === 'cap' ? '시가총액' : '거래대금'} · 색 = 오늘 등락률 (빨강 상승, 파랑 하락)`} />
       <div className="map-grid">
         <section className="hud-panel map-panel">
           <div className="map-tools">

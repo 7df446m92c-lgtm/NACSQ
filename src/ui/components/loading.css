@@ -43,15 +43,10 @@
   gap: 12px;
 }
 .ld-logo {
-  width: 34px;
-  height: 34px;
-  border-radius: 7px;
-  display: grid;
-  place-items: center;
-  background: var(--ld-text);
-  color: var(--ld-bg);
-  font-weight: 800;
-  font-size: 18px;
+  display: block;
+  flex: none;
+  width: 40px;
+  height: 40px;
 }
 .ld-head b {
   display: block;

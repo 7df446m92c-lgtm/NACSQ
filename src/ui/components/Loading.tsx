@@ -1,5 +1,6 @@
 // 엔진 시작 화면: 퀀트 터미널 톤 (보랏빛 검정, 가는 테두리, 모노 머리글, 주황·파랑·보라)
 import { useEffect, useState } from 'react';
+import { NacsqMark } from './Logo';
 import './loading.css';
 
 const STEPS = ['과거 차트와 시장 상태 불러오기', '꺼져 있던 동안의 시장 따라잡기', '화면 준비'];
@@ -31,7 +32,7 @@ export function Loading({ stage, p, error }: { stage: string; p: number; error: 
       <div className="ld-grid" aria-hidden />
       <div className="ld-panel">
         <div className="ld-head mono">
-          <span className="ld-logo">N</span>
+          <NacsqMark className="ld-logo" size={40} />
           <div>
             <b>NACSQ</b>
             <small>NATIONAL ASSOCIATION OF CITIES STOCK QUOTATIONS</small>

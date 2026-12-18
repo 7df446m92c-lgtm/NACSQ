@@ -6,6 +6,7 @@ import { isMajorNews } from '../../engine/newsLevel';
 import type { NewsItem } from '../../engine/types';
 import type { EngineView } from '../useEngine';
 import { ago, hm, int, pp, tone } from '../format';
+import { shortName } from '../../engine/data/nicknames';
 import { PageTop } from './Nav';
 import { CAT, useOpenNews } from './NewsDetail';
 
@@ -54,17 +55,33 @@ function useNewsPage(eng: EngineView, query: NewsQuery, deps: unknown): Page | n
   return page;
 }
 
+/** 검색어가 종목(티커·회사 이름·약칭)을 가리키면 그 티커. 여러 회사에 걸리면 null */
+export function tickerFromQuery(q: string): string | null {
+  const s = q.trim();
+  if (!s) return null;
+  const up = s.toUpperCase();
+  if (up in TICKER_INDEX) return up;
+  const norm = (x: string) => x.replace(/\s+/g, '').toLowerCase();
+  const k = norm(s);
+  if (k.length < 2) return null;
+  const exact = COMPANIES.filter((c) => norm(c.name) === k || norm(shortName(c.ticker, c.name)) === k);
+  if (exact.length === 1) return exact[0].ticker;
+  const part = COMPANIES.filter((c) => norm(c.name).includes(k) || norm(shortName(c.ticker, c.name)).includes(k) || c.ticker.toLowerCase().startsWith(k));
+  return part.length === 1 ? part[0].ticker : null;
+}
+
 export function NewsPage({ eng, open }: { eng: EngineView; open: (t: string) => void }) {
   const snap = eng.snap!;
   const openNews = useOpenNews();
   const [level, setLevel] = useState<Level>('major');
   const [cat, setCat] = useState<NewsItem['category'] | ''>('');
-  const [ticker, setTicker] = useState('');
   const [q, setQ] = useState('');
+  // 검색칸에 티커나 종목 이름을 넣으면 그 종목 기사만, 아니면 제목·본문 검색
+  const ticker = tickerFromQuery(q) ?? '';
   const [limit, setLimit] = useState(PAGE);
   // 새 기사가 들어오면 다시 불러온다
   const latest = eng.news[0]?.id ?? '';
-  const page = useNewsPage(eng, { level, category: cat || null, ticker: ticker || null, q, limit }, latest);
+  const page = useNewsPage(eng, { level, category: cat || null, ticker: ticker || null, q: ticker ? '' : q, limit }, latest);
   const week = useNewsPage(eng, { level: 'major', since: snap.now - 7 * 86400_000, sort: 'impact', limit: 8 }, latest);
   const reset = () => setLimit(PAGE);
 
@@ -103,15 +120,7 @@ export function NewsPage({ eng, open }: { eng: EngineView; open: (t: string) => 
             ))}
           </div>
           <div className="nux-filters">
-            <select value={ticker} onChange={(e) => (setTicker(e.target.value), reset())} aria-label="종목">
-              <option value="">전체 종목</option>
-              {COMPANIES.map((c) => (
-                <option key={c.ticker} value={c.ticker}>
-                  {c.ticker} {c.name}
-                </option>
-              ))}
-            </select>
-            <input value={q} onChange={(e) => (setQ(e.target.value), reset())} placeholder="제목·본문·언론사 검색" aria-label="검색" />
+            <input value={q} onChange={(e) => (setQ(e.target.value), reset())} placeholder="티커·종목 이름·제목·본문 검색 (예: KUAT, 웨인)" aria-label="검색" />
           </div>
           {ticker && (
             <div className="nux-cur">
@@ -120,7 +129,7 @@ export function NewsPage({ eng, open }: { eng: EngineView; open: (t: string) => 
               <button className="chip" onClick={() => open(ticker)}>
                 종목 화면 →
               </button>
-              <button className="chip" onClick={() => (setTicker(''), reset())}>
+              <button className="chip" onClick={() => (setQ(''), reset())}>
                 ✕ 전체 보기
               </button>
             </div>
