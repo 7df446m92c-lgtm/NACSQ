@@ -13,7 +13,6 @@ import { KIND_LABEL } from '../hud/NuxCalendar';
 import { eventsBetween } from '../../engine/events';
 import { Avatar } from '../hud/Avatar';
 import { defaultRange } from '../toss/TossChart';
-import { useWatchlist } from '../toss/prefs';
 import { MiniChart } from './MiniChart';
 import { FuturesPanel } from './Futures';
 import { ChiralGraph, SECTOR_COLOR, graphOnce } from '../chiral/ChiralGraph';
@@ -53,7 +52,6 @@ export function Terminal({ eng, open }: { eng: EngineView; open: (ticker: string
   const sorted = useMemo(() => [...snap.quotes].sort((a, b) => b.chgPct - a.chgPct), [snap.quotes]);
   const byValue = useMemo(() => [...snap.quotes].sort((a, b) => b.value - a.value), [snap.quotes]);
   const biggest = useMemo(() => [...snap.quotes].sort((a, b) => Math.abs(b.chgPct) - Math.abs(a.chgPct))[0], [snap.quotes]);
-  const [focus, setFocus] = useState<string>(() => byValue[0]?.ticker ?? COMPANIES[0].ticker);
   const indexChart = useTChart(eng, 'INDEX');
   const bigChart = useTChart(eng, biggest.ticker);
   const kst = new Date(snap.now + 9 * 3600_000);
@@ -112,7 +110,7 @@ export function Terminal({ eng, open }: { eng: EngineView; open: (ticker: string
         </div>
       </div>
 
-      {/* 1줄: 지수 · 오늘의 급등락 · 포커스 종목 */}
+      {/* 1줄: 지수 · 선물·국채·원자재 (좁은 화면에서는 지수 바로 아래 선물) */}
       <div className="tm-row tm-r1">
         <Panel title="INDEX" sub={`${INDEX_NAME} · 전 종목 시가총액 가중`}>
           <div className="tm-hero">
@@ -140,6 +138,11 @@ export function Terminal({ eng, open }: { eng: EngineView; open: (ticker: string
           </dl>
         </Panel>
 
+        <FuturesPanel eng={eng} />
+      </div>
+
+      {/* 2줄: 업종 흐름 · 시세표 */}
+      <div className="tm-row tm-r2">
         <Panel title="BIGGEST MOVE" sub="오늘 가장 크게 움직인 종목" badge={biggest.ticker} onBadge={() => open(biggest.ticker)}>
           <div className="tm-hero">
             <div className={`tm-big mono ${tone(biggest.chgPct)}`}>{pp(biggest.chgPct)}</div>
@@ -169,16 +172,6 @@ export function Terminal({ eng, open }: { eng: EngineView; open: (ticker: string
           </dl>
         </Panel>
 
-        <Focus eng={eng} ticker={focus} setTicker={setFocus} open={open} />
-      </div>
-
-      {/* 선물·기준금리·원자재 */}
-      <div className="tm-row">
-        <FuturesPanel eng={eng} />
-      </div>
-
-      {/* 2줄: 업종 흐름 · 시세표 */}
-      <div className="tm-row tm-r2">
         <Panel title="SECTOR FLOW" sub="업종별 거래대금 · 등락 · 대표 종목">
           <SectorFlow quotes={snap.quotes} open={open} />
         </Panel>
@@ -312,37 +305,6 @@ export function Panel({ title, sub, badge, onBadge, children }: { title: string;
         )}
       </h3>
       {children}
-    </section>
-  );
-}
-
-function Focus({ eng, ticker, setTicker, open }: { eng: EngineView; ticker: string; setTicker: (t: string) => void; open: (t: string) => void }) {
-  const snap = eng.snap!;
-  const q = snap.quotes[TICKER_INDEX[ticker]];
-  const chart = useTChart(eng, ticker, 15_000);
-  const [watch] = useWatchlist();
-  const choices = [...new Set([...watch, ...[...snap.quotes].sort((a, b) => b.value - a.value).map((x) => x.ticker)])].filter((t) => t in TICKER_INDEX);
-  return (
-    <section className="tm-panel focus">
-      <h3 className="mono">
-        <select value={ticker} onChange={(e) => setTicker(e.target.value)} aria-label="포커스 종목">
-          {choices.map((t) => (
-            <option key={t} value={t}>
-              {t}
-            </option>
-          ))}
-        </select>
-        <b className={tone(q.chgPct)}>
-          {price(q.price)} {pp(q.chgPct)}
-        </b>
-        <span>{chart?.range === 'pre' ? '데이·프리마켓' : '정규장'} 5분</span>
-        <button className="tm-badge link" onClick={() => open(ticker)}>
-          종목 화면
-        </button>
-      </h3>
-      <div className="tm-focus solo">
-        <MiniChart bars={chart?.bars ?? []} live={snap.session !== 'closed' ? q.price : undefined} base={chart?.prevClose} kind="candle" height={232} volume />
-      </div>
     </section>
   );
 }

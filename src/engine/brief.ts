@@ -136,7 +136,7 @@ function indexImpact(n: NewsItem): number {
   return s / 100;
 }
 
-const KIND_ORDER: Record<string, number> = { rate: 0, president: 1, summit: 1, macro: 2, earnings: 3, commodity: 4, company: 5, conference: 6, minutes: 7, opex: 2 };
+const KIND_ORDER: Record<string, number> = { rate: 0, president: 1, summit: 1, macro: 2, earnings: 3, commodity: 4, company: 5, conference: 6, minutes: 7, opex: 2, futexp: 2 };
 
 export function buildBrief(pubDay: string, inp: BriefInput): Brief | null {
   const s = parseYmd(pubDay);
@@ -247,6 +247,7 @@ export function buildBrief(pubDay: string, inp: BriefInput): Brief | null {
     { label: '실적 발표', items: uniq(names(weekEv.filter((e) => e.kind === 'earnings'))) },
     { label: '경제 지표', items: uniq(names(weekEv.filter((e) => e.kind === 'macro' && e.importance >= 2))) },
     { label: '옵션 만기', items: uniq(names(weekEv.filter((e) => e.kind === 'opex' && e.importance >= 2))) },
+    { label: '선물 만기', items: uniq(names(weekEv.filter((e) => e.kind === 'futexp' && e.importance >= 2))) },
     { label: '금리·연합준비은행', items: uniq(names(weekEv.filter((e) => e.kind === 'rate' || e.kind === 'minutes'))) },
     { label: '대통령 일정', items: uniq(names(weekEv.filter((e) => e.kind === 'president'))) },
     { label: '정상회의', items: uniq(names(weekEv.filter((e) => e.kind === 'summit' && e.phase === 'open'))) },

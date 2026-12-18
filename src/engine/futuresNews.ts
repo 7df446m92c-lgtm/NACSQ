@@ -53,7 +53,7 @@ function opexNews(ctx: NewsContext, t0: number) {
   ]) {
     const day = opexDayOf(y, m);
     const quad = m % 3 === 0;
-    const name = quad ? '세 마녀의 날' : '월간 옵션 만기';
+    const name = quad ? '선물·옵션 동시 만기' : '월간 옵션 만기';
 
     // 분기물 롤오버 (만기 8일 전 목요일)
     if (quad) {
@@ -128,7 +128,7 @@ function opexNews(ctx: NewsContext, t0: number) {
         time: soqT,
         category: 'market',
         source: 'NACSQ 시황',
-        headline: `${name} 개장… ${m}월물 지수 선물·옵션 시초가로 정산`,
+        headline: `선물·옵션 동시 만기일 개장… ${m}월물 지수 선물·옵션 시초가로 정산`,
         body: '분기 지수 선물과 지수 옵션이 오늘 시초가로 정산된다. 개장 30분과 마지막 1시간에 거래가 몰린다. 오늘 장 마감 뒤에는 Composite 분기 정기변경도 반영된다.',
         certainty: '공식',
         importance: 2,
@@ -172,7 +172,7 @@ function opexNews(ctx: NewsContext, t0: number) {
         time: wrapT,
         category: 'market',
         source: 'NACSQ 시황',
-        headline: `${name} 마감… Composite ${chg >= 0 ? '+' : ''}${chg.toFixed(2)}%, 거래량 평소의 ${volX.toFixed(1)}배`,
+        headline: `${quad ? '동시 만기일' : '옵션 만기일'} 마감… Composite ${chg >= 0 ? '+' : ''}${chg.toFixed(2)}%, 거래량 평소의 ${volX.toFixed(1)}배`,
         body: `${size} NUD 규모 만기가 지나갔다. ${pinned ? `지수는 ${strike} 행사가 근처에서 끝났다.` : p.gamma === 'short' ? '숏 감마 탓에 장중 변동 폭이 컸다.' : '장 막판 청산 물량이 몰렸다.'} ${p.quad ? '다음 주에는 묶였던 변동성이 풀릴 수 있다는 말이 나온다.' : ''}`,
         certainty: '공식',
         importance: 2,

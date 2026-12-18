@@ -12,7 +12,7 @@ import { Rng, strKey } from './rng';
 import { LEADERS, SUMMITS, SUMMIT_HOSTS } from './data/president';
 import { opexDayOf } from './futures';
 
-export type EventKind = 'earnings' | 'macro' | 'rate' | 'minutes' | 'company' | 'conference' | 'commodity' | 'president' | 'summit' | 'opex';
+export type EventKind = 'earnings' | 'macro' | 'rate' | 'minutes' | 'company' | 'conference' | 'commodity' | 'president' | 'summit' | 'opex' | 'futexp';
 
 export interface CalEvent {
   id: string;
@@ -270,14 +270,24 @@ function opexFor(y: number, m: number): CalEvent[] {
     id: `opex-${ymdKey(d)}`,
     time: etToUtc(d, 9 * 60 + 30),
     kind: 'opex',
-    title: quad ? `세 마녀의 날 · ${m}월물 선물·옵션 동시 만기` : '월간 옵션 만기',
-    detail: quad ? '지수 선물·지수 옵션·주식 옵션·주식 선물 동시 만기. 아침 정산, 장 마감 단일가에 거래 집중. 장 마감 뒤 지수 정기변경' : '지수·주식 옵션 만기. 장 마감 무렵 거래가 몰린다',
+    title: quad ? `옵션 만기 · ${m}월 (선물과 동시 만기)` : `옵션 만기 · ${m}월`,
+    detail: quad ? '지수 옵션·주식 옵션 만기. 같은 날 지수 선물도 끝나 장 마감 단일가에 거래가 몰린다' : '지수·주식 옵션 만기. 장 마감 무렵 거래가 몰린다',
     tickers: [],
     importance: quad ? 3 : 2,
   });
   if (quad) {
+    const code = `NQ${'HMUZ'[m / 3 - 1]}${String(d.y % 100).padStart(2, '0')}`;
+    out.push({
+      id: `futexp-${ymdKey(d)}`,
+      time: etToUtc(d, 9 * 60 + 30),
+      kind: 'futexp',
+      title: `선물 만기 · NACSQ 선물 ${m}월물 (${code})`,
+      detail: '지수 선물 최종 거래일. 아침 시가로 최종 정산한다. 장 마감 뒤 지수 정기변경',
+      tickers: [],
+      importance: 3,
+    });
     const roll = addDays(d, -8);
-    out.push({ id: `roll-${ymdKey(roll)}`, time: etToUtc(roll, 8 * 60), kind: 'opex', title: 'NQ 선물 롤오버', detail: '거래가 다음 분기물로 넘어간다', tickers: [], importance: 1 });
+    out.push({ id: `roll-${ymdKey(roll)}`, time: etToUtc(roll, 8 * 60), kind: 'futexp', title: 'NQ 선물 롤오버', detail: '거래가 다음 분기물로 넘어간다', tickers: [], importance: 1 });
   }
   return out;
 }

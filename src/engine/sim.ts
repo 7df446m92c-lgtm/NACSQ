@@ -590,7 +590,7 @@ export function simulateBar(state: MarketState, ctx: StaticCtx, bar: number, opt
     const recent = [...(opts.recentNews ?? []), ...items].filter((n) => {
       if (seenIds.has(n.id)) return false;
       seenIds.add(n.id);
-      return n.time > t0 - 3 * 60 * MIN && n.time <= t1 && (n.category !== 'market' || /마녀|옵션 만기|감마|단일가|롤오버/.test(n.headline));
+      return n.time > t0 - 3 * 60 * MIN && n.time <= t1 && (n.category !== 'market' || /동시 만기|옵션 만기|감마|단일가|롤오버/.test(n.headline));
     });
     posts = generatePosts({ state, bar, t0, session, recentNews: recent, activity });
   }
