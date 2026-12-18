@@ -975,6 +975,9 @@ body {
 .ev-kind.k-summit {
   color: #5bd0ff;
 }
+.ev-kind.k-opex {
+  color: #ff9f43;
+}
 .co-events {
   margin-top: 12px;
   display: flex;
@@ -2401,4 +2404,7 @@ body {
   .nw-top li:nth-child(n + 4) {
     display: none;
   }
+}
+.pc-q.pc-debate {
+  color: #ffb36b;
 }

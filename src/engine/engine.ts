@@ -53,6 +53,7 @@ import { buildBrief, pubDayOf, publishTime, type Brief } from './brief';
 import { pendingLabel } from './president';
 import { buildMacro, type MacroView } from './macro';
 import { isMajorNews, newsMagnitude } from './newsLevel';
+import { FUT_DEFS, FUT_KEYS, frontContract, futuresHistory, initFutures, opexToday, rateAt, type FutKey } from './futures';
 
 export interface Meta {
   version: number;
@@ -69,6 +70,8 @@ export interface Bars5 {
   index: Bar[];
   vib: [number, number][];
   uno: [number, number][];
+  /** 선물 5분 종가 [시각, FUT_KEYS 순서 값] */
+  fut?: [number, number[]][];
 }
 
 export interface Daily {
@@ -76,6 +79,37 @@ export interface Daily {
   index: DailyBar[];
   vib: [string, number][];
   uno: [string, number][];
+  /** 선물 정산가 [거래일, FUT_KEYS 순서 값] */
+  fut?: [string, number[]][];
+}
+
+/** 메인 화면 선물·금리 시세 */
+export interface FutQuote {
+  key: FutKey | 'RATE';
+  name: string;
+  desc: string;
+  price: number;
+  prev: number;
+  chgPct: number;
+  digits: number;
+  open: boolean;
+}
+
+export interface FutBoard {
+  list: FutQuote[];
+  /** NQ 근월물 이름 (예: NQH27 · 3월물) */
+  contract: string;
+  /** 오늘이 옵션 만기일이면 */
+  opex: { quad: boolean; record: boolean; gamma: 'long' | 'short' } | null;
+}
+
+export type FutRange = '1d' | '1w' | '3m' | '1y' | '5y';
+
+export interface FutChart {
+  key: FutKey | 'RATE';
+  range: FutRange;
+  bars: ChartBar[];
+  prevClose: number | null;
 }
 
 export interface Quote {
@@ -138,6 +172,7 @@ export interface Snapshot {
   index: { name: string; level: number; prev: number; chg: number; chgPct: number; high: number; low: number };
   vib: { price: number; chgPct: number };
   uno: { price: number; chgPct: number };
+  fut: FutBoard | null;
   pandora: { stage: string; since: number };
   regimeLabel: string;
   cb: { level: number; haltUntil: number; closed: boolean };
@@ -268,7 +303,7 @@ export interface NewsPage {
  * 시장 계산 방식(sim·news·arcs 등)을 바꿔 과거가 달라지면 version을 올린다. 그러면 모든 기기가 시작 시각부터 새로 계산한다.
  */
 export const WORLD = {
-  version: 6,
+  version: 7,
   seed: 20261215,
   /** 이 거래일(미국 동부 날짜) 정규장 마감에서 세계가 시작된다 (한국 시각 2026-12-15 06:00) */
   startDay: '2026-12-14',
@@ -316,6 +351,9 @@ export class Engine {
   savedMonths: Record<string, number> = {};
   /** 예전 방식(최근 기사 한 덩어리)으로 저장돼 있던 기사를 옮기는 중 */
   private legacyNews = false;
+  /** 지금 바가 시작될 때의 선물 값 (바 안에서 이어 그리기용) */
+  private futStart: Record<FutKey, number> | null = null;
+  private futHistCache: Record<FutKey, Float32Array> | null = null;
 
   private constructor(
     private kv: KV,
@@ -501,6 +539,7 @@ export class Engine {
       this.daily.index.push(dc.index);
       this.daily.vib.push([dc.day, dc.vib]);
       this.daily.uno.push([dc.day, dc.uno]);
+      if (dc.fut) (this.daily.fut ??= []).push([dc.day, FUT_KEYS.map((k) => dc.fut![k])]);
       expireDayOrders(this.account, dc.day);
     }
   }
@@ -520,6 +559,8 @@ export class Engine {
       this.bars5.vib.push([res.start, res.vib]);
       this.bars5.uno.push([res.start, res.uno]);
     }
+    if (res.fut && (res.futOpen || res.stocksOpen)) (this.bars5.fut ??= []).push([res.start, FUT_KEYS.map((k) => res.fut![k])]);
+    if (res.fut) this.futStart = res.fut;
   }
 
   private openOrders(): boolean {
@@ -700,6 +741,7 @@ export class Engine {
       index: { name: INDEX_NAME, level, prev: ip, chg: level - ip, chgPct: ip > 0 ? (level / ip - 1) * 100 : 0, high: ih, low: il },
       vib: { price: this.state.vib.display, chgPct: (this.state.vib.display / this.state.vib.prevClose - 1) * 100 },
       uno: { price: this.state.uno.display, chgPct: (this.state.uno.display / this.state.uno.prevClose - 1) * 100 },
+      fut: this.futBoard(now, level, session),
       pandora: { stage: this.state.pandora.stage, since: this.state.pandora.stageStart },
       regimeLabel: REGIMES[this.state.regime.kind].label,
       cb: { level: this.state.cb.level, haltUntil: this.state.cb.haltUntil, closed: this.state.cb.closedForDay },
@@ -811,6 +853,106 @@ export class Engine {
     const k = this.tickIndex(now);
     const session: Session = c ? c.session : 'closed';
     return bookAt(this.ctx, this.state.seed, i, this.priceOf(i, now), session === 'closed' ? 'regular' : session, c?.bar ?? this.state.bar, Math.max(0, k));
+  }
+
+  // ── 선물 ──
+  /** 바 안에서는 바 시작 값과 바 끝 값 사이를 이어 준다 (NQ는 지수 틱을 그대로 따른다) */
+  private futLive(now: number, indexLevel: number): Record<FutKey, number> | null {
+    const f = this.state.futures;
+    if (!f) return null;
+    const end = f.last;
+    const c = this.current;
+    const out = { ...end };
+    if (!c) return out;
+    const frac = Math.min(1, Math.max(0, (now - c.start) / BAR_MS));
+    const start = this.futStart ?? end;
+    for (const k of FUT_KEYS) {
+      if (k === 'NQ') continue;
+      if (!c.futOpen) continue;
+      const a = start[k];
+      const b = end[k];
+      const wig = Math.sin(now / 1700 + k.charCodeAt(0)) * Math.sin(now / 5300 + k.charCodeAt(1)) * Math.abs(b - a) * 0.25;
+      const d = FUT_DEFS[k].digits;
+      out[k] = Math.round((a + (b - a) * frac + wig * (1 - frac) * 4 * frac) * 10 ** d) / 10 ** d;
+    }
+    if (c.stocksOpen && this.state.index.level > 0) out.NQ = Math.round(indexLevel * (end.NQ / this.state.index.level) * 100) / 100;
+    else if (c.futOpen) out.NQ = Math.round((start.NQ + (end.NQ - start.NQ) * frac) * 100) / 100;
+    return out;
+  }
+
+  private futBoard(now: number, indexLevel: number, session: Session): FutBoard | null {
+    const f = this.state.futures;
+    if (!f) return null;
+    const live = this.futLive(now, indexLevel)!;
+    const open = this.current?.futOpen ?? false;
+    const list: FutQuote[] = FUT_KEYS.map((k) => {
+      const d = FUT_DEFS[k];
+      const prev = f.prev[k] || live[k];
+      return { key: k, name: d.name, desc: d.desc, price: live[k], prev, chgPct: prev > 0 ? (live[k] / prev - 1) * 100 : 0, digits: d.digits, open: k === 'NQ' ? open || session !== 'closed' : open };
+    });
+    const rate = this.state.schedule.policyRate ?? 4.25;
+    const rh = f.rateHist;
+    const prevRate = rh.length >= 2 ? rh[rh.length - 2][1] : rate;
+    list.splice(1, 0, { key: 'RATE', name: '기준금리', desc: '연합준비은행 정책금리 · 연 8회 결정', price: rate, prev: prevRate, chgPct: 0, digits: 2, open: true });
+    const fc = frontContract(now);
+    const ox = opexToday(this.state.seed, now);
+    return { list, contract: `${fc.code} · ${fc.label}`, opex: ox ? { quad: ox.quad, record: ox.record, gamma: ox.gamma } : null };
+  }
+
+  private futHist(): Record<FutKey, Float32Array> | null {
+    const f = this.state.futures;
+    if (!f) return null;
+    if (!this.futHistCache) {
+      const h = this.history;
+      // 과거 차트의 끝 = 세계 시작 때 값 (시드로 다시 만든다)
+      const start = initFutures(this.meta.seed, this.meta.startTime, h.index.close[h.days.length - 1], h.vib[h.days.length - 1] || 9000, h.uno[h.days.length - 1] || 20000).last;
+      this.futHistCache = futuresHistory(this.meta.seed, h.days, h.index.close, h.vib, h.uno, start, f.rateHist);
+    }
+    return this.futHistCache;
+  }
+
+  futChart(key: FutKey | 'RATE', range: FutRange, now: number): FutChart {
+    const f = this.state.futures;
+    const empty: FutChart = { key, range, bars: [], prevClose: null };
+    if (!f) return empty;
+    const bar = (t: number, v: number): ChartBar => ({ time: t, open: v, high: v, low: v, close: v, volume: 0 });
+    if (key === 'RATE') {
+      // 계단 차트: 기간 안 날마다 그날의 금리
+      const days = range === '5y' ? 5 * 365 : range === '1y' ? 365 : range === '3m' ? 92 : 365 * 2;
+      const step = range === '5y' ? 7 : 1;
+      const out: ChartBar[] = [];
+      const end = Math.floor(now / DAY) * DAY;
+      for (let t = end - days * DAY; t <= end; t += step * DAY) out.push(bar(t / 1000, rateAt(f.rateHist, t)));
+      const rate = this.state.schedule.policyRate ?? 4.25;
+      out.push(bar(Math.floor(now / 1000), rate));
+      return { ...empty, bars: dedupe(out), prevClose: null };
+    }
+    const j = FUT_KEYS.indexOf(key);
+    const live = this.futLive(now, this.snapshotIndexLevel(now))![key];
+    if (range === '1d' || range === '1w') {
+      const span = range === '1d' ? DAY : 7 * DAY;
+      const out: ChartBar[] = [];
+      for (const [t, vals] of this.bars5.fut ?? []) if (t >= now - span) out.push(bar(t / 1000, vals[j]));
+      if (this.current && (this.current.futOpen || this.current.stocksOpen)) out.push(bar(this.current.start / 1000, live));
+      const bars = range === '1w' ? aggregateMinutes(out, 30) : out;
+      return { ...empty, bars, prevClose: f.prev[key] ?? null };
+    }
+    const h = this.history;
+    const hist = this.futHist()!;
+    const daily: ChartBar[] = [];
+    for (let d = 0; d < h.days.length; d++) if (hist[key][d] > 0) daily.push(bar(dayTime(h.days[d]), hist[key][d]));
+    for (const [day, vals] of this.daily.fut ?? []) daily.push(bar(dayTime(day), vals[j]));
+    const today = this.state.tradingDay ?? ymdKeyOf(now);
+    daily.push(bar(dayTime(today), live));
+    const clean = dedupe(daily);
+    const bars = range === '3m' ? clean.slice(-63) : range === '1y' ? clean.slice(-250) : aggregateWeekly(clean).slice(-261);
+    return { ...empty, bars };
+  }
+
+  private snapshotIndexLevel(now: number): number {
+    const c = this.current;
+    const k = this.tickIndex(now);
+    return c && c.indexTicks && k >= 0 ? c.indexTicks[k] : this.state.index.level;
   }
 
   // ── 차트 ──
@@ -1017,6 +1159,7 @@ export class Engine {
     this.bars5.index = trimFront(this.bars5.index, (b) => b.t >= cut);
     this.bars5.vib = trimFront(this.bars5.vib, (b) => b[0] >= cut);
     this.bars5.uno = trimFront(this.bars5.uno, (b) => b[0] >= cut);
+    if (this.bars5.fut) this.bars5.fut = trimFront(this.bars5.fut, (b) => b[0] >= cut);
     // 현재 바는 시작 상태로 저장한다. 다시 열면 그 바를 같은 결과로 다시 계산하고,
     // 이미 처리한 틱(processedUntil)까지는 주문을 다시 처리하지 않는다.
     const curStart = this.current ? this.current.start : Infinity;
@@ -1107,11 +1250,11 @@ export class Engine {
 }
 
 function emptyBars5(): Bars5 {
-  return { stocks: Array.from({ length: N }, () => []), index: [], vib: [], uno: [] };
+  return { stocks: Array.from({ length: N }, () => []), index: [], vib: [], uno: [], fut: [] };
 }
 
 function emptyDaily(): Daily {
-  return { stocks: Array.from({ length: N }, () => []), index: [], vib: [], uno: [] };
+  return { stocks: Array.from({ length: N }, () => []), index: [], vib: [], uno: [], fut: [] };
 }
 
 function trimFront<T>(arr: T[], keep: (x: T) => boolean): T[] {

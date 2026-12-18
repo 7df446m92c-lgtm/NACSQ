@@ -81,7 +81,7 @@ export function buildMacro(state: MarketState, news: NewsItem[], now: number): M
   const mood = approval >= 58 ? '지지율 높음. 법안 통과 가능성이 큰 시기' : approval >= 48 ? '지지율 무난. 의회와 줄다리기' : '지지율 낮음. 법안이 막힐 수 있다';
 
   const ev = eventsBetween(now, now + 21 * DAY);
-  const upcoming = ev.filter((e) => (e.kind === 'macro' || e.kind === 'rate' || e.kind === 'minutes' || e.kind === 'commodity') && e.importance >= 2).slice(0, 10);
+  const upcoming = ev.filter((e) => (e.kind === 'macro' || e.kind === 'rate' || e.kind === 'minutes' || e.kind === 'commodity' || e.kind === 'opex') && e.importance >= 2).slice(0, 10);
   const nextRate = eventsBetween(now, now + 60 * DAY).find((e) => e.kind === 'rate') ?? null;
 
   return {

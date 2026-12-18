@@ -84,6 +84,8 @@ async function handle(body: Request): Promise<Response> {
     }
     case 'tchart':
       return { kind: 'tchart', chart: e.tossChart(body.target, body.range, t) };
+    case 'fchart':
+      return { kind: 'fchart', chart: e.futChart(body.key, body.range, t) };
     case 'book':
       return { kind: 'book', book: e.book(body.ticker, t), price: e.priceOf(TICKER_INDEX[body.ticker], t) };
     case 'feed': {

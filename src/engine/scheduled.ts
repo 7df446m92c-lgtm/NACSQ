@@ -250,6 +250,7 @@ function rateResult(ctx: NewsContext, ev: CalEvent) {
   const next = Math.round((rate + move) * 100) / 100;
   sch.policyRate = next;
   sch.rateConsensus = null;
+  state.futures?.rateHist.push([ev.time, next]);
   const surprise = move - cons;
   const tone = r.t4();
   // 예상 밖 결정은 크게, 예상대로면 성명 문구(매파·비둘기파)만큼만
@@ -272,6 +273,7 @@ function rateResult(ctx: NewsContext, ev: CalEvent) {
     direct,
     heat,
     kernel: { J: 0.75, tau: 3 * HOUR, R: 0.2, tauR: 5 * DAY },
+    cm: { GC: (-surprise / 0.25) * 0.012 - tone * 0.002 },
     eventId: ev.id,
     eventPhase: 'result',
   });

@@ -10,8 +10,9 @@ import { COMPANIES, N, type SectorCode } from './data/companies';
 import { DAY, HOUR, addDays, dow, etToUtc, etWall, isTradingDay, ymdKey, type YMD } from './calendar';
 import { Rng, strKey } from './rng';
 import { LEADERS, SUMMITS, SUMMIT_HOSTS } from './data/president';
+import { opexDayOf } from './futures';
 
-export type EventKind = 'earnings' | 'macro' | 'rate' | 'minutes' | 'company' | 'conference' | 'commodity' | 'president' | 'summit';
+export type EventKind = 'earnings' | 'macro' | 'rate' | 'minutes' | 'company' | 'conference' | 'commodity' | 'president' | 'summit' | 'opex';
 
 export interface CalEvent {
   id: string;
@@ -260,6 +261,38 @@ function commodityFor(y: number, m: number): CalEvent[] {
   return out;
 }
 
+// ── 옵션 만기·선물 롤오버 (엔진 futuresNews.ts가 처리) ──
+function opexFor(y: number, m: number): CalEvent[] {
+  const out: CalEvent[] = [];
+  const d = opexDayOf(y, m);
+  const quad = m % 3 === 0;
+  out.push({
+    id: `opex-${ymdKey(d)}`,
+    time: etToUtc(d, 9 * 60 + 30),
+    kind: 'opex',
+    title: quad ? `세 마녀의 날 · ${m}월물 선물·옵션 동시 만기` : '월간 옵션 만기',
+    detail: quad ? '지수 선물·지수 옵션·주식 옵션·주식 선물 동시 만기. 아침 정산, 장 마감 단일가에 거래 집중. 장 마감 뒤 지수 정기변경' : '지수·주식 옵션 만기. 장 마감 무렵 거래가 몰린다',
+    tickers: [],
+    importance: quad ? 3 : 2,
+  });
+  if (quad) {
+    const roll = addDays(d, -8);
+    out.push({ id: `roll-${ymdKey(roll)}`, time: etToUtc(roll, 8 * 60), kind: 'opex', title: 'NQ 선물 롤오버', detail: '거래가 다음 분기물로 넘어간다', tickers: [], importance: 1 });
+  }
+  return out;
+}
+
+/** 주간 원유 재고 (매주 수요일 10:30 뉴욕) */
+function oilFor(y: number, m: number): CalEvent[] {
+  const out: CalEvent[] = [];
+  for (let n = 1; n <= 5; n++) {
+    const wd = nthWeekdayOf(y, m, 3, n);
+    if (wd.d > new Date(Date.UTC(y, m, 0)).getUTCDate()) break;
+    if (isTradingDay(wd)) out.push({ id: `oil-${ymdKey(wd)}`, time: etToUtc(wd, 10 * 60 + 30), kind: 'commodity', title: '주간 원유 재고 발표', detail: '연합 에너지청 · 원유(CL) 선물이 바로 반응', tickers: [], importance: 1 });
+  }
+  return out;
+}
+
 // ── 대통령 일정 (엔진 president.ts가 성명을 낸다) ──
 // 주마다 연설·회견 1~2번. 무슨 말이 나올지는 그때 정해진다.
 const PRES_SPEECH: { title: string; detail: string; min: number }[] = [
@@ -351,7 +384,7 @@ export function eventsOfMonth(y: number, m: number): CalEvent[] {
   const key = `${y}-${m}`;
   let v = monthCache.get(key);
   if (!v) {
-    v = [...earningsFor(y, m), ...companyEventsFor(y, m), ...macroFor(y, m), ...commodityFor(y, m), ...presidentFor(y, m), ...summitsFor(y, m)].sort((a, b) => a.time - b.time);
+    v = [...earningsFor(y, m), ...companyEventsFor(y, m), ...macroFor(y, m), ...commodityFor(y, m), ...opexFor(y, m), ...oilFor(y, m), ...presidentFor(y, m), ...summitsFor(y, m)].sort((a, b) => a.time - b.time);
     // 이 달에 속하는 것만 (공휴일로 밀린 일정은 그대로 둔다)
     monthCache.set(key, v);
     if (monthCache.size > 48) monthCache.delete(monthCache.keys().next().value!);

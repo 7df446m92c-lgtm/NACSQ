@@ -10,6 +10,8 @@ import { kernelFor, propagate } from './propagate';
 import { Rng, STREAM } from './rng';
 import { processScheduled } from './scheduled';
 import { stepPresident } from './president';
+import { CM_TARGET, type CmKey } from './futures';
+import { processFuturesNews } from './futuresNews';
 import type { MarketState, NewsItem } from './types';
 
 export const VIB_TARGET = -1;
@@ -38,6 +40,8 @@ export interface EmitSpec {
   /** 원자재 공포·투기 성분(x)에 들어가는 충격 */
   vib?: number;
   uno?: number;
+  /** 원유·금·천연가스·구리 선물 충격 (로그) */
+  cm?: Partial<Record<CmKey, number>>;
   arc?: string;
   /** 커널 덮어쓰기 */
   kernel?: Partial<{ J: number; tau: number; R: number; tauR: number }>;
@@ -79,6 +83,11 @@ export function emit(ctx: NewsContext, spec: EmitSpec): NewsItem {
   if (spec.uno) state.impulses.push({ target: UNO_TARGET, A: spec.uno, ...cK, t0: spec.time });
   if (spec.vib) impact['VIB'] = Math.round(spec.vib * 1000) / 10;
   if (spec.uno) impact['UNO'] = Math.round(spec.uno * 1000) / 10;
+  for (const [k, A] of Object.entries(spec.cm ?? {}) as [CmKey, number][]) {
+    if (!A) continue;
+    state.impulses.push({ target: CM_TARGET[k], A, ...cK, t0: spec.time });
+    impact[k] = Math.round(A * 1000) / 10;
+  }
 
   const tickers = Object.keys(spec.direct ?? {});
   for (const t of tickers) state.stocks[TICKER_INDEX[t]].lastHeadline = spec.headline;
@@ -138,7 +147,7 @@ function mediaFor(home: string, certainty: NewsItem['certainty'], rng: Rng): str
   return '브리지스 카이랄 속보';
 }
 
-const SPOKES: Record<string, string> = {
+export const SPOKES: Record<string, string> = {
   STRK: '페퍼 포츠 CEO', WYLT: '회사 대변인', KUAT: '오넨 쿠앗 3세 회장', ARSK: '하나코 아라사카', RDA: '파커 셀프리지',
   BRAY: '엘리자베스 브레이', ANHM: '멜라니 휴 카바인 회장', MLTC: '도널드 런디', UMBR: '오즈웰 스펜서', SHRA: '루퍼스 신라 부사장',
   CYDY: '마일스 다이슨 연구 책임자', WAYN: '루시우스 폭스 CEO', TYRL: '엘든 타이렐', LUCH: '회사 대변인', BIOT: '마르타 벨라스케스 CEO',
@@ -548,6 +557,7 @@ export function generateBarNews(ctx: NewsContext): void {
   cargo(ctx, rng, t0, t1);
   followUps(ctx, t0, t1);
   processScheduled(ctx, t0, t1);
+  if (state.futures) processFuturesNews(ctx, t0);
   stepPresident(ctx);
   ctx.items.sort((a, b) => a.time - b.time);
 }

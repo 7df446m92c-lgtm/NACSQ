@@ -27,7 +27,8 @@ import { generatePosts } from './community';
 import { rebalanceIndex } from './indexCalc';
 import { REGIMES, SECTOR_KEYS, SECTOR_VOL, luldBand, nextRegime, type StaticCtx } from './model';
 import { COMMODITY_EPS, UNO_TARGET, VIB_TARGET, emit, generateBarNews, type NewsContext } from './news';
-import { Rng, STREAM } from './rng';
+import { Rng, STREAM, strKey } from './rng';
+import { CM_BY_TARGET, CM_KEYS, cmExposure, cmMoveSinceOpen, futValues, indexWeighted, opexEffect, stepFutures, unoCurve, type CmKey, type FutKey } from './futures';
 import type { Bar, CommodityState, DailyBar, Impulse, MarketState, NewsItem, Post } from './types';
 
 export interface HaltEvent {
@@ -62,10 +63,14 @@ export interface BarResult {
   indexLowStart: number;
   vib: number;
   uno: number;
+  /** 바 끝 선물 시세 */
+  fut: Record<FutKey, number> | null;
+  /** 선물이 열려 있던 바인가 */
+  futOpen: boolean;
   news: NewsItem[];
   posts: Post[];
   halts: HaltEvent[];
-  dailyClose: { day: string; stocks: DailyBar[]; index: DailyBar; vib: number; uno: number } | null;
+  dailyClose: { day: string; stocks: DailyBar[]; index: DailyBar; vib: number; uno: number; fut: Record<FutKey, number> | null } | null;
   /** 이 바에서 주식이 움직였나 */
   stocksOpen: boolean;
 }
@@ -88,6 +93,9 @@ export function commodityLn(c: CommodityState, eps: number): number {
 }
 
 const round2 = (x: number) => Math.round(x * 100) / 100;
+
+const CM_EXPO = Array.from({ length: N }, (_, i) => cmExposure(i));
+void CM_KEYS;
 
 function isThirdFridayRebalance(day: string): boolean {
   const { y, m, d } = parseYmd(day);
@@ -213,10 +221,12 @@ export function simulateBar(state: MarketState, ctx: StaticCtx, bar: number, opt
   const jumpAt = new Int16Array(N).fill(-1);
   let dVibX = 0;
   let dUnoX = 0;
+  const dCm: Record<CmKey, number> = { CL: 0, GC: 0, NG: 0, HG: 0 };
   const deliver = (target: number, d: number) => {
     if (target >= 0) dN[target] += d;
     else if (target === VIB_TARGET) dVibX += d;
     else if (target === UNO_TARGET) dUnoX += d;
+    else if (CM_BY_TARGET[target]) dCm[CM_BY_TARGET[target]] += d;
   };
   // 1) 이전 바에서 넘어온 몫
   for (const key in state.pending) {
@@ -256,6 +266,15 @@ export function simulateBar(state: MarketState, ctx: StaticCtx, bar: number, opt
   const crng = Rng.of(seed, STREAM.commodity, bar);
   stepCommodity(state.vib, COMMODITY_PARAMS.vib, cOpen, dVibX, crng, t0);
   stepCommodity(state.uno, COMMODITY_PARAMS.uno, cOpen, dUnoX, crng, t0);
+  const stocksOpenNow = session !== 'closed';
+  if (state.futures)
+    stepFutures(state, t0, {
+      stocksOpen: stocksOpenNow,
+      dX: dCm,
+      overnightNews: stocksOpenNow ? 0 : indexWeighted(state, ctx.floatShares, dN),
+      crisis: state.regime.kind === 'crisis' ? 1 : state.regime.kind === 'correction' ? 0.3 : 0,
+      rng: Rng.of(seed, strKey('futures'), bar),
+    });
 
   // ── F. 종목 가격 ──
   const stocksOpen = session !== 'closed';
@@ -264,7 +283,9 @@ export function simulateBar(state: MarketState, ctx: StaticCtx, bar: number, opt
   const rBar = new Float64Array(N);
   for (let i = 0; i < N; i++) lnOpen[i] = state.stocks[i].lnP;
   // 정규장 안에서도 개장 후 1시간이 가장 출렁이고 점심 무렵 잠잠하다 (하루 전체 분산은 그대로)
-  const varfrac = barVarFraction(session) * (session === 'regular' ? intradayVolShape((t0 - si.start) / MIN, (si.end - si.start) / MIN) : 1);
+  // 옵션 만기: 만기 주·만기일·다음 월요일의 분산과 거래량 배수
+  const opex = opexEffect(seed, t0, si);
+  const varfrac = barVarFraction(session) * (session === 'regular' ? intradayVolShape((t0 - si.start) / MIN, (si.end - si.start) / MIN) : 1) * opex.v;
   if (stocksOpen) {
     const dt = 1 / OPEN_BARS_PER_YEAR;
     const mrng = Rng.of(seed, STREAM.market, bar);
@@ -278,6 +299,7 @@ export function simulateBar(state: MarketState, ctx: StaticCtx, bar: number, opt
     const cUno = lnUno - state.lastOpenLnUno;
     state.lastOpenLnVib = lnVib;
     state.lastOpenLnUno = lnUno;
+    const cCm = state.futures ? cmMoveSinceOpen(state) : null;
     const phi = session === 'regular' ? 1 : 0.5;
     const irng = Rng.of(seed, STREAM.idio, bar);
     for (let i = 0; i < N; i++) {
@@ -289,6 +311,7 @@ export function simulateBar(state: MarketState, ctx: StaticCtx, bar: number, opt
       for (const [k, g] of ctx.sectorLoads[i]) sec += g * eS[k];
       let comm = ctx.vibE[i] * cVib + ctx.unoE[i] * cUno;
       if (COMPANIES[i].ticker === 'BRAY' && cUno > 0.01) comm += 0.15 * cUno;
+      if (cCm) for (const [k, e] of Object.entries(CM_EXPO[i]) as [CmKey, number][]) comm += e * cCm[k];
       const thin = session === 'regular' ? 1 : 1.15;
       const r =
         ctx.beta[i] * M +
@@ -343,7 +366,7 @@ export function simulateBar(state: MarketState, ctx: StaticCtx, bar: number, opt
       const act = 1 + 25 * Math.abs(rBar[i]) * Math.sqrt(SESSION_BARS[session]);
       const heat = state.stocks[i].volHeat ?? 0;
       activity[i] = act * (1 + heat);
-      barVol[i] = Math.round(((daily * share) / SESSION_BARS[session]) * uShape * act * (1 + heat) * Math.exp(0.3 * vrng.normal()));
+      barVol[i] = Math.round(((daily * share) / SESSION_BARS[session]) * uShape * opex.vol * act * (1 + heat) * Math.exp(0.3 * vrng.normal()));
     }
   }
   // 열기는 장이 열려 있을 때 빨리(약 1시간), 닫혀 있을 때는 천천히 식는다 (밤사이 실적은 다음 날 개장까지 뜨겁다)
@@ -539,6 +562,13 @@ export function simulateBar(state: MarketState, ctx: StaticCtx, bar: number, opt
     }
   }
 
+  // ── 선물 시세 (바 끝) ──
+  let fut: Record<FutKey, number> | null = null;
+  if (state.futures) {
+    fut = futValues(state.futures, t1, state.index.level, state.vib.display, state.uno.display, state.schedule.policyRate ?? 4.25, unoCurve(state.pandora.stage));
+    state.futures.last = fut;
+  }
+
   state.lastSession = session === 'closed' && rawSession === 'regular' ? 'regular' : rawSession;
   if (cbClosed) state.lastSession = 'regular';
   state.bar = bar + 1;
@@ -546,7 +576,13 @@ export function simulateBar(state: MarketState, ctx: StaticCtx, bar: number, opt
   // ── J. NUX Space ──
   let posts: Post[] = [];
   if (opts.community) {
-    const recent = [...(opts.recentNews ?? []), ...items].filter((n) => n.time > t0 - 30 * MIN && n.category !== 'market');
+    // 최근 3시간 기사 (시황 기사는 빼되 옵션 만기·선물 기사는 토론거리라 넣는다)
+    const seenIds = new Set<string>();
+    const recent = [...(opts.recentNews ?? []), ...items].filter((n) => {
+      if (seenIds.has(n.id)) return false;
+      seenIds.add(n.id);
+      return n.time > t0 - 3 * 60 * MIN && n.time <= t1 && (n.category !== 'market' || /마녀|옵션 만기|감마|단일가|롤오버/.test(n.headline));
+    });
     posts = generatePosts({ state, bar, t0, session, recentNews: recent, activity });
   }
 
@@ -572,6 +608,8 @@ export function simulateBar(state: MarketState, ctx: StaticCtx, bar: number, opt
     indexLowStart,
     vib: state.vib.display,
     uno: state.uno.display,
+    fut,
+    futOpen: cOpen,
     news: items,
     posts,
     halts,
@@ -664,5 +702,12 @@ function finalizeRegular(state: MarketState, ctx: StaticCtx, t0: number, nctx: N
     state.index.calc = rebalanceIndex(caps, state.index.level);
   }
   void etWall;
-  return { day, stocks, index, vib: state.vib.display, uno: state.uno.display };
+  // 선물 정산가: 정규장 마감 시점 값
+  let fut: Record<FutKey, number> | null = null;
+  if (state.futures) {
+    fut = { ...state.futures.last };
+    state.futures.prev = { ...fut };
+    state.futures.dayChg = idxChg;
+  }
+  return { day, stocks, index, vib: state.vib.display, uno: state.uno.display, fut };
 }
