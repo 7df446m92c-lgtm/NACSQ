@@ -52,7 +52,6 @@ import type { Bar, DailyBar, MarketState, NewsItem, Post } from './types';
 import { buildBrief, pubDayOf, publishTime, type Brief } from './brief';
 import { pendingLabel } from './president';
 import { buildMacro, type MacroView } from './macro';
-import { buildObserver, type ObserverView } from './observer';
 import { isMajorNews, newsMagnitude } from './newsLevel';
 import { FUT_DEFS, FUT_KEYS, frontContract, futuresHistory, initFutures, isYield, opexToday, type FutKey } from './futures';
 
@@ -521,11 +520,6 @@ export class Engine {
   /** 매크로 탭: 진행 중인 세계관 사건·대통령 위협·금리 일정 */
   macro(now: number): MacroView {
     return buildMacro(this.state, this.news, now);
-  }
-
-  /** 관찰자 화면: 큰 사건이 반영되는 시점 (읽기만 한다. 시장·뉴스·커뮤니티는 이 값을 쓰지 않는다) */
-  observer(now: number): ObserverView {
-    return buildObserver(this.state, now);
   }
 
   /** 마켓 리포트 (day가 없으면 가장 최근) + 지난 리포트 목록 */

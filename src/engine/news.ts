@@ -400,7 +400,7 @@ function wakanda(ctx: NewsContext, rng: Rng, t0: number, t1: number) {
       category: 'commodity',
       source: rng.pick(['소문 게시판', '외곽 성계 방송', '비브라늄 수출청 성명']),
       headline: rng.pick([
-        '티찰라 국왕, 수출청 회의 앞두고 "균형"을 언급',
+        '슈리 여왕, 수출청 회의 앞두고 "균형"을 언급',
         '와칸다 국부펀드, VIB 선물 포지션 조정설',
         '수출청 회의 앞두고 VB 선물 거래량 급증',
         '와칸다 왕실 내부 의견 엇갈린다는 보도',
@@ -410,6 +410,25 @@ function wakanda(ctx: NewsContext, rng: Rng, t0: number, t1: number) {
       vib: pre + rng.range(-0.01, 0.01),
       kernel: { J: 0.4, tau: 2 * DAY, R: 0, tauR: DAY },
     });
+  }
+  // 왕위 다툼 중(발화~정점)에는 회의가 열리지 않는다
+  const heir = ctx.state.sideArcs?.wakanda.stage;
+  if (sch.wakandaAt >= t0 && sch.wakandaAt < t1 && (heir === '발화' || heir === '확산' || heir === '정점')) {
+    ctx.state.vib.x -= sch.wakandaPrePriced;
+    emit(ctx, {
+      time: sch.wakandaAt,
+      category: 'commodity',
+      source: '비브라늄 수출청 성명',
+      headline: '와칸다 수출청 정례 회의 연기… 왕위 문제 정리 뒤로',
+      body: '쿼터 결정은 왕위 계승이 끝난 뒤 다시 잡는다.',
+      certainty: '공식',
+      eventId: `wakanda-${etKey(sch.wakandaAt)}`,
+      eventPhase: 'result',
+    });
+    sch.wakandaAt = nextWakandaMeeting(sch.wakandaAt + HOUR);
+    sch.wakandaConsensus = null;
+    sch.wakandaPrePriced = 0;
+    return;
   }
   // 결정
   if (sch.wakandaAt >= t0 && sch.wakandaAt < t1) {

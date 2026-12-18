@@ -23,6 +23,7 @@ import {
   type Session,
 } from './calendar';
 import { stepPandora } from './arcs';
+import { stepSideArcs } from './sideArcs';
 import { generatePosts } from './community';
 import { rebalanceIndex } from './indexCalc';
 import { REGIMES, SECTOR_KEYS, SECTOR_VOL, luldBand, nextRegime, type StaticCtx } from './model';
@@ -214,6 +215,7 @@ export function simulateBar(state: MarketState, ctx: StaticCtx, bar: number, opt
   // ── C. 뉴스·아크 ──
   generateBarNews(nctx);
   stepPandora(nctx, opts.tenYearReturn ?? (() => null));
+  stepSideArcs(nctx);
 
   // ── D. 충격 커널 ──
   // N(t) = A[J + (1−J)(1−e^{−Δ/τ}) − R(1−e^{−Δ/τR})]

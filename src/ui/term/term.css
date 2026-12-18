@@ -1083,25 +1083,7 @@ body {
   }
 }
 
-/* 선물·기준금리·원자재 */
-.ft-opex {
-  margin: -2px 0 8px;
-  font-size: 12px;
-  padding: 4px 10px;
-  border-radius: 3px;
-  border: 1px solid var(--orange);
-  color: var(--orange);
-}
-.ft-opex.short {
-  border-color: var(--up);
-  color: var(--up);
-  animation: ft-blink 1.6s ease-in-out infinite;
-}
-@keyframes ft-blink {
-  50% {
-    opacity: 0.55;
-  }
-}
+/* 선물·국채·원자재 */
 .ft-body {
   display: grid;
   grid-template-columns: minmax(0, 1.1fr) minmax(0, 1.6fr);

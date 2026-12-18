@@ -68,20 +68,12 @@ export function FuturesPanel({ eng }: { eng: EngineView }) {
   if (!board) return null;
   const q = board.list.find((x) => x.key === sel) ?? board.list[0];
   const y = isY(q);
-  const ox = board.opex;
   return (
     <section className="tm-panel ft">
       <h3 className="mono">
         <b>FUTURES</b>
         <span>선물 · 국채금리 · 원자재 · NQ {board.contract}</span>
       </h3>
-      {ox && (
-        <div className={`ft-opex ${ox.gamma}`}>
-          오늘 {ox.quad ? '세 마녀의 날 (분기 선물·옵션 동시 만기)' : '월간 옵션 만기'}
-          {ox.record ? ' · 만기 규모 역대 최대' : ''} · {ox.why} ·{' '}
-          {ox.gamma === 'short' ? '딜러 숏 감마라 장 막판까지 크게 출렁일 수 있어요' : '롱 감마라 행사가 근처에 묶이다 막판에 풀릴 수 있어요'}
-        </div>
-      )}
       <div className="ft-body">
         <div className="ft-main">
           <div className="ft-main-top">

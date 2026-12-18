@@ -5,7 +5,6 @@ import type { AwaySummary, BriefEntry, ChartBar, ChartMarker, NewsPage, NewsQuer
 import type { NewsItem, Post } from '../engine/types';
 import type { Brief } from '../engine/brief';
 import type { MacroView } from '../engine/macro';
-import type { ObserverView } from '../engine/observer';
 import type { FutChart, FutRange } from '../engine/engine';
 import type { FutKey } from '../engine/futures';
 
@@ -31,7 +30,6 @@ export type Request =
   | { kind: 'brief'; day: string | null }
   | { kind: 'news'; query: NewsQuery }
   | { kind: 'macro' }
-  | { kind: 'observer' }
   | { kind: 'save' }
   | { kind: 'export' }
   | { kind: 'import'; data: SaveFile }
@@ -49,7 +47,6 @@ export type Response =
   | { kind: 'brief'; days: string[]; brief: Brief | null; list: BriefEntry[] }
   | { kind: 'news'; page: NewsPage }
   | { kind: 'macro'; view: MacroView }
-  | { kind: 'observer'; view: ObserverView }
   | { kind: 'save'; savedAt: number; stored: Stored }
   | { kind: 'export'; data: SaveFile }
   | { kind: 'ok' };
