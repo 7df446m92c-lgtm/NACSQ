@@ -11,21 +11,23 @@ export const TIER_KO: Record<Tier, string> = { raw: '원자재', up: '상류 · 
 export interface Material {
   id: string;
   name: string;
-  /** 원작 */
-  from: string;
+  /** 산지·공급원 (세계관 안의 장소) */
+  origin: string;
+  /** 거래 방식 */
+  market: string;
   note: string;
   /** 시세가 있는 원자재 */
   quoted?: 'vib' | 'uno';
 }
 
 export const MATERIALS: Material[] = [
-  { id: 'VIB', name: '비브라늄', from: 'MCU 블랙 팬서', note: '와칸다 독점 수출. 장갑·선체·기동 병기 프레임·사이버웨어', quoted: 'vib' },
-  { id: 'UNO', name: '언옵테늄', from: '아바타', note: 'RDA 독점 채굴. 하이퍼드라이브 코일·연산 칩·궤도 엘리베이터', quoted: 'uno' },
-  { id: 'CRL', name: '코랄', from: '아머드 코어 VI', note: '루비콘 3 봉쇄 뒤 공급 끊김. 에너지 무장 연구용 재고만 남음' },
-  { id: 'MAKO', name: '마황 에너지', from: 'FF7', note: '신라가 미드가르 마황로에서 뽑는 전력. 아크 원자로와 경쟁' },
-  { id: 'CHR', name: '카이랄 결정', from: '데스 스트랜딩', note: '카이랄망 중계기와 3D 프린팅의 핵심 소재. 브리지스가 채취·관리' },
-  { id: 'REG', name: '달 레골리스', from: '프라그마타', note: '달 소재 프린팅 원료. 델파이·애너하임 달 공장으로 간다' },
-  { id: 'GEN', name: '생물 원료', from: '바이오하자드·쥬라기 공원·블레이드 러너', note: '배양 세포·유전 물질·곡물 바이오매스' },
+  { id: 'VIB', name: '비브라늄', origin: '와칸다', market: '현물 시세 VIB', note: '와칸다 독점 수출. 장갑·선체·기동 병기 프레임·사이버웨어', quoted: 'vib' },
+  { id: 'UNO', name: '언옵테늄', origin: '판도라 · RDA 광산', market: '현물 시세 UNO', note: 'RDA 독점 채굴. 하이퍼드라이브 코일·연산 칩·궤도 엘리베이터', quoted: 'uno' },
+  { id: 'CRL', name: '코랄', origin: '루비콘 3 (봉쇄)', market: '재고 장외 거래', note: '루비콘 3 봉쇄 뒤 공급 끊김. 에너지 무장 연구용 재고만 남음' },
+  { id: 'MAKO', name: '마황 에너지', origin: '미드가르 마황로', market: '전력 장기 계약', note: '신라가 미드가르 마황로에서 뽑는 전력. 아크 원자로와 경쟁' },
+  { id: 'CHR', name: '카이랄 결정', origin: '카이랄 노트 시티', market: '브리지스 관리 공급', note: '카이랄망 중계기와 3D 프린팅의 핵심 소재. 브리지스가 채취·관리' },
+  { id: 'REG', name: '달 레골리스', origin: '달 표면 채굴지', market: '달 공장 장기 계약', note: '달 소재 프린팅 원료. 델파이·애너하임 달 공장으로 간다' },
+  { id: 'GEN', name: '생물 원료', origin: '그레인 벨트 · 배양 시설', market: '바이오 원료 계약', note: '배양 세포·유전 물질·곡물 바이오매스' },
 ];
 
 /** 비상장 세력 (정부·기구·고객) */
