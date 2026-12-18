@@ -29,6 +29,8 @@ export interface CalEvent {
   code?: MacroCode;
   /** 실적 분기 (예: 'RE26 4Q') */
   quarter?: string;
+  /** 실적: 컨퍼런스콜 시작 (UTC ms) */
+  callTime?: number;
   /** 정상회의 key (data/president.ts SUMMITS, 양자 회담은 'bi:정상key') */
   summit?: string;
   /** 정상회의 개막 / 폐막 */
@@ -115,17 +117,24 @@ function earningsFor(y: number, m: number): CalEvent[] {
     const day = nextTradingDay(addDays(week0, (slot.week + extraWeek) * 7 + (weekday - 1)));
     const timing = slot.timing;
     const time = etToUtc(day, timing === 'BMO' ? 7 * 60 : 16 * 60 + 5);
+    // 컨퍼런스콜: 장 전 발표는 08:00·08:30, 장 후 발표는 16:30·17:00 (뉴욕). 회사마다 고정
+    const late = hash01(`call-${c.ticker}`) < 0.6;
+    const callMin = timing === 'BMO' ? (late ? 8 * 60 + 30 : 8 * 60) : late ? 17 * 60 : 16 * 60 + 30;
+    const callTime = etToUtc(day, callMin);
+    const kc = new Date(callTime + 9 * HOUR);
+    const callKst = `${String(kc.getUTCHours()).padStart(2, '0')}:${String(kc.getUTCMinutes()).padStart(2, '0')}`;
     out.push({
       id: `earn-${c.ticker}-${qy}Q${q}`,
       time,
       kind: 'earnings',
       title: `${c.name} ${quarter} 실적 발표`,
-      detail: `${timing === 'BMO' ? '장 시작 전' : '장 마감 뒤'} 발표 · 컨퍼런스콜 ${timing === 'BMO' ? '08:30' : '17:00'}(뉴욕)`,
+      detail: `${timing === 'BMO' ? '장 시작 전' : '장 마감 뒤'} 발표 · 어닝콜 ${callKst}`,
       tickers: [c.ticker],
       sector: sec,
       timing,
       importance: c.capT >= 5 ? 3 : 2,
       quarter,
+      callTime,
     });
   }
   return out;

@@ -46,7 +46,7 @@ export interface EmitSpec {
   /** 거래량 열기 (티커 → 더할 값). 없으면 직접 충격 크기로 정한다 */
   heat?: Record<string, number>;
   eventId?: string;
-  eventPhase?: 'preview' | 'result';
+  eventPhase?: 'preview' | 'result' | 'call';
 }
 
 /** 직접 충격 크기에 따른 거래량 열기 */

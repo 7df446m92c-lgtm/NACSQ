@@ -67,7 +67,7 @@ export function ChiralPage({ eng, open }: { eng: EngineView; open: (t: string) =
   return (
     <div className="hud page chiral-page">
       <div className="hud-bg" aria-hidden />
-      <PageTop page="chiral" title="Chiral Network" sub={<>공급망·기업 관계도 · 노드 {g.nodes.length - SECTOR_LIST.length}개 · 연결 {nEdges}개</>} />
+      <PageTop page="chiral" title="카이랄 네트워크" sub={<>공급망·기업 관계도 · 노드 {g.nodes.length - SECTOR_LIST.length}개 · 연결 {nEdges}개</>} />
 
       <section className="hud-panel cp-board">
         <div className="cp-bar">

@@ -9,6 +9,7 @@ import type { NewsItem } from '../../engine/types';
 import type { EngineView } from '../useEngine';
 import { ago, hm, pct, pp, price, tone } from '../format';
 import { CommentList } from './CommentList';
+import { EarningsCall } from './EarningsCall';
 
 export const NewsOpen = createContext<(n: NewsItem) => void>(() => {});
 export const useOpenNews = () => useContext(NewsOpen);
@@ -131,6 +132,8 @@ export function NewsDetail({ n, eng, open, close }: { n: NewsItem; eng: EngineVi
             </blockquote>
           )}
         </section>
+
+        {ev?.kind === 'earnings' && n.eventPhase !== 'preview' && <EarningsCall ev={ev} seed={seed} now={snap.now} />}
 
         {ev && (
           <section className="nd-event small">

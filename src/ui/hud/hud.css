@@ -1334,7 +1334,7 @@ body {
   }
 }
 
-/* ── 실시간 순위 · 골라보기 표 ── */
+/* ── 실시간 순위 표 ── */
 .rank-tabs,
 .pill-row {
   display: flex;
@@ -1899,6 +1899,77 @@ body {
   font-size: 12px;
   color: var(--hud-dim);
   margin-top: 4px;
+}
+/* 어닝콜 원문 (뉴스 상세) */
+.ec h4 {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.ec-live {
+  font-size: 11px;
+  color: #ff5d6c;
+  letter-spacing: 0.06em;
+  animation: ec-blink 1.4s ease-in-out infinite;
+}
+@keyframes ec-blink {
+  50% {
+    opacity: 0.35;
+  }
+}
+.ec-steps {
+  list-style: none;
+  margin: 0 0 12px;
+  padding: 0;
+}
+.ec-steps li {
+  display: grid;
+  grid-template-columns: 44px minmax(0, 1fr) auto;
+  gap: 10px;
+  align-items: baseline;
+  padding: 6px 0;
+  border-bottom: 1px dashed rgba(176, 160, 214, 0.12);
+}
+.ec-steps li.wait {
+  opacity: 0.5;
+}
+.ec-steps b i {
+  font-style: normal;
+  font-weight: 400;
+  margin-left: 4px;
+}
+.ec-steps i {
+  font-style: normal;
+}
+.ec-line {
+  padding: 8px 0 8px 12px;
+  border-left: 2px solid rgba(176, 160, 214, 0.2);
+  margin-bottom: 6px;
+}
+.ec-line.k-ceo,
+.ec-line.k-cfo {
+  border-left-color: #f5b942;
+}
+.ec-line.k-analyst {
+  border-left-color: #6ec3ff;
+}
+.ec-line.k-op,
+.ec-line.k-ir {
+  opacity: 0.8;
+}
+.ec-who b {
+  color: #ebe6f2;
+  margin-right: 2px;
+}
+.ec-line p {
+  margin: 3px 0 0;
+  font-size: 14px;
+  line-height: 1.7;
+  color: #ddd7e6;
+  word-break: keep-all;
+}
+.ec-typing {
+  padding: 4px 12px;
 }
 .nd-related button {
   display: flex;

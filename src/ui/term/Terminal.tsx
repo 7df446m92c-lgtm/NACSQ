@@ -18,6 +18,7 @@ import { MiniChart } from './MiniChart';
 import { ChiralGraph, SECTOR_COLOR, graphOnce } from '../chiral/ChiralGraph';
 import '../chiral/chiral.css';
 import './term.css';
+import { NacsqMark } from '../components/Logo';
 
 const VERSION = 'v0.9';
 
@@ -63,7 +64,7 @@ export function Terminal({ eng, open }: { eng: EngineView; open: (ticker: string
     <div className="term">
       <header className="tm-top">
         <a className="tm-brand" href="#/" title={EXCHANGE_KO}>
-          <span className="tm-logo">N</span>
+          <NacsqMark className="tm-logo" size={32} />
           <span>
             <b>NACSQ</b>
             <em>NUCA Market Engine · {VERSION}</em>

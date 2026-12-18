@@ -5,7 +5,7 @@ import { MACRO, epsConsensus, eventsBetween, macroConsensus, revenueConsensus, t
 import type { NewsItem } from '../../engine/types';
 import type { EngineView } from '../useEngine';
 import { hm, int } from '../format';
-import { Nav } from './Nav';
+import { PageTop } from './Nav';
 import { useArchive } from './useArchive';
 import { useOpenNews } from './NewsDetail';
 
@@ -41,20 +41,29 @@ function kstMidnight(t: number): number {
 function kstDate(t: number): Date {
   return new Date(t + KST);
 }
+function monthOf(t: number): { y: number; m: number } {
+  const d = kstDate(t);
+  return { y: d.getUTCFullYear(), m: d.getUTCMonth() };
+}
 function mondayOf(t: number): number {
   const d = kstMidnight(t);
   const w = kstDate(d).getUTCDay();
   return d - ((w + 6) % 7) * DAY;
 }
 
-export function useEventNews(eng: EngineView): Map<string, { preview?: NewsItem; result?: NewsItem }> {
+type EvNews = { preview?: NewsItem; result?: NewsItem; call?: NewsItem; calls?: NewsItem[] };
+export function useEventNews(eng: EngineView): Map<string, EvNews> {
   const { news } = useArchive(eng, null, 3000);
   return useMemo(() => {
-    const m = new Map<string, { preview?: NewsItem; result?: NewsItem }>();
+    const m = new Map<string, EvNews>();
     for (const n of news) {
       if (!n.eventId) continue;
       const e = m.get(n.eventId) ?? {};
       if (n.eventPhase === 'preview') e.preview ??= n;
+      else if (n.eventPhase === 'call') {
+        e.call ??= n;
+        (e.calls ??= []).push(n);
+      }
       else e.result ??= n;
       m.set(n.eventId, e);
     }
@@ -64,7 +73,23 @@ export function useEventNews(eng: EngineView): Map<string, { preview?: NewsItem;
 
 export function NuxCalendar({ eng, open }: { eng: EngineView; open: (t: string) => void }) {
   const snap = eng.snap!;
-  const [week, setWeek] = useState(() => mondayOf(snap.now));
+  const [week, setWeekRaw] = useState(() => mondayOf(snap.now));
+  // 왼쪽 달력에 보이는 달은 따로 둔다. 주(週)에서 달을 거꾸로 구하면 월말·월초가 걸친 주에서 지난달·다음달 단추가 같은 달에 머문다
+  const [month, setMonth] = useState(() => monthOf(mondayOf(snap.now) + 3 * DAY));
+  const setWeek = (w: number) => {
+    setWeekRaw(w);
+    setMonth(monthOf(w + 3 * DAY));
+  };
+  const goMonth = (delta: number) => {
+    const y = Math.floor((month.y * 12 + month.m + delta) / 12);
+    const m = (((month.m + delta) % 12) + 12) % 12;
+    setMonth({ y, m });
+    const first = Date.UTC(y, m, 1) - KST;
+    const now = kstMidnight(snap.now);
+    const end = Date.UTC(y, m + 1, 1) - KST;
+    // 이번 달이면 오늘이 든 주, 아니면 그 달 1일이 든 주
+    setWeekRaw(mondayOf(now >= first && now < end ? now : first));
+  };
   const [on, setOn] = useState<Record<string, boolean>>({ earnings: true, macro: true, rate: true, company: true, commodity: true, president: true, summit: true });
   const [ticker, setTicker] = useState('');
   const [minor, setMinor] = useState(false);
@@ -75,9 +100,9 @@ export function NuxCalendar({ eng, open }: { eng: EngineView; open: (t: string) 
   const events = useMemo(() => eventsBetween(week, week + 7 * DAY), [week]).filter(filt);
 
   // 월 보기 (이번 주가 속한 달)
-  const md = kstDate(week + 3 * DAY);
-  const monthStart = Date.UTC(md.getUTCFullYear(), md.getUTCMonth(), 1) - KST;
-  const monthEnd = Date.UTC(md.getUTCFullYear(), md.getUTCMonth() + 1, 1) - KST;
+  const md = new Date(Date.UTC(month.y, month.m, 1));
+  const monthStart = Date.UTC(month.y, month.m, 1) - KST;
+  const monthEnd = Date.UTC(month.y, month.m + 1, 1) - KST;
   const monthEvents = useMemo(() => eventsBetween(monthStart, monthEnd), [monthStart]).filter(filt);
   const gridStart = mondayOf(monthStart);
   const cells = Math.ceil((monthEnd - gridStart) / DAY / 7) * 7;
@@ -101,15 +126,7 @@ export function NuxCalendar({ eng, open }: { eng: EngineView; open: (t: string) 
   return (
     <div className="hud page">
       <div className="hud-bg" aria-hidden />
-      <header className="page-top">
-        <div>
-          <div className="hud-logo small-logo">캘린더</div>
-          <div className="hud-online">
-            <i /> 모든 시각은 한국 시각 · 실적 시즌은 1·4·7·10월
-          </div>
-        </div>
-        <Nav page="cal" />
-      </header>
+      <PageTop page="cal" title="캘린더" sub={<>모든 시각은 한국 시각 · 실적 시즌은 1·4·7·10월</>} />
 
       <div className="cal-grid">
         <aside className="cal-side">
@@ -127,7 +144,10 @@ export function NuxCalendar({ eng, open }: { eng: EngineView; open: (t: string) 
                 const c = monthCount.get(d);
                 const inWeek = d >= week && d < week + 7 * DAY;
                 return (
-                  <button key={k} className={`mday ${inMonth ? '' : 'out'} ${inWeek ? 'wk' : ''} ${d === today ? 'today' : ''}`} onClick={() => setWeek(mondayOf(d))}>
+                  <button key={k} className={`mday ${inMonth ? '' : 'out'} ${inWeek ? 'wk' : ''} ${d === today ? 'today' : ''}`} onClick={() => {
+                      setWeekRaw(mondayOf(d));
+                      if (!inMonth) setMonth(monthOf(d));
+                    }}>
                     {kstDate(d).getUTCDate()}
                     {c && (
                       <i className={c.big ? 'big' : c.earn ? 'earn' : ''} title={`일정 ${c.n}개`}>
@@ -139,9 +159,9 @@ export function NuxCalendar({ eng, open }: { eng: EngineView; open: (t: string) 
               })}
             </div>
             <div className="month-nav">
-              <button onClick={() => setWeek(mondayOf(monthStart - DAY))}>← 지난달</button>
+              <button onClick={() => goMonth(-1)}>← 지난달</button>
               <button onClick={() => setWeek(mondayOf(snap.now))}>오늘</button>
-              <button onClick={() => setWeek(mondayOf(monthEnd + DAY))}>다음달 →</button>
+              <button onClick={() => goMonth(1)}>다음달 →</button>
             </div>
           </section>
           <section className="hud-panel">
@@ -210,7 +230,12 @@ export function NuxCalendar({ eng, open }: { eng: EngineView; open: (t: string) 
   );
 }
 
-function EventRow({ e, eng, info, open }: { e: CalEvent; eng: EngineView; info?: { preview?: NewsItem; result?: NewsItem }; open: (t: string) => void }) {
+/** 어닝콜 두 번(가이던스·질의응답)의 충격 합. 같은 일정의 call 기사를 모두 더한다 */
+function sumCall(info: EvNews | undefined, t: string): number {
+  return (info?.calls ?? []).reduce((a, n) => a + (n.impact[t] ?? 0), 0);
+}
+
+function EventRow({ e, eng, info, open }: { e: CalEvent; eng: EngineView; info?: EvNews; open: (t: string) => void }) {
   const snap = eng.snap!;
   const openNews = useOpenNews();
   const done = e.time <= snap.now;
@@ -225,7 +250,9 @@ function EventRow({ e, eng, info, open }: { e: CalEvent; eng: EngineView; info?:
   } else if (e.kind === 'rate' && info?.preview) {
     expect = info.preview.headline.replace(/^내일 연합준비은행 금리 결정… /, '');
   }
-  const move = res && e.tickers.length === 1 ? res.impact[e.tickers[0]] : undefined;
+  const call = info?.call;
+  // 실적은 발표 반응과 어닝콜 반응을 더한 값
+  const move = res && e.tickers.length === 1 ? (res.impact[e.tickers[0]] ?? 0) + (e.kind === 'earnings' ? sumCall(info, e.tickers[0]) : 0) : undefined;
   return (
     <li className={`ev k-${e.kind} imp-${e.importance} ${done ? 'done' : ''}`}>
       <span className="mono ev-time">{hm(e.time)}</span>
@@ -245,6 +272,13 @@ function EventRow({ e, eng, info, open }: { e: CalEvent; eng: EngineView; info?:
             `${e.detail}${expect ? ` · ${expect}` : ''}`
           )}
         </div>
+        {call && (
+          <div className="small dim">
+            <button className="ev-news" onClick={() => openNews(call)}>
+              {call.headline} ›
+            </button>
+          </div>
+        )}
         {e.tickers.length > 0 && e.tickers.length <= 8 && (
           <div className="ev-tk">
             {e.tickers.map((t) => (

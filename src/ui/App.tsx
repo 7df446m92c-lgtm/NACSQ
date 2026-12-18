@@ -1,4 +1,4 @@
-// 화면: 메인 퀀트 터미널(#/), Chiral Network(#/chiral), 실시간 순위(#/rank), 히트맵(#/map), 골라보기(#/screen), 뉴스(#/news), 커뮤니티(#/nux), 캘린더(#/cal), 리포트(#/brief), 매크로(#/macro), 종목 상세(#/s/티커).
+// 화면: 메인 퀀트 터미널(#/), 카이랄 네트워크(#/chiral), 실시간 순위(#/rank), 히트맵(#/map), 뉴스(#/news), 커뮤니티(#/nux), 캘린더(#/cal), 리포트(#/brief), 매크로(#/macro), 종목 상세(#/s/티커).
 // 매매(주문·계좌)는 이번 버전에서 화면에서 뺐다. 엔진과 컴포넌트(OrderPanel·AccountPanel)는 남겨 두고 다듬은 뒤 다시 붙인다.
 import { useCallback, useEffect, useState } from 'react';
 import type { NewsItem } from '../engine/types';
@@ -13,7 +13,6 @@ import { NewsPage } from './hud/NewsPage';
 import { NuxCalendar } from './hud/NuxCalendar';
 import { Ranking } from './hud/Ranking';
 import { Heatmap } from './hud/Heatmap';
-import { Screener } from './hud/Screener';
 import { NewsDetail, NewsOpen } from './hud/NewsDetail';
 import { Brief } from './brief/Brief';
 import { Macro } from './macro/Macro';
@@ -30,9 +29,9 @@ function readRoute(): string | null {
   return t && t in TICKER_INDEX ? t : null;
 }
 
-type Top = 'main' | 'chiral' | 'rank' | 'map' | 'screen' | 'news' | 'nux' | 'cal' | 'brief' | 'macro';
+type Top = 'main' | 'chiral' | 'rank' | 'map' | 'news' | 'nux' | 'cal' | 'brief' | 'macro';
 function readPage(): Top {
-  const m = /^#\/(chiral|rank|map|screen|news|nux|cal|brief|macro)/.exec(location.hash);
+  const m = /^#\/(chiral|rank|map|news|nux|cal|brief|macro)/.exec(location.hash);
   return (m?.[1] as Top) ?? 'main';
 }
 
@@ -99,8 +98,6 @@ export function App() {
         <Ranking eng={eng} open={open} />
       ) : page === 'map' ? (
         <Heatmap eng={eng} open={open} />
-      ) : page === 'screen' ? (
-        <Screener eng={eng} open={open} />
       ) : page === 'cal' ? (
         <NuxCalendar eng={eng} open={open} />
       ) : page === 'brief' ? (
