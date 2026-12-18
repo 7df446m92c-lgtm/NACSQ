@@ -211,7 +211,13 @@ function macroResult(ctx: NewsContext, ev: CalEvent) {
   const actual = Math.round((cons + info.sd * z) * 10) / 10;
   const diff = actual - cons;
   const good = info.good * z;
-  const base = (good * info.sens) / 100;
+  // 주식 직접 충격은 조금 줄이고, 나머지는 국채 금리를 거쳐 들어간다
+  const base = (0.8 * good * info.sens) / 100;
+  // 국채: 지표가 뜨거우면(물가·고용·소비가 예상보다 강하면) 금리가 오른다. 물가는 2년물, 성장은 10년물에 더 크게
+  const hotSign = ev.code === 'claims' ? -1 : 1;
+  const Y: Record<string, [number, number]> = { cpi: [0.11, 0.07], ppi: [0.04, 0.03], jobs: [0.08, 0.07], retail: [0.04, 0.035], gdp: [0.04, 0.045], claims: [0.025, 0.02], sentiment: [0.01, 0.01] };
+  const [k2, k10] = Y[ev.code!] ?? [0, 0];
+  const hot = hotSign * z;
   const direct: Record<string, number> = {};
   for (const c of COMPANIES) {
     // 물가 지표는 성장주가 더 민감하다
@@ -233,6 +239,8 @@ function macroResult(ctx: NewsContext, ev: CalEvent) {
     direct: Math.abs(base) > 0.0003 ? direct : undefined,
     heat,
     kernel: { J: 0.7, tau: 2 * HOUR, R: 0.3, tauR: 3 * DAY },
+    y2: hot * k2,
+    y10: hot * k10,
     eventId: ev.id,
     eventPhase: 'result',
   });
@@ -250,7 +258,11 @@ function rateResult(ctx: NewsContext, ev: CalEvent) {
   const next = Math.round((rate + move) * 100) / 100;
   sch.policyRate = next;
   sch.rateConsensus = null;
-  state.futures?.rateHist.push([ev.time, next]);
+  if (state.futures) {
+    state.futures.rateHist.push([ev.time, next]);
+    // 기준금리가 바뀐 만큼 2년물 기대분을 덜어낸다 (예상된 몫은 이미 금리에 들어 있었다)
+    state.futures.s2 -= next - rate;
+  }
   const surprise = move - cons;
   const tone = r.t4();
   // 예상 밖 결정은 크게, 예상대로면 성명 문구(매파·비둘기파)만큼만
@@ -273,7 +285,9 @@ function rateResult(ctx: NewsContext, ev: CalEvent) {
     direct,
     heat,
     kernel: { J: 0.75, tau: 3 * HOUR, R: 0.2, tauR: 5 * DAY },
-    cm: { GC: (-surprise / 0.25) * 0.012 - tone * 0.002 },
+    // 국채: 2년물은 예상 밖 결정과 의장 말투를 그대로, 10년물은 절반쯤
+    y2: surprise * 0.85 + tone * 0.04,
+    y10: surprise * 0.4 + tone * 0.025,
     eventId: ev.id,
     eventPhase: 'result',
   });

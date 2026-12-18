@@ -5,6 +5,7 @@ import type { AwaySummary, BriefEntry, ChartBar, ChartMarker, NewsPage, NewsQuer
 import type { NewsItem, Post } from '../engine/types';
 import type { Brief } from '../engine/brief';
 import type { MacroView } from '../engine/macro';
+import type { ObserverView } from '../engine/observer';
 import type { FutChart, FutRange } from '../engine/engine';
 import type { FutKey } from '../engine/futures';
 
@@ -24,12 +25,13 @@ export type Request =
   | { kind: 'cancel'; id: string }
   | { kind: 'chart'; target: string; tf: Timeframe }
   | { kind: 'tchart'; target: string; range: TossRange }
-  | { kind: 'fchart'; key: FutKey | 'RATE'; range: FutRange }
+  | { kind: 'fchart'; key: FutKey; range: FutRange }
   | { kind: 'book'; ticker: string }
   | { kind: 'feed'; ticker: string | null; limit?: number }
   | { kind: 'brief'; day: string | null }
   | { kind: 'news'; query: NewsQuery }
   | { kind: 'macro' }
+  | { kind: 'observer' }
   | { kind: 'save' }
   | { kind: 'export' }
   | { kind: 'import'; data: SaveFile }
@@ -47,6 +49,7 @@ export type Response =
   | { kind: 'brief'; days: string[]; brief: Brief | null; list: BriefEntry[] }
   | { kind: 'news'; page: NewsPage }
   | { kind: 'macro'; view: MacroView }
+  | { kind: 'observer'; view: ObserverView }
   | { kind: 'save'; savedAt: number; stored: Stored }
   | { kind: 'export'; data: SaveFile }
   | { kind: 'ok' };

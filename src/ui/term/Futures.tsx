@@ -1,5 +1,5 @@
-// 메인 화면 선물 칸: NACSQ 선물(NQ)·기준금리·원유·금·천연가스·구리·비브라늄·언옵테늄 선물.
-// 작은 차트 8개를 한눈에 보고, 누르면 위쪽 큰 차트로 기간을 바꿔 가며 본다.
+// 메인 화면 선물 칸: NACSQ 선물(NQ)·국채 2년물·10년물·원유·비브라늄·언옵테늄 선물.
+// 작은 차트 6개를 한눈에 보고, 누르면 위쪽 큰 차트로 기간을 바꿔 가며 본다.
 import { useEffect, useState } from 'react';
 import type { FutChart, FutQuote, FutRange } from '../../engine/engine';
 import type { FutKey } from '../../engine/futures';
@@ -7,7 +7,6 @@ import type { EngineView } from '../useEngine';
 import { pp, tone } from '../format';
 import { MiniChart } from './MiniChart';
 
-type Key = FutKey | 'RATE';
 const RANGES: [FutRange, string][] = [
   ['1d', '1일'],
   ['1w', '1주'],
@@ -17,8 +16,10 @@ const RANGES: [FutRange, string][] = [
 ];
 
 const fmt = (v: number, d: number) => v.toLocaleString('en-US', { minimumFractionDigits: d, maximumFractionDigits: d });
+const isY = (q: FutQuote) => q.bp !== undefined;
+const bpText = (bp: number) => `${bp > 0 ? '+' : ''}${bp.toFixed(1)}bp`;
 
-function useFChart(eng: EngineView, key: Key, range: FutRange, every: number): FutChart | null {
+function useFChart(eng: EngineView, key: FutKey, range: FutRange, every: number): FutChart | null {
   const [c, setC] = useState<FutChart | null>(null);
   useEffect(() => {
     let alive = true;
@@ -36,51 +37,49 @@ function useFChart(eng: EngineView, key: Key, range: FutRange, every: number): F
   return c && c.key === key && c.range === range ? c : null;
 }
 
-function rateLabel(q: FutQuote): string {
-  const d = q.price - q.prev;
-  if (Math.abs(d) < 1e-9) return '직전 결정 동결';
-  return `직전 결정 ${d > 0 ? '+' : ''}${Math.round(d * 100)}bp`;
+function Price({ q }: { q: FutQuote }) {
+  return <span>{isY(q) ? `${q.price.toFixed(3)}%` : fmt(q.price, q.digits)}</span>;
 }
 
 function Card({ eng, q, on, pick }: { eng: EngineView; q: FutQuote; on: boolean; pick: () => void }) {
-  const isRate = q.key === 'RATE';
-  const c = useFChart(eng, q.key, isRate ? '5y' : '1d', isRate ? 300_000 : 30_000);
+  const c = useFChart(eng, q.key, '1d', 30_000);
+  const chg = isY(q) ? q.bp! : q.chgPct;
   return (
     <button className={`ft-card ${on ? 'on' : ''}`} onClick={pick} title={q.desc}>
       <div className="ft-head">
         <b>{q.name}</b>
-        <span className="mono dim">{q.key === 'RATE' ? '' : q.key}</span>
+        <span className="mono dim">{q.sym}</span>
         {!q.open && <span className="ft-closed">휴장</span>}
       </div>
       <div className="ft-price mono">
-        <span>{isRate ? `${q.price.toFixed(2)}%` : fmt(q.price, q.digits)}</span>
-        {isRate ? <em className="dim">{rateLabel(q)}</em> : <em className={tone(q.chgPct)}>{pp(q.chgPct)}</em>}
+        <Price q={q} />
+        <em className={tone(chg)}>{isY(q) ? bpText(q.bp!) : pp(q.chgPct)}</em>
       </div>
-      <MiniChart bars={c?.bars ?? []} base={isRate ? null : c?.prevClose} kind="line" height={58} showLast={false} color={isRate ? 'var(--orange)' : undefined} />
+      <MiniChart bars={c?.bars ?? []} base={c?.prevClose} kind="line" height={58} showLast={false} />
     </button>
   );
 }
 
 export function FuturesPanel({ eng }: { eng: EngineView }) {
   const board = eng.snap!.fut;
-  const [sel, setSel] = useState<Key>('NQ');
+  const [sel, setSel] = useState<FutKey>('NQ');
   const [range, setRange] = useState<FutRange>('1d');
-  const isRate = sel === 'RATE';
-  const r = isRate && (range === '1d' || range === '1w') ? '5y' : range;
-  const big = useFChart(eng, sel, r, 20_000);
+  const big = useFChart(eng, sel, range, 20_000);
   if (!board) return null;
   const q = board.list.find((x) => x.key === sel) ?? board.list[0];
+  const y = isY(q);
   const ox = board.opex;
   return (
     <section className="tm-panel ft">
       <h3 className="mono">
         <b>FUTURES</b>
-        <span>선물 · 기준금리 · 원자재 · NQ {board.contract}</span>
+        <span>선물 · 국채금리 · 원자재 · NQ {board.contract}</span>
       </h3>
       {ox && (
         <div className={`ft-opex ${ox.gamma}`}>
           오늘 {ox.quad ? '세 마녀의 날 (분기 선물·옵션 동시 만기)' : '월간 옵션 만기'}
-          {ox.record ? ' · 만기 규모 역대 최대' : ''} · {ox.gamma === 'short' ? '딜러 숏 감마라 장 막판까지 크게 출렁일 수 있어요' : '롱 감마라 행사가 근처에 묶이다 막판에 풀릴 수 있어요'}
+          {ox.record ? ' · 만기 규모 역대 최대' : ''} · {ox.why} ·{' '}
+          {ox.gamma === 'short' ? '딜러 숏 감마라 장 막판까지 크게 출렁일 수 있어요' : '롱 감마라 행사가 근처에 묶이다 막판에 풀릴 수 있어요'}
         </div>
       )}
       <div className="ft-body">
@@ -90,20 +89,23 @@ export function FuturesPanel({ eng }: { eng: EngineView }) {
               <b>{q.name}</b> <span className="dim small">{q.desc}</span>
             </div>
             <div className="ft-main-px mono">
-              <span className={isRate ? '' : tone(q.chgPct)}>{isRate ? `${q.price.toFixed(2)}%` : fmt(q.price, q.digits)}</span>
-              {!isRate && (
+              <span className={tone(y ? q.bp! : q.chgPct)}>
+                <Price q={q} />
+              </span>
+              {y ? (
+                <em className={tone(q.bp!)}>{bpText(q.bp!)}</em>
+              ) : (
                 <em className={tone(q.chgPct)}>
                   {q.price - q.prev >= 0 ? '+' : ''}
                   {fmt(q.price - q.prev, q.digits)} ({pp(q.chgPct)})
                 </em>
               )}
-              {isRate && <em className="dim">{rateLabel(q)}</em>}
             </div>
           </div>
-          <MiniChart bars={big?.bars ?? []} base={isRate || r !== '1d' ? null : big?.prevClose} kind={isRate ? 'line' : 'area'} height={188} color={isRate ? 'var(--orange)' : undefined} />
+          <MiniChart bars={big?.bars ?? []} base={range !== '1d' ? null : big?.prevClose} kind="area" height={188} />
           <div className="ft-ranges mono">
-            {RANGES.filter(([k]) => !isRate || (k !== '1d' && k !== '1w')).map(([k, label]) => (
-              <button key={k} className={r === k ? 'on' : ''} onClick={() => setRange(k)}>
+            {RANGES.map(([k, label]) => (
+              <button key={k} className={range === k ? 'on' : ''} onClick={() => setRange(k)}>
                 {label}
               </button>
             ))}

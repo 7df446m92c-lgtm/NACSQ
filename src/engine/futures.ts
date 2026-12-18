@@ -14,41 +14,42 @@ import { BAR_MS, DAY, HOUR, MIN, REG_OPEN_MIN, addDays, dow, etToUtc, etWall, is
 import { Rng, strKey } from './rng';
 import type { MarketState } from './types';
 
-export type CmKey = 'CL' | 'GC' | 'NG' | 'HG';
-export type FutKey = 'NQ' | CmKey | 'VB' | 'UN';
-export const CM_KEYS: CmKey[] = ['CL', 'GC', 'NG', 'HG'];
-export const FUT_KEYS: FutKey[] = ['NQ', 'CL', 'GC', 'NG', 'HG', 'VB', 'UN'];
+export type CmKey = 'CL';
+export type YKey = 'US2Y' | 'US10Y';
+export type FutKey = 'NQ' | YKey | CmKey | 'VB' | 'UN';
+export const CM_KEYS: CmKey[] = ['CL'];
+export const FUT_KEYS: FutKey[] = ['NQ', 'US2Y', 'US10Y', 'CL', 'VB', 'UN'];
+export const isYield = (k: FutKey) => k === 'US2Y' || k === 'US10Y';
 
 export interface FutDef {
   key: FutKey;
   name: string;
+  /** 화면에 쓰는 짧은 기호 */
+  sym: string;
   /** 짧은 설명 (화면) */
   desc: string;
-  unit: string;
   digits: number;
 }
 
 export const FUT_DEFS: Record<FutKey, FutDef> = {
-  NQ: { key: 'NQ', name: 'NACSQ 선물', desc: 'NACSQ Composite 지수 선물 · 분기물 (MNQ는 1/10 크기)', unit: 'pt', digits: 2 },
-  CL: { key: 'CL', name: '원유', desc: '경질유 선물 · 배럴당 NUD', unit: 'NUD/bbl', digits: 2 },
-  GC: { key: 'GC', name: '금', desc: '금 선물 · 온스당 NUD', unit: 'NUD/oz', digits: 1 },
-  NG: { key: 'NG', name: '천연가스', desc: '천연가스 선물 · MMBtu당 NUD', unit: 'NUD/MMBtu', digits: 3 },
-  HG: { key: 'HG', name: '구리', desc: '구리 선물 · 파운드당 NUD', unit: 'NUD/lb', digits: 3 },
-  VB: { key: 'VB', name: '비브라늄 선물', desc: 'VIB 분기물 · 와칸다 수출 쿼터에 민감', unit: 'NUD/kg', digits: 0 },
-  UN: { key: 'UN', name: '언옵테늄 선물', desc: 'UNO 분기물 · 판도라 분쟁 땐 백워데이션', unit: 'NUD/kg', digits: 0 },
+  NQ: { key: 'NQ', name: 'NACSQ 선물', sym: 'NQ', desc: 'NACSQ Composite 지수 선물 · 분기물 (MNQ는 1/10 크기)', digits: 2 },
+  US2Y: { key: 'US2Y', name: '국채 2년물', sym: '2Y', desc: '연합 국채 2년물 금리 · 연합준비은행 금리 경로를 따라간다', digits: 3 },
+  US10Y: { key: 'US10Y', name: '국채 10년물', sym: '10Y', desc: '연합 국채 10년물 금리 · 성장·물가·재정을 반영하고 주식 할인율이 된다', digits: 3 },
+  CL: { key: 'CL', name: '원유', sym: 'CL', desc: '경질유 선물 · 배럴당 NUD', digits: 2 },
+  VB: { key: 'VB', name: '비브라늄 선물', sym: 'VB', desc: 'VIB 분기물 · 와칸다 수출 쿼터에 민감', digits: 0 },
+  UN: { key: 'UN', name: '언옵테늄 선물', sym: 'UN', desc: 'UNO 분기물 · 판도라 분쟁 땐 백워데이션', digits: 0 },
 };
 
-/** 원자재 선물 계수: 시작가, 연 변동성, 평균 회귀 반감기(년), 연 추세 */
+/** 원유 선물 계수: 시작가, 연 변동성, 평균 회귀 반감기(년), 연 추세 */
 export const CM_PARAMS: Record<CmKey, { p0: number; vol: number; halfLife: number; drift: number }> = {
   CL: { p0: 68.4, vol: 0.32, halfLife: 1.2, drift: 0.0 },
-  GC: { p0: 4285, vol: 0.16, halfLife: 3, drift: 0.04 },
-  NG: { p0: 3.84, vol: 0.55, halfLife: 0.6, drift: 0.0 },
-  HG: { p0: 5.12, vol: 0.24, halfLife: 1.5, drift: 0.02 },
 };
 
-/** 원자재 충격 대상 번호 (Impulse.target): -3 원유, -4 금, -5 천연가스, -6 구리 */
-export const CM_TARGET: Record<CmKey, number> = { CL: -3, GC: -4, NG: -5, HG: -6 };
-export const CM_BY_TARGET: Record<number, CmKey> = { [-3]: 'CL', [-4]: 'GC', [-5]: 'NG', [-6]: 'HG' };
+/** 충격 대상 번호 (Impulse.target): -3 원유, -7 국채 2년물, -8 국채 10년물 (금리는 %p, 0.1 = 10bp) */
+export const CM_TARGET: Record<CmKey, number> = { CL: -3 };
+export const Y_TARGET: Record<YKey, number> = { US2Y: -7, US10Y: -8 };
+export const CM_BY_TARGET: Record<number, CmKey> = { [-3]: 'CL' };
+export const Y_BY_TARGET: Record<number, YKey> = { [-7]: 'US2Y', [-8]: 'US10Y' };
 
 export interface CmState {
   /** 추세 기준 로그가 */
@@ -59,10 +60,34 @@ export interface CmState {
   display: number;
 }
 
+/** 옵션 만기 계획. 만기 주에 그때 시장 상태(최근 한 달 흐름·변동성·국면)로 정한다 */
+export interface OpexPlan {
+  day: string;
+  quad: boolean;
+  /** 만기 규모: 상장 시가총액 대비 비율 */
+  share: number;
+  /** 세계 시작 이후 분기 만기 중 최대인가 */
+  record: boolean;
+  gamma: 'long' | 'short';
+  /** 감마 세기 0~1 */
+  g: number;
+  /** 미결제약정이 가장 많이 몰린 지수 행사가 */
+  strike: number;
+  /** 감마가 그렇게 된 까닭 (기사용) */
+  why: string;
+}
+
 export interface FutState {
   cm: Record<CmKey, CmState>;
   /** 주식이 마지막으로 열렸던 바의 원자재 로그가 (주식 반응용) */
   lastOpenLn: Record<CmKey, number>;
+  /** 국채: 2년물 = 기준금리 + s2, 10년물 = 2년물 + tp (%p) */
+  s2: number;
+  tp: number;
+  /** 주식이 마지막으로 열렸던 바의 국채 금리 (%) */
+  lastOpenY: Record<YKey, number>;
+  /** 10년물이 마지막으로 넘은 0.25%p 구간 (돌파 기사용) */
+  y10Band?: number;
   /** NQ 베이시스 잡음 (로그, 평균 회귀) */
   nqBasis: number;
   /** 주식장이 닫힌 동안 선물만 움직인 몫 (로그) */
@@ -71,10 +96,16 @@ export interface FutState {
   last: Record<FutKey, number>;
   /** 전일 정산가 (정규장 마감 때) */
   prev: Record<FutKey, number>;
-  /** 기준금리 기록 [시각, %] */
+  /** 기준금리 기록 [시각, %] (국채 과거 차트용) */
   rateHist: [number, number][];
   /** 직전 정규장 지수 등락률 (마감 기사용) */
   dayChg?: number;
+  /** 최근 정규장 지수 종가 (최대 30개) */
+  closes?: number[];
+  /** 이번 옵션 만기 계획 */
+  opex?: OpexPlan;
+  /** 지금까지 분기 만기 규모 최대 (시가총액 대비) */
+  opexMax?: number;
 }
 
 // ── 만기 일정 ──
@@ -114,86 +145,65 @@ export function frontContract(t: number): { expiry: number; day: YMD; code: stri
   return { expiry: etToUtc(d, REG_OPEN_MIN), day: d, code: `NQ${MONTH_CODE[m - 1]}${String(y).slice(2)}`, label: `${m}월물` };
 }
 
-export interface OpexPlan {
-  day: string;
-  quad: boolean;
-  /** 만기 규모: 상장 시가총액 대비 비율 */
-  share: number;
-  /** 직전 2년(8번) 분기 만기보다 큰가 */
-  record: boolean;
-  gamma: 'long' | 'short';
-  /** 감마 세기 0~1 */
-  g: number;
-  /** 장 마감 불균형 (로그, 부호 = 방향). 0이면 없음 */
-  imbalance: number;
-  /** 미결제약정이 몰린 행사가 (지수 대비 비율) */
-  strikeGap: number;
-}
-
 const OPEX_STREAM = strKey('opex');
-const planCache = new Map<string, OpexPlan>();
 
-/** 만기 규모 비율 (옵션 시장이 해마다 커지는 추세 + 잡음) */
-function shareOf(seed: number, day: YMD, quad: boolean): number {
-  const r = Rng.of(seed, OPEX_STREAM, strKey(ymdKey(day)), 1);
+/** 옵션 시장이 해마다 커지는 추세 (만기 규모의 기본값, 시가총액 대비) */
+function shareTrend(day: YMD, quad: boolean): number {
   const years = day.y + (day.m - 1) / 12 - 2020;
-  const base = quad ? 0.072 : 0.038;
-  return base * (1 + 0.075 * years) * Math.exp(0.12 * r.normal()) * (quad && day.m === 12 ? 1.08 : 1);
+  return (quad ? 0.072 : 0.038) * (1 + 0.075 * years) * (quad && day.m === 12 ? 1.06 : 1);
 }
 
-export function opexPlan(seed: number, day: YMD): OpexPlan {
-  const key = `${seed}|${ymdKey(day)}`;
-  const hit = planCache.get(key);
-  if (hit) return hit;
-  const quad = isQuarterMonth(day.m);
-  const r = Rng.of(seed, OPEX_STREAM, strKey(ymdKey(day)), 2);
-  let share = shareOf(seed, day, quad);
-  let record = false;
-  if (quad) {
-    record = true;
-    let y = day.y;
-    let m = day.m;
-    for (let k = 0; k < 8; k++) {
-      m -= 3;
-      if (m <= 0) {
-        m += 12;
-        y--;
-      }
-      if (shareOf(seed, opexDayOf(y, m), true) >= share) {
-        record = false;
-        break;
-      }
-    }
-  }
-  // 숏 감마 확률: 분기 만기 40%, 월간 25%. 규모가 클수록 세다
-  let gamma: 'long' | 'short' = r.chance(quad ? 0.4 : 0.25) ? 'short' : 'long';
-  let g = Math.min(1, r.range(0.3, 0.85) * (record ? 1.2 : 1));
-  let imbalance = (quad ? r.range(0.003, 0.009) : r.range(0.0015, 0.004)) * (gamma === 'short' ? 1 + g : 0.6) * (r.chance(0.55) ? -1 : 1);
-  const strikeGap = r.range(0.03, 0.1) * (r.chance(0.7) ? 1 : -1);
-  // 2026-12-18 (현실의 사상 최대 세 마녀의 날): 역대 최대 규모, 2010년 이후 가장 깊은 숏 감마
-  if (ymdKey(day) === '2026-12-18') {
-    share = Math.max(share, 0.118);
-    record = true;
-    gamma = 'short';
-    g = 0.95;
-    imbalance = Math.sign(imbalance || -1) * 0.011;
-  }
-  if (!quad && share < 0.04) imbalance = r.chance(0.5) ? imbalance : 0;
-  const plan: OpexPlan = { day: ymdKey(day), quad, share, record, gamma, g, imbalance, strikeGap };
-  planCache.set(key, plan);
-  if (planCache.size > 200) planCache.delete(planCache.keys().next().value!);
-  return plan;
-}
-
-/** t가 속한 주의 옵션 만기 (월~만기일 사이면) 또는 직전 만기 다음 거래일이면 그 정보 */
+/** 이번 달 만기일까지 남은 날이 0~4일(만기 주)이거나 만기 다음 거래일 무렵이면 그 만기일 */
 function opexNear(t: number): { day: YMD; rel: number } | null {
   const et = etWall(t);
-  const today = { y: et.y, m: et.m, d: et.d };
   const od = opexDayOf(et.y, et.m);
-  const diff = Math.round((Date.UTC(od.y, od.m - 1, od.d) - Date.UTC(today.y, today.m - 1, today.d)) / DAY);
-  if (diff >= 0 && diff <= 4) return { day: od, rel: -diff };
-  if (diff < 0 && diff >= -4) return { day: od, rel: -diff };
+  const diff = Math.round((Date.UTC(od.y, od.m - 1, od.d) - Date.UTC(et.y, et.m - 1, et.d)) / DAY);
+  if (diff >= -4 && diff <= 4) return { day: od, rel: -diff };
   return null;
+}
+
+/**
+ * 만기 계획을 지금 시장 상태로 정해 상태에 남긴다 (만기 주에 처음 필요할 때 한 번).
+ * - 최근 한 달 지수가 밀렸거나 변동성이 크거나 조정·위기 국면이면 풋 매수가 몰려 딜러가 숏 감마가 되기 쉽다.
+ * - 조용히 오르는 장이면 콜 매도(커버드콜)가 쌓여 딜러가 롱 감마 → 지수가 행사가 근처에 묶인다.
+ * - 규모는 옵션 시장 성장 추세 × 변동성(헤지 수요). 세계 시작 이후 분기 만기 최대면 '역대 최대'.
+ */
+export function ensureOpexPlan(state: MarketState, t: number): OpexPlan | null {
+  const f = state.futures;
+  if (!f) return null;
+  const near = opexNear(t);
+  if (!near) return null;
+  const key = ymdKey(near.day);
+  if (f.opex?.day === key) return f.opex;
+  const quad = isQuarterMonth(near.day.m);
+  const r = Rng.of(state.seed, OPEX_STREAM, strKey(key));
+  const closes = f.closes ?? [];
+  const lv = state.index.level;
+  const past = closes.length >= 15 ? closes[Math.max(0, closes.length - 20)] : lv;
+  const ret = past > 0 ? lv / past - 1 : 0;
+  const reg = state.regime.kind;
+  const regAdj = reg === 'crisis' ? 0.5 : reg === 'correction' ? 0.3 : reg === 'bull' ? -0.05 : 0;
+  const pShort = Math.max(0.05, Math.min(0.9, 0.15 + regAdj + Math.max(0, Math.min(0.3, (state.marketVol - 1) * 0.4)) + Math.max(0, Math.min(0.3, -ret * 3))));
+  const gamma: 'long' | 'short' = r.chance(pShort) ? 'short' : 'long';
+  const stress = Math.max(0, -ret) * 4 + Math.max(0, state.marketVol - 1);
+  const g = Math.min(1, r.range(0.3, 0.75) + (gamma === 'short' ? Math.min(0.25, stress * 0.5) : 0));
+  const share = shareTrend(near.day, quad) * (1 + 0.5 * Math.max(-0.3, state.marketVol - 1)) * Math.exp(0.1 * r.normal());
+  const record = quad && share > (f.opexMax ?? 0);
+  const pct = Math.abs(ret * 100).toFixed(1);
+  const why =
+    gamma === 'short'
+      ? ret < -0.03
+        ? `최근 한 달 지수가 ${pct}% 밀리면서 하락 대비 풋 매수가 몰렸다`
+        : reg === 'correction' || reg === 'crisis'
+          ? '조정 국면에서 하락 헤지 수요가 쌓였다'
+          : '변동성이 커지면서 풋 매수가 콜 매도를 앞질렀다'
+      : ret > 0.02
+        ? `지수가 한 달 새 ${pct}% 오르는 동안 콜 매도(커버드콜) 물량이 쌓였다`
+        : '조용한 장에서 옵션 매도 전략이 쌓였다';
+  const strike = Math.round((gamma === 'long' ? lv : lv * (1 + r.range(0.03, 0.06))) / 50) * 50;
+  const plan: OpexPlan = { day: key, quad, share, record, gamma, g, strike, why };
+  f.opex = plan;
+  return plan;
 }
 
 /**
@@ -201,17 +211,13 @@ function opexNear(t: number): { day: YMD; rel: number } | null {
  * 롱 감마 주간에는 행사가 근처에 묶여 조용하다가 만기일 마지막 1시간에 풀리고,
  * 숏 감마면 딜러 헤지가 움직임을 키워 만기일 내내 크게 출렁인다. 분기 만기 다음 월요일은 '묶였던 변동성'이 풀린다.
  */
-export function opexEffect(seed: number, t0: number, si: SessionInfo): { v: number; vol: number } {
-  if (si.session !== 'regular' || !si.tradingDay) return { v: 1, vol: 1 };
+export function opexEffect(p: OpexPlan | null, t0: number, si: SessionInfo): { v: number; vol: number } {
+  if (!p || si.session !== 'regular' || !si.tradingDay) return { v: 1, vol: 1 };
   const near = opexNear(t0);
-  if (!near) return { v: 1, vol: 1 };
-  const p = opexPlan(seed, near.day);
+  if (!near || ymdKey(near.day) !== p.day) return { v: 1, vol: 1 };
   const minLeft = (si.end - t0) / MIN;
   const minIn = (t0 - si.start) / MIN;
-  if (near.rel < 0) {
-    // 만기 주 월~목
-    return p.gamma === 'long' ? { v: 1 - 0.18 * p.g, vol: 1 } : { v: 1 + 0.25 * p.g, vol: 1.05 };
-  }
+  if (near.rel < 0) return p.gamma === 'long' ? { v: 1 - 0.18 * p.g, vol: 1 } : { v: 1 + 0.25 * p.g, vol: 1.05 };
   if (near.rel === 0) {
     const size = p.share / (p.quad ? 0.08 : 0.04);
     let v = p.quad ? 1.25 : 1.08;
@@ -226,33 +232,46 @@ export function opexEffect(seed: number, t0: number, si: SessionInfo): { v: numb
     if (minLeft <= 5) vol *= p.quad ? 2.4 : 1.6; // 종가 단일가로 몰린다
     return { v, vol };
   }
-  // 만기 다음 거래일 (주말 지나 월요일)
   if (near.rel <= 3 && p.quad && minIn < 240) return { v: 1 + 0.35 * (p.gamma === 'long' ? p.g : 0.5 * p.g), vol: 1.1 };
   return { v: 1, vol: 1 };
 }
 
 // ── 기준금리 기록 ──
 /** 세계 시작 전 금리 결정 기록 (가공). 마지막 값 4.25% */
+/** 세계 시작 전 금리 결정 기록. 세계관 사건과 맞춘다: 재건 호황 인상 → 아크레이 인하 → 언옵테늄 러시 인상 →
+ * 나이트시티 신용경색 긴급 인하(0.25%) → 정상화 → 아이비스의 불 인하 → 대정전 긴급 인하 → 재건 물가로 급인상 →
+ * 준비은행 긴축 조정(5.5%) → 완화 전환, 세계 시작 직전 12월 회의에서 4.25% */
 const RATE_PAST: [string, number][] = [
-  ['2019-01-30', 2.5],
-  ['2019-08-01', 2.25],
-  ['2019-10-30', 1.75],
-  ['2020-03-15', 0.25],
-  ['2022-03-16', 0.5],
-  ['2022-05-04', 1.0],
-  ['2022-06-15', 1.75],
-  ['2022-07-27', 2.5],
-  ['2022-09-21', 3.25],
-  ['2022-11-02', 4.0],
-  ['2022-12-14', 4.5],
-  ['2023-02-01', 4.75],
-  ['2023-03-22', 5.0],
-  ['2023-05-03', 5.25],
-  ['2023-07-26', 5.5],
-  ['2024-09-18', 5.0],
-  ['2024-11-07', 4.75],
-  ['2024-12-18', 4.5],
-  ['2025-09-17', 4.25],
+  ['2005-01-03', 2.25],
+  ['2005-09-21', 3.0],
+  ['2006-06-28', 3.75],
+  ['2007-06-27', 4.5],
+  ['2009-10-28', 4.0],
+  ['2011-08-10', 3.5],
+  ['2013-03-20', 3.75],
+  ['2013-09-18', 4.25],
+  ['2015-03-11', 2.0],
+  ['2015-04-03', 1.0],
+  ['2015-07-29', 0.25],
+  ['2017-06-14', 0.75],
+  ['2018-03-21', 1.5],
+  ['2018-12-19', 2.0],
+  ['2019-09-18', 1.5],
+  ['2021-06-16', 1.75],
+  ['2022-02-20', 0.25],
+  ['2022-09-21', 1.5],
+  ['2022-12-14', 2.5],
+  ['2023-03-22', 3.5],
+  ['2023-07-26', 4.25],
+  ['2023-12-13', 4.75],
+  ['2024-06-12', 5.0],
+  ['2025-04-30', 5.25],
+  ['2025-06-18', 5.5],
+  ['2025-10-29', 5.25],
+  ['2026-01-28', 5.0],
+  ['2026-06-17', 4.75],
+  ['2026-09-16', 4.5],
+  ['2026-12-09', 4.25],
 ];
 
 export function initialRateHist(): [number, number][] {
@@ -260,6 +279,9 @@ export function initialRateHist(): [number, number][] {
 }
 
 // ── 상태 ──
+/** 세계 시작 때 국채 금리: 시장은 다음 인하를 조금 반영(2년물 < 기준금리), 장단기 차이는 완화 국면답게 플러스 */
+const Y0 = { y2: 4.08, y10: 4.42 };
+
 export function initFutures(seed: number, startTime: number, indexLevel: number, vib: number, uno: number): FutState {
   const r = Rng.of(seed, strKey('futures-init'));
   const cm = {} as Record<CmKey, CmState>;
@@ -270,9 +292,17 @@ export function initFutures(seed: number, startTime: number, indexLevel: number,
     cm[k] = { lnBase, x, volMul: 1, display: CM_PARAMS[k].p0 };
     lastOpenLn[k] = lnBase + x;
   }
+  const s2 = Y0.y2 - 4.25;
+  const tp = Y0.y10 - Y0.y2;
   const f: FutState = {
     cm,
     lastOpenLn,
+    s2,
+    tp,
+    lastOpenY: { US2Y: Y0.y2, US10Y: Y0.y10 },
+    y10Band: Math.floor(Y0.y10 / 0.25),
+    opexMax: shareTrend({ y: 2026, m: 9, d: 18 }, true) * 1.04,
+    closes: [],
     nqBasis: 0,
     nqOver: 0,
     last: {} as Record<FutKey, number>,
@@ -303,10 +333,9 @@ export function futValues(f: FutState, t: number, index: number, vib: number, un
   const r2 = (x: number, d: number) => Math.round(x * 10 ** d) / 10 ** d;
   return {
     NQ: r2(index * nqFactor(f, t, rate), 2),
+    US2Y: r2(rate + f.s2, 3),
+    US10Y: r2(rate + f.s2 + f.tp, 3),
     CL: r2(f.cm.CL.display, 2),
-    GC: r2(f.cm.GC.display, 1),
-    NG: r2(f.cm.NG.display, 3),
-    HG: r2(f.cm.HG.display, 3),
     VB: Math.round(vib * Math.exp((rate / 100 - 0.01) * T)),
     UN: Math.round(uno * Math.exp((rate / 100 + arcCurve) * T)),
   };
@@ -320,7 +349,6 @@ export function cmExposure(i: number): Partial<Record<CmKey, number>> {
   const out: Partial<Record<CmKey, number>> = {};
   if (c.sector === 'NRG') out.CL = 0.22;
   else if (c.sector2 === 'NRG') out.CL = 0.1;
-  if (c.sector === 'RES' || c.sector === 'CIV') out.HG = 0.12;
   if (c.sector === 'SPC' || c.sector === 'LAB') out.CL = (out.CL ?? 0) - 0.04;
   return out;
 }
@@ -334,7 +362,7 @@ const COMMODITY_BARS_PER_YEAR = 52 * 5 * 23 * 12;
 export function stepFutures(
   state: MarketState,
   t0: number,
-  opts: { stocksOpen: boolean; dX: Record<CmKey, number>; overnightNews: number; crisis: number; rng: Rng },
+  opts: { stocksOpen: boolean; dX: Record<CmKey, number>; dY: Record<YKey, number>; overnightNews: number; crisis: number; rng: Rng },
 ): void {
   const f = state.futures!;
   const open = isCommodityOpen(t0);
@@ -348,12 +376,29 @@ export function stepFutures(
       continue;
     }
     const kap = Math.LN2 / p.halfLife;
-    // 위기 레짐: 금은 오르고 원유·구리는 내린다
-    const crisisDrift = k === 'GC' ? 0.25 * opts.crisis : k === 'NG' ? 0 : -0.3 * opts.crisis;
+    // 위기 국면: 수요 걱정에 원유가 내린다
+    const crisisDrift = -0.3 * opts.crisis;
     c.x += -kap * c.x * dt + p.vol * c.volMul * Math.sqrt(dt) * e + opts.dX[k] + crisisDrift * dt;
     c.volMul = Math.min(2.5, Math.max(0.6, Math.sqrt(0.99 * c.volMul * c.volMul + 0.01 * e * e)));
     c.lnBase += p.drift * dt;
     c.display = Math.exp(cmLn(c));
+  }
+  // 국채: 2년물은 앞으로의 기준금리 경로(국면이 나빠지면 인하를 미리 반영), 10년물은 거기에 기간 프리미엄.
+  // 위기 땐 2년물이 크게 빠지고 10년물은 덜 빠져 장단기 차이가 벌어진다(불 스티프닝). 뉴스 충격은 dY로 들어온다.
+  f.s2 += opts.dY.US2Y;
+  f.tp += opts.dY.US10Y - opts.dY.US2Y;
+  if (open) {
+    const reg = state.regime.kind;
+    const m2 = reg === 'crisis' ? -0.9 : reg === 'correction' ? -0.35 : reg === 'bull' ? 0.05 : -0.12;
+    const mt = reg === 'crisis' ? 1.0 : reg === 'correction' ? 0.5 : reg === 'bull' ? 0.45 : 0.35;
+    const e2 = opts.rng.t4();
+    const et = opts.rng.t4();
+    f.s2 += (Math.LN2 / 0.25) * (m2 - f.s2) * dt + 0.7 * Math.sqrt(dt) * e2;
+    f.tp += (Math.LN2 / 0.6) * (mt - f.tp) * dt + 0.45 * Math.sqrt(dt) * et;
+    // 금리가 0 밑으로 가지 않게
+    const rate = state.schedule.policyRate ?? 4.25;
+    if (rate + f.s2 < 0.05) f.s2 = 0.05 - rate;
+    if (rate + f.s2 + f.tp < 0.15) f.tp = 0.15 - rate - f.s2;
   }
   // NQ 베이시스: 평균 회귀 잡음 (약 2~4bp)
   if (open) f.nqBasis += -0.05 * f.nqBasis + 0.00035 * opts.rng.normal();
@@ -379,6 +424,25 @@ export function cmMoveSinceOpen(state: MarketState): Record<CmKey, number> {
   return out;
 }
 
+/** 주식이 열린 바에서 국채 금리 변화 (%p, 주식 반응용) */
+export function yMoveSinceOpen(state: MarketState): Record<YKey, number> {
+  const f = state.futures!;
+  const rate = state.schedule.policyRate ?? 4.25;
+  const y2 = rate + f.s2;
+  const y10 = y2 + f.tp;
+  const out = { US2Y: y2 - f.lastOpenY.US2Y, US10Y: y10 - f.lastOpenY.US10Y };
+  f.lastOpenY = { US2Y: y2, US10Y: y10 };
+  return out;
+}
+
+/** 금리 민감도: 10년물 1%p 오를 때 주가 로그 변화 (성장주일수록 크게 빠진다). 금융은 장단기 차이가 벌어지면 이익 */
+export function rateSens(i: number): { d10: number; curve: number } {
+  const c = COMPANIES[i];
+  const d10 = -Math.max(1.5, Math.min(9, 4 + 50 * (c.growth - 0.06))) / 100;
+  const curve = c.sector === 'FIN' || c.sector2 === 'FIN' ? 0.03 : 0;
+  return { d10, curve };
+}
+
 /** 지수 가중 뉴스 충격 (이번 바에 종목별로 들어온 dN을 지수 비중으로 합친다) */
 export function indexWeighted(state: MarketState, ctxFloat: Float64Array, dN: Float64Array): number {
   let cap = 0;
@@ -392,10 +456,11 @@ export function indexWeighted(state: MarketState, ctxFloat: Float64Array, dN: Fl
 }
 
 /** 오늘(뉴욕 날짜)이 옵션 만기일이면 계획 */
-export function opexToday(seed: number, t: number): OpexPlan | null {
+export function opexToday(state: MarketState, t: number): OpexPlan | null {
   const et = etWall(t);
   const od = opexDayOf(et.y, et.m);
-  return od.d === et.d ? opexPlan(seed, od) : null;
+  const p = state.futures?.opex;
+  return od.d === et.d && p?.day === ymdKey(od) ? p : null;
 }
 
 /** 만기일 정규장 마감 시각 */
@@ -408,13 +473,17 @@ export const fmtShareT = (share: number, capNud: number) => `${(Math.round((shar
 export { HOUR };
 
 // ── 과거 일봉 (세계 시작 전, 화면 차트용) ──
+// 세계관 사건에 맞춘 원유 흐름: 재건 호황 → 언옵테늄 러시 고점 → 신용경색 폭락 → 옴니움(시베리아) 공급 불안 →
+// 아크 원자로 승인으로 장기 수요 걱정 → 대정전(마황망 차단, 비상 발전 수요) 급등 → 안정
 const CM_KEYFRAMES: Record<CmKey, [string, number][]> = {
-  CL: [['2005-01-03', 43], ['2008-07-11', 145], ['2009-02-12', 34], ['2011-04-29', 113], ['2014-06-20', 107], ['2016-02-11', 26], ['2018-10-03', 76], ['2020-04-21', 12], ['2022-03-08', 124], ['2023-05-04', 64], ['2024-04-05', 87], ['2025-05-05', 57]],
-  GC: [['2005-01-03', 425], ['2008-10-24', 720], ['2011-09-06', 1900], ['2015-12-17', 1050], ['2020-08-06', 2060], ['2022-09-28', 1630], ['2024-10-30', 2790], ['2025-10-20', 4350]],
-  NG: [['2005-01-03', 6.2], ['2005-12-13', 15.4], ['2008-07-03', 13.6], ['2012-04-19', 1.9], ['2014-02-24', 6.1], ['2016-03-03', 1.6], ['2020-06-25', 1.5], ['2022-08-22', 9.7], ['2024-02-20', 1.6], ['2025-03-10', 4.7]],
-  HG: [['2005-01-03', 1.45], ['2006-05-11', 4.0], ['2008-12-24', 1.3], ['2011-02-14', 4.6], ['2016-01-15', 1.95], ['2020-03-19', 2.1], ['2021-05-10', 4.8], ['2022-07-15', 3.2], ['2024-05-20', 5.2], ['2025-07-08', 5.6]],
+  CL: [['2005-01-03', 52], ['2008-06-30', 96], ['2011-08-24', 78], ['2013-11-29', 108], ['2015-02-06', 92], ['2015-11-18', 36], ['2017-03-15', 74], ['2019-09-10', 63], ['2021-06-04', 49], ['2022-03-08', 121], ['2023-06-30', 82], ['2024-12-31', 73], ['2025-12-31', 66]],
 };
-const CM_DAILY_VOL: Record<CmKey, number> = { CL: 0.022, GC: 0.01, NG: 0.034, HG: 0.015 };
+const CM_DAILY_VOL: Record<CmKey, number> = { CL: 0.022 };
+/** 장단기 금리 차이(10년 − 2년, %p) 흐름: 인상기엔 좁아지거나 뒤집히고, 위기 인하기엔 크게 벌어진다 */
+const TERM_KEYFRAMES: [string, number][] = [
+  ['2005-01-03', 1.2], ['2007-06-29', -0.1], ['2009-12-31', 0.9], ['2011-08-24', 1.4], ['2013-11-29', 0.5], ['2015-07-29', 2.0], ['2017-12-29', 1.0],
+  ['2019-01-31', 0.2], ['2019-09-30', 0.9], ['2021-06-30', 0.8], ['2022-03-25', 2.1], ['2023-03-31', 0.2], ['2023-12-29', -0.5], ['2025-06-30', -0.35], ['2026-06-30', 0.15],
+];
 
 function indexOfDay(days: string[], key: string): number {
   let lo = 0;
@@ -477,6 +546,44 @@ export function futuresHistory(
   const nq = new Float32Array(n);
   const vb = new Float32Array(n);
   const un = new Float32Array(n);
+  const y2 = new Float32Array(n);
+  const y10 = new Float32Array(n);
+  // 국채: 2년물 = 지금 금리와 반년 뒤 금리의 가중 평균(시장이 미리 반영) + 잡음, 10년물 = 2년물 + 장단기 차이
+  const tframes: [number, number][] = [];
+  for (const [d, v] of TERM_KEYFRAMES) {
+    const i = indexOfDay(days, d);
+    if (i < n - 1 && (!tframes.length || tframes[tframes.length - 1][0] < i)) tframes.push([i, v]);
+  }
+  tframes.push([n - 1, start.US10Y - start.US2Y]);
+  const ry = Rng.of(seed, strKey('fut-hist-yield'));
+  const w2 = new Float64Array(n);
+  const wt = new Float64Array(n);
+  for (let d = 1; d < n; d++) {
+    w2[d] = w2[d - 1] + 0.04 * ry.t4();
+    wt[d] = wt[d - 1] + 0.03 * ry.t4();
+  }
+  const raw2 = new Float64Array(n);
+  for (let d = 0; d < n; d++) {
+    const t = etToUtc(parseYmd(days[d]), 16 * 60);
+    raw2[d] = 0.55 * rateAt(rateHist, t) + 0.45 * rateAt(rateHist, t + 182 * DAY) - 0.1;
+  }
+  const end2 = start.US2Y - raw2[n - 1] - w2[n - 1];
+  for (let j = 0; j + 1 < tframes.length; j++) {
+    const [a0, va] = tframes[j];
+    const [b0, vb0] = tframes[j + 1];
+    for (let d = a0; d <= b0; d++) {
+      const f = b0 > a0 ? (d - a0) / (b0 - a0) : 1;
+      const tp = va + (vb0 - va) * f + (wt[d] - wt[a0]) - f * (wt[b0] - wt[a0]);
+      // 2년물 잡음은 끝에서 지금 값에 맞춘다
+      const v2 = Math.max(0.05, raw2[d] + w2[d] + end2 * (d / (n - 1)));
+      y2[d] = v2;
+      y10[d] = Math.max(0.15, v2 + tp);
+    }
+  }
+  for (let d = 0; d < (tframes[0]?.[0] ?? 0); d++) {
+    y2[d] = y2[tframes[0][0]];
+    y10[d] = y10[tframes[0][0]];
+  }
   for (let d = 0; d < n; d++) {
     const t = etToUtc(parseYmd(days[d]), 16 * 60);
     const T = Math.max(0, frontContract(t).expiry - t) / (365.25 * DAY);
@@ -485,8 +592,12 @@ export function futuresHistory(
     vb[d] = vib[d] > 0 ? vib[d] * Math.exp((r - 0.01) * T) : 0;
     un[d] = uno[d] > 0 ? uno[d] * Math.exp((r + 0.02) * T) : 0;
   }
+  y2[n - 1] = start.US2Y;
+  y10[n - 1] = start.US10Y;
   nq[n - 1] = start.NQ;
   out.NQ = nq;
+  out.US2Y = y2;
+  out.US10Y = y10;
   out.VB = vb;
   out.UN = un;
   return out;

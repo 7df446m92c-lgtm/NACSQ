@@ -100,6 +100,8 @@ async function handle(body: Request): Promise<Response> {
       return { kind: 'news', page: e.newsPage(body.query, t) };
     case 'macro':
       return { kind: 'macro', view: e.macro(t) };
+    case 'observer':
+      return { kind: 'observer', view: e.observer(t) };
     case 'save': {
       const savedAt = await saveNow();
       return { kind: 'save', savedAt, stored: e.storedCounts() };

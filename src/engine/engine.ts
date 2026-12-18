@@ -52,8 +52,9 @@ import type { Bar, DailyBar, MarketState, NewsItem, Post } from './types';
 import { buildBrief, pubDayOf, publishTime, type Brief } from './brief';
 import { pendingLabel } from './president';
 import { buildMacro, type MacroView } from './macro';
+import { buildObserver, type ObserverView } from './observer';
 import { isMajorNews, newsMagnitude } from './newsLevel';
-import { FUT_DEFS, FUT_KEYS, frontContract, futuresHistory, initFutures, opexToday, rateAt, type FutKey } from './futures';
+import { FUT_DEFS, FUT_KEYS, frontContract, futuresHistory, initFutures, isYield, opexToday, type FutKey } from './futures';
 
 export interface Meta {
   version: number;
@@ -85,12 +86,17 @@ export interface Daily {
 
 /** 메인 화면 선물·금리 시세 */
 export interface FutQuote {
-  key: FutKey | 'RATE';
+  key: FutKey;
   name: string;
+  /** 짧은 기호 (NQ, 2Y, 10Y, CL…) */
+  sym: string;
   desc: string;
+  /** 가격, 국채는 금리(%) */
   price: number;
   prev: number;
   chgPct: number;
+  /** 국채 금리: 전일 대비 변화 (bp) */
+  bp?: number;
   digits: number;
   open: boolean;
 }
@@ -100,13 +106,13 @@ export interface FutBoard {
   /** NQ 근월물 이름 (예: NQH27 · 3월물) */
   contract: string;
   /** 오늘이 옵션 만기일이면 */
-  opex: { quad: boolean; record: boolean; gamma: 'long' | 'short' } | null;
+  opex: { quad: boolean; record: boolean; gamma: 'long' | 'short'; why: string } | null;
 }
 
 export type FutRange = '1d' | '1w' | '3m' | '1y' | '5y';
 
 export interface FutChart {
-  key: FutKey | 'RATE';
+  key: FutKey;
   range: FutRange;
   bars: ChartBar[];
   prevClose: number | null;
@@ -517,6 +523,11 @@ export class Engine {
     return buildMacro(this.state, this.news, now);
   }
 
+  /** 관찰자 화면: 큰 사건이 반영되는 시점 (읽기만 한다. 시장·뉴스·커뮤니티는 이 값을 쓰지 않는다) */
+  observer(now: number): ObserverView {
+    return buildObserver(this.state, now);
+  }
+
   /** 마켓 리포트 (day가 없으면 가장 최근) + 지난 리포트 목록 */
   brief(day: string | null, now: number): { days: string[]; brief: Brief | null; list: BriefEntry[] } {
     const days = this.briefDays(now);
@@ -888,15 +899,23 @@ export class Engine {
     const list: FutQuote[] = FUT_KEYS.map((k) => {
       const d = FUT_DEFS[k];
       const prev = f.prev[k] || live[k];
-      return { key: k, name: d.name, desc: d.desc, price: live[k], prev, chgPct: prev > 0 ? (live[k] / prev - 1) * 100 : 0, digits: d.digits, open: k === 'NQ' ? open || session !== 'closed' : open };
+      const y = isYield(k);
+      return {
+        key: k,
+        name: d.name,
+        sym: d.sym,
+        desc: d.desc,
+        price: live[k],
+        prev,
+        chgPct: prev > 0 ? (live[k] / prev - 1) * 100 : 0,
+        bp: y ? Math.round((live[k] - prev) * 1000) / 10 : undefined,
+        digits: d.digits,
+        open: k === 'NQ' ? open || session !== 'closed' : open,
+      };
     });
-    const rate = this.state.schedule.policyRate ?? 4.25;
-    const rh = f.rateHist;
-    const prevRate = rh.length >= 2 ? rh[rh.length - 2][1] : rate;
-    list.splice(1, 0, { key: 'RATE', name: '기준금리', desc: '연합준비은행 정책금리 · 연 8회 결정', price: rate, prev: prevRate, chgPct: 0, digits: 2, open: true });
     const fc = frontContract(now);
-    const ox = opexToday(this.state.seed, now);
-    return { list, contract: `${fc.code} · ${fc.label}`, opex: ox ? { quad: ox.quad, record: ox.record, gamma: ox.gamma } : null };
+    const ox = opexToday(this.state, now);
+    return { list, contract: `${fc.code} · ${fc.label}`, opex: ox ? { quad: ox.quad, record: ox.record, gamma: ox.gamma, why: ox.why } : null };
   }
 
   private futHist(): Record<FutKey, Float32Array> | null {
@@ -911,22 +930,11 @@ export class Engine {
     return this.futHistCache;
   }
 
-  futChart(key: FutKey | 'RATE', range: FutRange, now: number): FutChart {
+  futChart(key: FutKey, range: FutRange, now: number): FutChart {
     const f = this.state.futures;
     const empty: FutChart = { key, range, bars: [], prevClose: null };
-    if (!f) return empty;
+    if (!f || !FUT_KEYS.includes(key)) return empty;
     const bar = (t: number, v: number): ChartBar => ({ time: t, open: v, high: v, low: v, close: v, volume: 0 });
-    if (key === 'RATE') {
-      // 계단 차트: 기간 안 날마다 그날의 금리
-      const days = range === '5y' ? 5 * 365 : range === '1y' ? 365 : range === '3m' ? 92 : 365 * 2;
-      const step = range === '5y' ? 7 : 1;
-      const out: ChartBar[] = [];
-      const end = Math.floor(now / DAY) * DAY;
-      for (let t = end - days * DAY; t <= end; t += step * DAY) out.push(bar(t / 1000, rateAt(f.rateHist, t)));
-      const rate = this.state.schedule.policyRate ?? 4.25;
-      out.push(bar(Math.floor(now / 1000), rate));
-      return { ...empty, bars: dedupe(out), prevClose: null };
-    }
     const j = FUT_KEYS.indexOf(key);
     const live = this.futLive(now, this.snapshotIndexLevel(now))![key];
     if (range === '1d' || range === '1w') {

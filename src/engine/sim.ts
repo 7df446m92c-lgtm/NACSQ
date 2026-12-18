@@ -28,7 +28,7 @@ import { rebalanceIndex } from './indexCalc';
 import { REGIMES, SECTOR_KEYS, SECTOR_VOL, luldBand, nextRegime, type StaticCtx } from './model';
 import { COMMODITY_EPS, UNO_TARGET, VIB_TARGET, emit, generateBarNews, type NewsContext } from './news';
 import { Rng, STREAM, strKey } from './rng';
-import { CM_BY_TARGET, CM_KEYS, cmExposure, cmMoveSinceOpen, futValues, indexWeighted, opexEffect, stepFutures, unoCurve, type CmKey, type FutKey } from './futures';
+import { CM_BY_TARGET, CM_KEYS, Y_BY_TARGET, cmExposure, cmMoveSinceOpen, ensureOpexPlan, futValues, indexWeighted, opexEffect, rateSens, stepFutures, unoCurve, yMoveSinceOpen, type CmKey, type FutKey, type YKey } from './futures';
 import type { Bar, CommodityState, DailyBar, Impulse, MarketState, NewsItem, Post } from './types';
 
 export interface HaltEvent {
@@ -95,6 +95,7 @@ export function commodityLn(c: CommodityState, eps: number): number {
 const round2 = (x: number) => Math.round(x * 100) / 100;
 
 const CM_EXPO = Array.from({ length: N }, (_, i) => cmExposure(i));
+const RATE_SENS = Array.from({ length: N }, (_, i) => rateSens(i));
 void CM_KEYS;
 
 function isThirdFridayRebalance(day: string): boolean {
@@ -221,12 +222,14 @@ export function simulateBar(state: MarketState, ctx: StaticCtx, bar: number, opt
   const jumpAt = new Int16Array(N).fill(-1);
   let dVibX = 0;
   let dUnoX = 0;
-  const dCm: Record<CmKey, number> = { CL: 0, GC: 0, NG: 0, HG: 0 };
+  const dCm: Record<CmKey, number> = { CL: 0 };
+  const dY: Record<YKey, number> = { US2Y: 0, US10Y: 0 };
   const deliver = (target: number, d: number) => {
     if (target >= 0) dN[target] += d;
     else if (target === VIB_TARGET) dVibX += d;
     else if (target === UNO_TARGET) dUnoX += d;
     else if (CM_BY_TARGET[target]) dCm[CM_BY_TARGET[target]] += d;
+    else if (Y_BY_TARGET[target]) dY[Y_BY_TARGET[target]] += d;
   };
   // 1) 이전 바에서 넘어온 몫
   for (const key in state.pending) {
@@ -271,6 +274,7 @@ export function simulateBar(state: MarketState, ctx: StaticCtx, bar: number, opt
     stepFutures(state, t0, {
       stocksOpen: stocksOpenNow,
       dX: dCm,
+      dY,
       overnightNews: stocksOpenNow ? 0 : indexWeighted(state, ctx.floatShares, dN),
       crisis: state.regime.kind === 'crisis' ? 1 : state.regime.kind === 'correction' ? 0.3 : 0,
       rng: Rng.of(seed, strKey('futures'), bar),
@@ -284,7 +288,7 @@ export function simulateBar(state: MarketState, ctx: StaticCtx, bar: number, opt
   for (let i = 0; i < N; i++) lnOpen[i] = state.stocks[i].lnP;
   // 정규장 안에서도 개장 후 1시간이 가장 출렁이고 점심 무렵 잠잠하다 (하루 전체 분산은 그대로)
   // 옵션 만기: 만기 주·만기일·다음 월요일의 분산과 거래량 배수
-  const opex = opexEffect(seed, t0, si);
+  const opex = opexEffect(ensureOpexPlan(state, t0), t0, si);
   const varfrac = barVarFraction(session) * (session === 'regular' ? intradayVolShape((t0 - si.start) / MIN, (si.end - si.start) / MIN) : 1) * opex.v;
   if (stocksOpen) {
     const dt = 1 / OPEN_BARS_PER_YEAR;
@@ -300,6 +304,7 @@ export function simulateBar(state: MarketState, ctx: StaticCtx, bar: number, opt
     state.lastOpenLnVib = lnVib;
     state.lastOpenLnUno = lnUno;
     const cCm = state.futures ? cmMoveSinceOpen(state) : null;
+    const cY = state.futures ? yMoveSinceOpen(state) : null;
     const phi = session === 'regular' ? 1 : 0.5;
     const irng = Rng.of(seed, STREAM.idio, bar);
     for (let i = 0; i < N; i++) {
@@ -312,6 +317,8 @@ export function simulateBar(state: MarketState, ctx: StaticCtx, bar: number, opt
       let comm = ctx.vibE[i] * cVib + ctx.unoE[i] * cUno;
       if (COMPANIES[i].ticker === 'BRAY' && cUno > 0.01) comm += 0.15 * cUno;
       if (cCm) for (const [k, e] of Object.entries(CM_EXPO[i]) as [CmKey, number][]) comm += e * cCm[k];
+      // 국채 금리: 10년물이 오르면 할인율이 올라 성장주부터 빠진다. 금융은 장단기 차이가 벌어지면 웃는다
+      if (cY) comm += RATE_SENS[i].d10 * cY.US10Y + RATE_SENS[i].curve * (cY.US10Y - cY.US2Y);
       const thin = session === 'regular' ? 1 : 1.15;
       const r =
         ctx.beta[i] * M +
@@ -708,6 +715,12 @@ function finalizeRegular(state: MarketState, ctx: StaticCtx, t0: number, nctx: N
     fut = { ...state.futures.last };
     state.futures.prev = { ...fut };
     state.futures.dayChg = idxChg;
+    const cl = (state.futures.closes ??= []);
+    cl.push(state.index.level);
+    if (cl.length > 30) cl.splice(0, cl.length - 30);
+    // 분기 만기가 끝나면 역대 최대 기록을 갱신
+    const op = state.futures.opex;
+    if (op && op.day === day && op.quad) state.futures.opexMax = Math.max(state.futures.opexMax ?? 0, op.share);
   }
   return { day, stocks, index, vib: state.vib.display, uno: state.uno.display, fut };
 }

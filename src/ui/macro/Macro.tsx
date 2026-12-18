@@ -10,6 +10,7 @@ import { ago } from '../format';
 import { PageTop } from '../hud/Nav';
 import { useOpenNews } from '../hud/NewsDetail';
 import { KIND_LABEL } from '../hud/NuxCalendar';
+import { ObserverPanel } from './Observer';
 import './macro.css';
 
 const WD = ['일', '월', '화', '수', '목', '금', '토'];
@@ -91,6 +92,7 @@ export function Macro({ eng, open }: { eng: EngineView; open: (t: string) => voi
       {!v && <div className="mc-none">불러오는 중…</div>}
       {v && (
         <div className="mc-doc">
+          <ObserverPanel eng={eng} />
 
           <h2 className="mc-title">진행 중인 세계 사건</h2>
           <div className="mc-arcs">

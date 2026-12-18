@@ -10,7 +10,7 @@ import { kernelFor, propagate } from './propagate';
 import { Rng, STREAM } from './rng';
 import { processScheduled } from './scheduled';
 import { stepPresident } from './president';
-import { CM_TARGET, type CmKey } from './futures';
+import { CM_TARGET, Y_TARGET, type CmKey } from './futures';
 import { processFuturesNews } from './futuresNews';
 import type { MarketState, NewsItem } from './types';
 
@@ -40,8 +40,11 @@ export interface EmitSpec {
   /** 원자재 공포·투기 성분(x)에 들어가는 충격 */
   vib?: number;
   uno?: number;
-  /** 원유·금·천연가스·구리 선물 충격 (로그) */
+  /** 원유 선물 충격 (로그) */
   cm?: Partial<Record<CmKey, number>>;
+  /** 국채 2년물·10년물 금리 충격 (%p, 0.1 = 10bp) */
+  y2?: number;
+  y10?: number;
   arc?: string;
   /** 커널 덮어쓰기 */
   kernel?: Partial<{ J: number; tau: number; R: number; tauR: number }>;
@@ -88,6 +91,10 @@ export function emit(ctx: NewsContext, spec: EmitSpec): NewsItem {
     state.impulses.push({ target: CM_TARGET[k], A, ...cK, t0: spec.time });
     impact[k] = Math.round(A * 1000) / 10;
   }
+  // 국채 금리는 금방 대부분 반영되고 며칠에 걸쳐 일부 되돌린다
+  const yK = { J: 0.8, tau: HOUR, R: 0.25, tauR: 5 * DAY };
+  if (spec.y2) state.impulses.push({ target: Y_TARGET.US2Y, A: spec.y2, ...yK, t0: spec.time });
+  if (spec.y10) state.impulses.push({ target: Y_TARGET.US10Y, A: spec.y10, ...yK, t0: spec.time });
 
   const tickers = Object.keys(spec.direct ?? {});
   for (const t of tickers) state.stocks[TICKER_INDEX[t]].lastHeadline = spec.headline;

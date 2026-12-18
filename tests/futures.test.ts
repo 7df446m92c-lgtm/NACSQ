@@ -2,7 +2,8 @@ import { describe, expect, it } from 'vitest';
 import { Engine } from '../src/engine/engine';
 import { MemoryKV } from '../src/engine/persist';
 import { eventsBetween } from '../src/engine/events';
-import { frontContract, opexDayOf, opexEffect, opexPlan } from '../src/engine/futures';
+import { ensureOpexPlan, frontContract, opexDayOf, opexEffect, rateSens, type OpexPlan } from '../src/engine/futures';
+import { COMPANIES } from '../src/engine/data/companies';
 import { sessionAt } from '../src/engine/calendar';
 
 const DAY = 86400_000;
@@ -20,30 +21,80 @@ describe('선물·옵션 만기 일정', () => {
     expect(frontContract(Date.parse('2026-12-09T12:00:00Z')).code).toBe('NQZ26');
     expect(frontContract(Date.parse('2026-12-11T12:00:00Z')).code).toBe('NQH27');
   });
-  it('2026-12-18은 역대 최대 숏 감마 세 마녀의 날이고, 만기일 정규장 변동성이 커진다', () => {
-    const p = opexPlan(20261215, { y: 2026, m: 12, d: 18 });
-    expect(p.quad && p.record && p.gamma === 'short').toBe(true);
+  it('감마 방향은 실제 날짜가 아니라 세계 시장 상태로 정해진다', async () => {
+    const now = Date.parse('2026-12-16T18:00:00Z');
+    const e = await Engine.open(new MemoryKV(), { now, seed: 7 });
+    const st = e.state;
+    const f = st.futures!;
+    const t = Date.parse('2026-12-17T15:00:00Z');
+    const lv = st.index.level;
+    const count = (setup: () => void) => {
+      let short = 0;
+      for (let s = 1; s <= 200; s++) {
+        st.seed = s;
+        f.opex = undefined;
+        setup();
+        if (ensureOpexPlan(st, t)!.gamma === 'short') short++;
+      }
+      return short;
+    };
+    const calm = count(() => {
+      st.regime.kind = 'bull';
+      st.marketVol = 0.9;
+      f.closes = Array.from({ length: 20 }, (_, k) => lv * (0.95 + 0.0025 * k));
+    });
+    const stress = count(() => {
+      st.regime.kind = 'correction';
+      st.marketVol = 1.6;
+      f.closes = Array.from({ length: 20 }, (_, k) => lv * (1.1 - 0.005 * k));
+    });
+    expect(calm).toBeLessThan(40);
+    expect(stress).toBeGreaterThan(150);
+    expect(ensureOpexPlan(st, t)!.why.length).toBeGreaterThan(5);
+  });
+  it('숏 감마 세 마녀의 날은 정규장 변동성이 커지고 마지막 1시간이 가장 크다', () => {
+    const p: OpexPlan = { day: '2026-12-18', quad: true, share: 0.09, record: true, gamma: 'short', g: 0.7, strike: 0, why: '' };
     const mid = Date.parse('2026-12-18T17:00:00Z');
     const lastHour = Date.parse('2026-12-18T20:30:00Z');
     const normal = Date.parse('2026-12-09T17:00:00Z');
-    expect(opexEffect(20261215, mid, sessionAt(mid)).v).toBeGreaterThan(2);
-    expect(opexEffect(20261215, lastHour, sessionAt(lastHour)).v).toBeGreaterThan(opexEffect(20261215, mid, sessionAt(mid)).v);
-    expect(opexEffect(20261215, normal, sessionAt(normal)).v).toBe(1);
+    expect(opexEffect(p, mid, sessionAt(mid)).v).toBeGreaterThan(2);
+    expect(opexEffect(p, lastHour, sessionAt(lastHour)).v).toBeGreaterThan(opexEffect(p, mid, sessionAt(mid)).v);
+    expect(opexEffect(p, normal, sessionAt(normal)).v).toBe(1);
+    const calm: OpexPlan = { ...p, gamma: 'long' };
+    expect(opexEffect(calm, mid, sessionAt(mid)).v).toBeLessThan(opexEffect(p, mid, sessionAt(mid)).v);
+  });
+});
+
+describe('국채 금리와 주식', () => {
+  it('성장주일수록 10년물 상승에 더 크게 빠지고, 금융은 장단기 차이 확대가 이익', () => {
+    const idx = COMPANIES.map((_, i) => i);
+    const hi = idx.reduce((a, b) => (COMPANIES[b].growth > COMPANIES[a].growth ? b : a));
+    const lo = idx.reduce((a, b) => (COMPANIES[b].growth < COMPANIES[a].growth ? b : a));
+    expect(rateSens(hi).d10).toBeLessThan(rateSens(lo).d10);
+    for (const i of idx) expect(rateSens(i).d10).toBeLessThan(0);
+    const fin = idx.find((i) => COMPANIES[i].sector === 'FIN');
+    if (fin !== undefined) expect(rateSens(fin).curve).toBeGreaterThan(0);
   });
 });
 
 describe('선물 시세', () => {
-  it('NQ는 지수 근처, 원자재 선물은 양수, 기준금리 차트와 기간별 차트가 나온다', async () => {
+  it('NQ는 지수 근처, 국채 2년물·10년물과 원유·VB·UN 선물 차트가 기간별로 나온다', async () => {
     const now = Date.parse('2026-12-16T18:00:00Z');
     const e = await Engine.open(new MemoryKV(), { now, seed: 7 });
     const snap = e.tick(now);
     const nq = snap.fut!.list.find((x) => x.key === 'NQ')!;
     expect(Math.abs(nq.price / snap.index.level - 1)).toBeLessThan(0.03);
     for (const q of snap.fut!.list) expect(q.price).toBeGreaterThan(0);
-    expect(snap.fut!.list.map((x) => x.key)).toEqual(['NQ', 'RATE', 'CL', 'GC', 'NG', 'HG', 'VB', 'UN']);
-    for (const r of ['1d', '1w', '3m', '1y', '5y'] as const) expect(e.futChart('CL', r, now).bars.length).toBeGreaterThan(5);
-    const rate = e.futChart('RATE', '5y', now).bars;
-    expect(rate[rate.length - 1].close).toBe(4.25);
-    expect(new Set(rate.map((b) => b.close)).size).toBeGreaterThan(3);
+    expect(snap.fut!.list.map((x) => x.key)).toEqual(['NQ', 'US2Y', 'US10Y', 'CL', 'VB', 'UN']);
+    const y2 = snap.fut!.list.find((x) => x.key === 'US2Y')!;
+    const y10 = snap.fut!.list.find((x) => x.key === 'US10Y')!;
+    expect(y2.price).toBeGreaterThan(3);
+    expect(y2.price).toBeLessThan(5.5);
+    expect(y10.price).toBeGreaterThan(y2.price - 0.5);
+    expect(y10.bp).toBeTypeOf('number');
+    for (const k of ['CL', 'US10Y', 'US2Y'] as const)
+      for (const r of ['1d', '1w', '3m', '1y', '5y'] as const) expect(e.futChart(k, r, now).bars.length).toBeGreaterThan(5);
+    const long = e.futChart('US10Y', '5y', now).bars;
+    expect(new Set(long.map((b) => b.close.toFixed(2))).size).toBeGreaterThan(20);
   });
 });

@@ -403,3 +403,15 @@ export function pendingLabel(x: Pending): { label: string; detail: string } {
   if (x.kind === 'demens') return { label: `${x.label} 복구 중`, detail: '호모 데멘스 공격 뒤 브리지스 복구·대응 성명 대기' };
   return { label: '대통령 건강 브리핑 대기', detail: '주치의 데드맨 브리핑 예정' };
 }
+
+/** 관찰자 화면용: 진행 중인 일의 결과를 미리 본다 (resolve와 같은 난수 순서) */
+export function previewPending(seed: number, x: Pending): string {
+  const rng = Rng.of(seed, STREAM_PRESIDENT, x.id, 99);
+  if (x.kind === 'bill') {
+    const roll = rng.next();
+    return roll < 0.72 ? '통과' : roll < 0.88 ? '축소 통과' : '부결';
+  }
+  if (x.kind === 'audit') return rng.chance(0.55) ? '중대 위반 없이 종결 (반등)' : '과징금·시정 명령';
+  if (x.kind === 'demens') return '복구·대응 성명 (일부 반등)';
+  return '건강 브리핑 발표';
+}
