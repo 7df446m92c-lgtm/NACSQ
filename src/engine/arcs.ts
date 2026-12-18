@@ -36,6 +36,10 @@ function sampleDuration(seed: number, arc: ArcState, stage: Exclude<ArcStage, '�
   return stageRng(seed, arc, stage, 1).range(lo, hi);
 }
 
+/** 매크로 탭 일정용: 단계 길이 (엔진이 쓰는 값과 같다) */
+export const pandoraDuration = (seed: number) => (stage: Exclude<ArcStage, '결말'>, cycle: number) =>
+  sampleDuration(seed, { cycle } as ArcState, stage);
+
 /** 시뮬레이션 시작 때 상태: 전조 단계, 0~60일 전에 시작 */
 export function initPandora(seed: number, startTime: number): ArcState {
   const arc: ArcState = { stage: '전조', stageStart: 0, stageEnd: 0, branch: null, history: [], bundleSent: 0, cycle: 0 };

@@ -4,6 +4,8 @@
 import { COMPANIES, N, SECTOR_LIST, exposureCoefs, floatRatios, sectorLoadings, sharesOf, type SectorCode } from './data/companies';
 import { DAY, barOf } from './calendar';
 import { initPandora } from './arcs';
+import { initSideArcs } from './sideArcs';
+import { initFutures } from './futures';
 import { rebalanceIndex } from './indexCalc';
 import { nextRdaGuidance, nextWakandaMeeting } from './news';
 import { Rng, STREAM } from './rng';
@@ -158,6 +160,7 @@ export function createInitialState(seed: number, startTime: number, ctx: StaticC
     tradingDay: null,
     lastSession: 'closed',
     pandora: initPandora(seed, startTime),
+    sideArcs: initSideArcs(seed, startTime),
     schedule: {
       nextCargo: startTime + rng.range(5, 35) * DAY,
       cargoSeq: 412,
@@ -168,6 +171,7 @@ export function createInitialState(seed: number, startTime: number, ctx: StaticC
       rdaGuidanceAt: nextRdaGuidance(startTime),
       followUps: [],
     },
+    futures: initFutures(seed, startTime, level, 9000, 20000),
     newsSeq: 1,
     postSeq: 1,
   };

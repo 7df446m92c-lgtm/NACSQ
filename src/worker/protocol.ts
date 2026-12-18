@@ -5,6 +5,8 @@ import type { AwaySummary, BriefEntry, ChartBar, ChartMarker, NewsPage, NewsQuer
 import type { NewsItem, Post } from '../engine/types';
 import type { Brief } from '../engine/brief';
 import type { MacroView } from '../engine/macro';
+import type { FutChart, FutRange } from '../engine/engine';
+import type { FutKey } from '../engine/futures';
 
 export interface InitOptions {
   seed?: number;
@@ -22,6 +24,7 @@ export type Request =
   | { kind: 'cancel'; id: string }
   | { kind: 'chart'; target: string; tf: Timeframe }
   | { kind: 'tchart'; target: string; range: TossRange }
+  | { kind: 'fchart'; key: FutKey; range: FutRange }
   | { kind: 'book'; ticker: string }
   | { kind: 'feed'; ticker: string | null; limit?: number }
   | { kind: 'brief'; day: string | null }
@@ -38,6 +41,7 @@ export type Response =
   | { kind: 'cancel'; ok: boolean }
   | { kind: 'chart'; bars: ChartBar[]; markers: ChartMarker[] }
   | { kind: 'tchart'; chart: TossChart }
+  | { kind: 'fchart'; chart: FutChart }
   | { kind: 'book'; book: Book; price: number }
   | { kind: 'feed'; news: NewsItem[]; posts: Post[] }
   | { kind: 'brief'; days: string[]; brief: Brief | null; list: BriefEntry[] }

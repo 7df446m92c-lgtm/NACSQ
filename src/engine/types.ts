@@ -1,6 +1,8 @@
 import type { Session } from './calendar';
 import type { IndexState } from './indexCalc';
 import type { PresidentState } from './president';
+import type { SideArcKey, SideArcState } from './sideArcs';
+import type { FutState } from './futures';
 
 export type RegimeKind = 'bull' | 'normal' | 'correction' | 'crisis';
 
@@ -50,7 +52,7 @@ export interface CommodityState {
 }
 
 export interface Impulse {
-  /** 종목 번호, 또는 -1 = VIB, -2 = UNO */
+  /** 종목 번호, 또는 -1 = VIB, -2 = UNO, -3 = 원유, -7 = 국채 2년물, -8 = 국채 10년물 */
   target: number;
   A: number;
   J: number;
@@ -142,9 +144,13 @@ export interface MarketState {
   tradingDay: string | null;
   lastSession: Session;
   pandora: ArcState;
+  /** 클론 전쟁·와칸다 왕위 계승 */
+  sideArcs?: Record<SideArcKey, SideArcState>;
   schedule: Schedule;
   /** NUCA 대통령 브리짓 스트랜드 (표결·감사·테러 대응 등 진행 중인 일, 지지율) */
   president?: PresidentState;
+  /** 지수 선물·원자재 선물·기준금리 기록 */
+  futures?: FutState;
   newsSeq: number;
   postSeq: number;
   /** 최근 NUX Space 글 문장 해시 (같은 글이 또 올라오지 않게) */
@@ -183,7 +189,7 @@ export interface Post {
   time: number;
   /** 지난 거래일 베스트로 남긴 글 */
   best?: boolean;
-  tag: '잡담' | '정보' | '인증' | '질문' | '뇌피셜';
+  tag: '잡담' | '정보' | '인증' | '질문' | '뇌피셜' | '토론';
   author: string;
   fixed: boolean;
   text: string;

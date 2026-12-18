@@ -1,11 +1,12 @@
 // 매크로 탭 (#/macro): 지금 NUCA 시장에 걸려 있는 큰 흐름.
 // 세계관 사건(판도라 분쟁·클론 전쟁·와칸다 왕위 계승), 대통령 위협, 금리·지표 일정, 과거 큰 사건.
+// 금리·원자재 시세는 메인 화면 선물 칸에서 본다.
 import { useEffect, useState } from 'react';
 import type { MacroView } from '../../engine/macro';
 import type { CalEvent } from '../../engine/events';
 import type { NewsItem } from '../../engine/types';
 import type { EngineView } from '../useEngine';
-import { ago, pct, price, tone } from '../format';
+import { ago } from '../format';
 import { PageTop } from '../hud/Nav';
 import { useOpenNews } from '../hud/NewsDetail';
 import { KIND_LABEL } from '../hud/NuxCalendar';
@@ -21,6 +22,11 @@ function when(t: number): string {
 function dateOf(t: number): string {
   const d = new Date(t + 9 * 3600_000);
   return `${d.getUTCFullYear()}.${d.getUTCMonth() + 1}.${d.getUTCDate()}`;
+}
+
+function dLeft(t: number, now: number): string {
+  const d = Math.ceil((t - now) / 86400_000);
+  return d <= 0 ? '곧' : `D-${d}`;
 }
 
 /** 서기 → RE 연도 */
@@ -90,28 +96,6 @@ export function Macro({ eng, open }: { eng: EngineView; open: (t: string) => voi
       {!v && <div className="mc-none">불러오는 중…</div>}
       {v && (
         <div className="mc-doc">
-          <section className="mc-strip">
-            <div className="mc-stat">
-              <span>기준금리</span>
-              <b className="mono">{v.rate.toFixed(2)}%</b>
-              <em>{v.nextRate ? `다음 결정 ${when(v.nextRate.time)}` : ''}</em>
-            </div>
-            <div className="mc-stat">
-              <span>비브라늄 VIB</span>
-              <b className="mono">{price(snap.vib.price)}</b>
-              <em className={tone(snap.vib.chgPct)}>{pct(snap.vib.chgPct / 100)}</em>
-            </div>
-            <div className="mc-stat">
-              <span>언옵테늄 UNO</span>
-              <b className="mono">{price(snap.uno.price)}</b>
-              <em className={tone(snap.uno.chgPct)}>{pct(snap.uno.chgPct / 100)}</em>
-            </div>
-            <div className="mc-stat">
-              <span>스트랜드 대통령</span>
-              <b>지지율 {v.president.approval.toFixed(0)}%{v.president.pending.length ? ` · 진행 중 ${v.president.pending.length}건` : ''}</b>
-              <em>{v.president.mood}</em>
-            </div>
-          </section>
 
           <h2 className="mc-title">진행 중인 세계 사건</h2>
           <div className="mc-arcs">
@@ -123,6 +107,15 @@ export function Macro({ eng, open }: { eng: EngineView; open: (t: string) => voi
                 </header>
                 <p className="mc-sum">{a.summary}</p>
                 <Stepper stages={a.stages} stage={a.stage} />
+                <ol className="mc-sched">
+                  {a.schedule.map((x, k) => (
+                    <li key={k} className={k === 0 ? 'next' : ''}>
+                      <span className="mc-sched-st">{x.stage}</span>
+                      <span className="mono">{dateOf(x.at)}</span>
+                      {k === 0 && <em>{dLeft(x.at, snap.now)}</em>}
+                    </li>
+                  ))}
+                </ol>
                 <p className="mc-now">
                   <b>지금</b> {a.now}
                   {a.since !== undefined && <span className="mc-since"> · {dateOf(a.since)}부터</span>}

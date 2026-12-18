@@ -22,6 +22,7 @@ export function PostCard({ p, now, open, filter, compact }: { p: Post; now: numb
           <div className="dim small">
             {ago(p.time, now)}
             {p.tag === '질문' && <span className="pc-q"> · 질문</span>}
+            {p.tag === '토론' && <span className="pc-q pc-debate"> · 토론</span>}
           </div>
         </div>
         {p.hold !== undefined && p.ticker && !p.proof && (

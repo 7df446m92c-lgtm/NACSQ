@@ -10,6 +10,8 @@ import { kernelFor, propagate } from './propagate';
 import { Rng, STREAM } from './rng';
 import { processScheduled } from './scheduled';
 import { stepPresident } from './president';
+import { CM_TARGET, Y_TARGET, type CmKey } from './futures';
+import { processFuturesNews } from './futuresNews';
 import type { MarketState, NewsItem } from './types';
 
 export const VIB_TARGET = -1;
@@ -38,6 +40,11 @@ export interface EmitSpec {
   /** 원자재 공포·투기 성분(x)에 들어가는 충격 */
   vib?: number;
   uno?: number;
+  /** 원유 선물 충격 (로그) */
+  cm?: Partial<Record<CmKey, number>>;
+  /** 국채 2년물·10년물 금리 충격 (%p, 0.1 = 10bp) */
+  y2?: number;
+  y10?: number;
   arc?: string;
   /** 커널 덮어쓰기 */
   kernel?: Partial<{ J: number; tau: number; R: number; tauR: number }>;
@@ -79,6 +86,15 @@ export function emit(ctx: NewsContext, spec: EmitSpec): NewsItem {
   if (spec.uno) state.impulses.push({ target: UNO_TARGET, A: spec.uno, ...cK, t0: spec.time });
   if (spec.vib) impact['VIB'] = Math.round(spec.vib * 1000) / 10;
   if (spec.uno) impact['UNO'] = Math.round(spec.uno * 1000) / 10;
+  for (const [k, A] of Object.entries(spec.cm ?? {}) as [CmKey, number][]) {
+    if (!A) continue;
+    state.impulses.push({ target: CM_TARGET[k], A, ...cK, t0: spec.time });
+    impact[k] = Math.round(A * 1000) / 10;
+  }
+  // 국채 금리는 금방 대부분 반영되고 며칠에 걸쳐 일부 되돌린다
+  const yK = { J: 0.8, tau: HOUR, R: 0.25, tauR: 5 * DAY };
+  if (spec.y2) state.impulses.push({ target: Y_TARGET.US2Y, A: spec.y2, ...yK, t0: spec.time });
+  if (spec.y10) state.impulses.push({ target: Y_TARGET.US10Y, A: spec.y10, ...yK, t0: spec.time });
 
   const tickers = Object.keys(spec.direct ?? {});
   for (const t of tickers) state.stocks[TICKER_INDEX[t]].lastHeadline = spec.headline;
@@ -138,7 +154,7 @@ function mediaFor(home: string, certainty: NewsItem['certainty'], rng: Rng): str
   return '브리지스 카이랄 속보';
 }
 
-const SPOKES: Record<string, string> = {
+export const SPOKES: Record<string, string> = {
   STRK: '페퍼 포츠 CEO', WYLT: '회사 대변인', KUAT: '오넨 쿠앗 3세 회장', ARSK: '하나코 아라사카', RDA: '파커 셀프리지',
   BRAY: '엘리자베스 브레이', ANHM: '멜라니 휴 카바인 회장', MLTC: '도널드 런디', UMBR: '오즈웰 스펜서', SHRA: '루퍼스 신라 부사장',
   CYDY: '마일스 다이슨 연구 책임자', WAYN: '루시우스 폭스 CEO', TYRL: '엘든 타이렐', LUCH: '회사 대변인', BIOT: '마르타 벨라스케스 CEO',
@@ -384,7 +400,7 @@ function wakanda(ctx: NewsContext, rng: Rng, t0: number, t1: number) {
       category: 'commodity',
       source: rng.pick(['소문 게시판', '외곽 성계 방송', '비브라늄 수출청 성명']),
       headline: rng.pick([
-        '티찰라 국왕, 수출청 회의 앞두고 "균형"을 언급',
+        '슈리 여왕, 수출청 회의 앞두고 "균형"을 언급',
         '와칸다 국부펀드, VIB 선물 포지션 조정설',
         '수출청 회의 앞두고 VB 선물 거래량 급증',
         '와칸다 왕실 내부 의견 엇갈린다는 보도',
@@ -394,6 +410,25 @@ function wakanda(ctx: NewsContext, rng: Rng, t0: number, t1: number) {
       vib: pre + rng.range(-0.01, 0.01),
       kernel: { J: 0.4, tau: 2 * DAY, R: 0, tauR: DAY },
     });
+  }
+  // 왕위 다툼 중(발화~정점)에는 회의가 열리지 않는다
+  const heir = ctx.state.sideArcs?.wakanda.stage;
+  if (sch.wakandaAt >= t0 && sch.wakandaAt < t1 && (heir === '발화' || heir === '확산' || heir === '정점')) {
+    ctx.state.vib.x -= sch.wakandaPrePriced;
+    emit(ctx, {
+      time: sch.wakandaAt,
+      category: 'commodity',
+      source: '비브라늄 수출청 성명',
+      headline: '와칸다 수출청 정례 회의 연기… 왕위 문제 정리 뒤로',
+      body: '쿼터 결정은 왕위 계승이 끝난 뒤 다시 잡는다.',
+      certainty: '공식',
+      eventId: `wakanda-${etKey(sch.wakandaAt)}`,
+      eventPhase: 'result',
+    });
+    sch.wakandaAt = nextWakandaMeeting(sch.wakandaAt + HOUR);
+    sch.wakandaConsensus = null;
+    sch.wakandaPrePriced = 0;
+    return;
   }
   // 결정
   if (sch.wakandaAt >= t0 && sch.wakandaAt < t1) {
@@ -548,6 +583,7 @@ export function generateBarNews(ctx: NewsContext): void {
   cargo(ctx, rng, t0, t1);
   followUps(ctx, t0, t1);
   processScheduled(ctx, t0, t1);
+  if (state.futures) processFuturesNews(ctx, t0);
   stepPresident(ctx);
   ctx.items.sort((a, b) => a.time - b.time);
 }

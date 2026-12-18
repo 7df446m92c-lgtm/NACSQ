@@ -403,3 +403,4 @@ export function pendingLabel(x: Pending): { label: string; detail: string } {
   if (x.kind === 'demens') return { label: `${x.label} 복구 중`, detail: '호모 데멘스 공격 뒤 브리지스 복구·대응 성명 대기' };
   return { label: '대통령 건강 브리핑 대기', detail: '주치의 데드맨 브리핑 예정' };
 }
+

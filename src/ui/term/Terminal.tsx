@@ -1,4 +1,4 @@
-// 메인 화면: 퀀트 터미널. 위쪽 지표 줄 → 지수·오늘의 급등락·포커스 종목(캔들) →
+// 메인 화면: 퀀트 터미널. 위쪽 지표 줄 → 지수·오늘의 급등락·포커스 종목(캔들) → 선물·기준금리·원자재 →
 // 업종 흐름·시세표 → Chiral Network 미리보기·NUX Space·시장 리포트 → 일정·분포·출력 로그 → 상태 줄.
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { COMPANIES, SECTORS, SECTOR_LIST, TICKER_INDEX } from '../../engine/data/companies';
@@ -15,6 +15,7 @@ import { Avatar } from '../hud/Avatar';
 import { defaultRange } from '../toss/TossChart';
 import { useWatchlist } from '../toss/prefs';
 import { MiniChart } from './MiniChart';
+import { FuturesPanel } from './Futures';
 import { ChiralGraph, SECTOR_COLOR, graphOnce } from '../chiral/ChiralGraph';
 import '../chiral/chiral.css';
 import './term.css';
@@ -73,6 +74,10 @@ export function Terminal({ eng, open }: { eng: EngineView; open: (ticker: string
         <Stat k="상승 / 하락" v={`${adv} / ${dec}`} />
         <Stat k="거래대금" v={big(totalValue)} />
         <Stat k="시가총액" v={big(totalCap)} />
+        {snap.fut && (() => {
+          const nq = snap.fut.list.find((x) => x.key === 'NQ')!;
+          return <Stat k="NQ 선물" v={price(nq.price)} sub={pp(nq.chgPct)} subCls={tone(nq.chgPct)} />;
+        })()}
         <Stat k="VIB" v={price(snap.vib.price)} sub={pp(snap.vib.chgPct)} subCls={tone(snap.vib.chgPct)} />
         <Stat k="UNO" v={price(snap.uno.price)} sub={pp(snap.uno.chgPct)} subCls={tone(snap.uno.chgPct)} />
         <div className="tm-right mono">
@@ -165,6 +170,11 @@ export function Terminal({ eng, open }: { eng: EngineView; open: (ticker: string
         </Panel>
 
         <Focus eng={eng} ticker={focus} setTicker={setFocus} open={open} />
+      </div>
+
+      {/* 선물·기준금리·원자재 */}
+      <div className="tm-row">
+        <FuturesPanel eng={eng} />
       </div>
 
       {/* 2줄: 업종 흐름 · 시세표 */}

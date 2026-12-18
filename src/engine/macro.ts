@@ -10,6 +10,8 @@ import { DAY } from './calendar';
 import { eventsBetween, type CalEvent } from './events';
 import { shortName } from './data/nicknames';
 import type { ArcStage, MarketState, NewsItem } from './types';
+import { pandoraDuration } from './arcs';
+import { arcSchedule, initSideArcs, sideDuration, sideEndingName, type ArcScheduleItem, type SideArcKey } from './sideArcs';
 
 export interface ArcView {
   key: string;
@@ -17,6 +19,8 @@ export interface ArcView {
   stage: ArcStage;
   /** 엔진이 단계를 실제로 진행시키는 아크인지 */
   live: boolean;
+  /** 앞으로 단계가 바뀌는 시각 (시장 참여자는 모른다) */
+  schedule: ArcScheduleItem[];
   /** 지금 단계에 들어온 시각 (모르면 없음) */
   since?: number;
   summary: string;
@@ -29,6 +33,8 @@ export interface ArcView {
   /** 지난 결말 */
   past: { branch: string; time: number }[];
 }
+
+const PANDORA_ENDING: Record<string, string> = { A: '나비족 승리', B: 'RDA 강행', C: '공동 관리 협정' };
 
 export interface PendingView {
   kind: PendingKind;
@@ -55,23 +61,27 @@ const nameOf = (t: string) => (t in TICKER_INDEX ? shortName(t, COMPANIES[TICKER
 
 export function buildMacro(state: MarketState, news: NewsItem[], now: number): MacroView {
   const pand = state.pandora;
+  const side = state.sideArcs ?? initSideArcs(state.seed, now);
   const arcs: ArcView[] = ACTIVE_ARCS.map((a) => {
-    const live = a.key === 'pandora';
-    const stage: ArcStage = live ? pand.stage : '전조';
+    const isPandora = a.key === 'pandora';
+    const sk = a.key as SideArcKey;
+    const arc = isPandora ? pand : side[sk];
+    const stage: ArcStage = arc.stage;
     return {
       key: a.key,
       name: a.name,
       stage,
-      live,
-      since: live ? pand.stageStart : undefined,
+      live: true,
+      schedule: arcSchedule(arc, isPandora ? pandoraDuration(state.seed) : sideDuration(state.seed, sk)),
+      since: arc.stageStart,
       summary: a.summary,
       now: a.stageText[stage] ?? '',
       stages: STAGES,
       endings: a.endings,
       impacts: a.impacts.map((x) => ({ ...x, name: nameOf(x.t) })),
       commodity: a.commodity,
-      news: news.filter((n) => n.time <= now && (live ? n.category === 'arc' || a.re.test(n.headline) : a.re.test(n.headline + n.body))).slice(0, 6),
-      past: live ? pand.history.map((h) => ({ branch: h.branch, time: h.time })) : [],
+      news: news.filter((n) => n.time <= now && (n.arc === a.name || a.re.test(n.headline))).slice(0, 6),
+      past: arc.history.map((h) => ({ branch: isPandora ? (PANDORA_ENDING[h.branch] ?? h.branch) : sideEndingName(sk, h.branch), time: h.time })),
     };
   });
 
@@ -81,7 +91,7 @@ export function buildMacro(state: MarketState, news: NewsItem[], now: number): M
   const mood = approval >= 58 ? '지지율 높음. 법안 통과 가능성이 큰 시기' : approval >= 48 ? '지지율 무난. 의회와 줄다리기' : '지지율 낮음. 법안이 막힐 수 있다';
 
   const ev = eventsBetween(now, now + 21 * DAY);
-  const upcoming = ev.filter((e) => (e.kind === 'macro' || e.kind === 'rate' || e.kind === 'minutes' || e.kind === 'commodity') && e.importance >= 2).slice(0, 10);
+  const upcoming = ev.filter((e) => (e.kind === 'macro' || e.kind === 'rate' || e.kind === 'minutes' || e.kind === 'commodity' || e.kind === 'opex') && e.importance >= 2).slice(0, 10);
   const nextRate = eventsBetween(now, now + 60 * DAY).find((e) => e.kind === 'rate') ?? null;
 
   return {

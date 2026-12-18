@@ -11,42 +11,6 @@
   color: var(--muted);
   font-size: 13px;
 }
-.mc-strip {
-  display: grid;
-  grid-template-columns: repeat(4, minmax(0, 1fr));
-  gap: 10px;
-}
-.mc-stat {
-  background: var(--panel);
-  border: 1px solid var(--edge);
-  border-radius: 8px;
-  padding: 10px 14px;
-  display: flex;
-  flex-direction: column;
-  gap: 2px;
-  min-width: 0;
-}
-.mc-stat span {
-  font-size: 12px;
-  color: var(--muted);
-}
-.mc-stat b {
-  font-size: 18px;
-  color: var(--text);
-}
-.mc-stat em {
-  font-style: normal;
-  font-size: 12px;
-  color: var(--muted);
-}
-.mc-stat em.up,
-.mc-imp .up {
-  color: var(--up);
-}
-.mc-stat em.down,
-.mc-imp .down {
-  color: var(--down);
-}
 .mc-title {
   margin: 6px 0 0;
   font-size: 18px;
@@ -338,7 +302,36 @@
   .mc-grid2 {
     grid-template-columns: minmax(0, 1fr);
   }
-  .mc-strip {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-  }
+}
+
+
+/* 아크 단계 일정 (다음 단계가 시작되는 시기) */
+.mc-sched {
+  list-style: none;
+  margin: 6px 0 10px;
+  padding: 0;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.mc-sched li {
+  display: flex;
+  gap: 6px;
+  align-items: baseline;
+  font-size: 12px;
+  color: var(--muted);
+  border: 1px solid var(--edge);
+  border-radius: 4px;
+  padding: 3px 8px;
+}
+.mc-sched li.next {
+  border-color: var(--orange);
+  color: var(--text);
+}
+.mc-sched-st {
+  font-weight: 600;
+}
+.mc-sched em {
+  font-style: normal;
+  color: var(--orange);
 }

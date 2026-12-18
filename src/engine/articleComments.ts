@@ -8,6 +8,8 @@ import { COMPANIES, TICKER_INDEX } from './data/companies';
 import { PERSONAS } from './data/community';
 import { galNick, tossNick } from './community';
 import { REPLY_ANY, REPLY_TO_BEAR, REPLY_TO_BULL, SENT_ANY, SENT_DOWN, SENT_RUMOR, SENT_UP, TAILS, baseText, withTail, callName, topicsOf, type Topic } from './data/reactions';
+import { DEBATE, DEBATE_REPLY_ANY, DEBATE_REPLY_BEAR, DEBATE_REPLY_BULL } from './data/discussion';
+import { SPOKES } from './news';
 import { Rng, strKey } from './rng';
 import type { NewsItem } from './types';
 
@@ -22,6 +24,8 @@ export interface ArticleComment {
   replyTo?: number;
   /** 이 댓글의 편: 1 오른다, -1 내린다, 0 중립 */
   stance: 1 | -1 | 0;
+  /** 근거를 붙인 토론 댓글인가 (답글도 토론으로 받는다) */
+  debate?: boolean;
 }
 
 const STREAM_ARTICLE = strKey('article-comments');
@@ -48,21 +52,64 @@ export function newsSign(n: NewsItem): 1 | -1 | 0 {
 export interface Reactor {
   /** 이 기사에 맞는 반응 한 줄과 그 반응의 편 */
   pick(rng: Rng, stance: 1 | -1 | 0): string;
+  /** 근거를 붙여 기사 내용을 두고 다투는 댓글 */
+  debate(rng: Rng, stance: 1 | -1 | 0): string;
+  /** 토론 댓글에 다는 답글 */
+  debateReply(rng: Rng, parent: 1 | -1 | 0): string;
   fill(s: string): string;
   topics: Topic[];
+}
+
+/** 같은 업종의 다른 회사 (토론에서 비교 대상) */
+export function rivalOf(ticker: string | undefined, salt: number): string {
+  const co = ticker ? COMPANIES[TICKER_INDEX[ticker]] : undefined;
+  const pool = COMPANIES.filter((c) => c.ticker !== ticker && (!co || c.sector === co.sector || c.sector === co.sector2 || c.sector2 === co.sector));
+  const list = pool.length ? pool : COMPANIES.filter((c) => c.ticker !== ticker);
+  const c = list[Math.abs(Math.floor(salt * 7919)) % list.length];
+  return callName(c.name, c.ticker);
+}
+
+/** 회사 대표 (없으면 '대표') */
+export function ceoOf(ticker: string | undefined): string {
+  const s = ticker ? SPOKES[ticker] : undefined;
+  if (!s || s === '회사 대변인') return '대표';
+  return s.replace(/ (CEO|회장|부사장|연구 책임자|국장|박사|관리인)$/, '');
 }
 
 /** 기사에 맞는 반응을 고르는 도구. 기사 댓글과 NUX Space 뉴스 글 댓글이 같이 쓴다 */
 export function reactorFor(n: NewsItem): Reactor {
   const topics = topicsOf(n.headline, n.body);
-  const mainTicker = n.tickers.find((t) => t in TICKER_INDEX) ?? Object.keys(n.impact).find((k) => k in TICKER_INDEX);
+  // 종목이 여럿(시장 전체·업종 전체 기사)이면 특정 회사 얘기를 하지 않는다
+  const wide = n.tickers.length > 4 || Object.keys(n.impact).filter((k) => k in TICKER_INDEX).length > 6;
+  const mainTicker = wide ? undefined : (n.tickers.find((t) => t in TICKER_INDEX) ?? Object.keys(n.impact).find((k) => k in TICKER_INDEX));
   const co = mainTicker ? COMPANIES[TICKER_INDEX[mainTicker]] : undefined;
-  const fill = (s: string) => s.replaceAll('{t}', co?.ticker ?? '이거').replaceAll('{name}', co ? callName(co.name, co.ticker) : '여기');
+  const rival = rivalOf(mainTicker, strKey(n.id) / 4294967296);
+  const fill = (s: string) =>
+    s
+      .replaceAll('{t}', co?.ticker ?? '이거')
+      .replaceAll('{name}', co ? callName(co.name, co.ticker) : '여기')
+      .replaceAll('{rival}', rival)
+      .replaceAll('{ceo}', ceoOf(mainTicker));
   const rumor = n.certainty === '루머';
   const sign = newsSign(n);
+  const dkey = topics.find((t) => DEBATE[t.key])?.key ?? 'any';
   return {
     topics,
     fill,
+    debate(rng, stance) {
+      const d = DEBATE[dkey];
+      // 회사가 없는 기사(거시·원자재·만기)는 회사 얘기가 든 일반 토론을 쓰지 않는다
+      const generic = co ? DEBATE.any : { up: [], down: [], any: [] };
+      const side = stance !== 0 && stance === sign ? (stance > 0 ? d.up : d.down) : [];
+      const gside = stance !== 0 && stance === sign ? (stance > 0 ? generic.up : generic.down) : [];
+      const r = rng.next();
+      const pool = r < 0.55 && side.length ? side : r < 0.8 ? d.any : gside.length ? gside : generic.any.length ? generic.any : d.any;
+      return fill(rng.pick(pool.length ? pool : d.any));
+    },
+    debateReply(rng, parent) {
+      const pool = parent > 0 ? DEBATE_REPLY_BULL : parent < 0 ? DEBATE_REPLY_BEAR : DEBATE_REPLY_ANY;
+      return fill(rng.pick(rng.chance(0.75) ? pool : DEBATE_REPLY_ANY));
+    },
     pick(rng, stance) {
       const r = rng.next();
       if (rumor && r < 0.3) return rng.pick(SENT_RUMOR);
@@ -88,6 +135,7 @@ function replyText(rng: Rng, parent: 1 | -1 | 0): string {
 
 /** 기사에 달릴 댓글 수의 평균 */
 export function expectedComments(n: NewsItem): number {
+  if (/마녀|옵션 만기|감마|단일가/.test(n.headline)) return n.importance === 3 ? 60 : 24;
   if (n.category === 'market' || n.category === 'system') return /급등|급락|발동|서킷/.test(n.headline) ? 14 : 2;
   const base = n.importance === 3 ? 42 : n.importance === 2 ? 13 : 4;
   return base * (1 + Math.min(2, Math.abs(strongestImpact(n)) / 4));
@@ -123,21 +171,27 @@ export function allArticleComments(seed: number, n: NewsItem): ArticleComment[] 
     const author = fixed ? rng.pick(rng.pick(PERSONAS).nicks) : gall ? galNick(rng) : tossNick(rng);
     // 답글: 앞에 달린 댓글 중 하나 (좋아요 많은 앞쪽 댓글에 몰린다)
     const tops = out.map((c, k) => [c, k] as const).filter(([c]) => c.replyTo === undefined);
-    const reply = tops.length > 0 && rng.chance(0.24);
+    const reply = tops.length > 0 && rng.chance(0.32);
     let stance: 1 | -1 | 0;
     let text: string | null;
     let replyTo: number | undefined;
+    let debate = false;
     if (reply) {
-      const k = Math.min(tops.length - 1, Math.floor(Math.pow(rng.next(), 2.2) * tops.length));
-      const [parent, pi] = tops[k];
+      // 토론 댓글에는 답글이 더 잘 달린다
+      const weighted = tops.flatMap((x) => (x[0].debate ? [x, x, x] : [x]));
+      const k = Math.min(weighted.length - 1, Math.floor(Math.pow(rng.next(), 2.2) * weighted.length));
+      const [parent, pi] = weighted[k];
       replyTo = pi;
-      text = unique(() => replyText(rng, parent.stance));
+      debate = !!parent.debate && rng.chance(0.7);
+      text = unique(() => (debate ? re.debateReply(rng, parent.stance) : replyText(rng, parent.stance)));
       stance = 0;
     } else {
       // 대부분 기사 방향을 따르고, 일부는 반대로 본다
       const r = rng.next();
-      stance = sign === 0 ? (r < 0.35 ? 1 : r < 0.7 ? -1 : 0) : r < 0.68 ? sign : r < 0.85 ? (-sign as 1 | -1) : 0;
-      text = unique(() => re.fill(re.pick(rng, stance)));
+      stance = sign === 0 ? (r < 0.35 ? 1 : r < 0.7 ? -1 : 0) : r < 0.62 ? sign : r < 0.85 ? (-sign as 1 | -1) : 0;
+      // 절반쯤은 근거를 붙인 토론 댓글 (기사 내용이 무슨 뜻인지를 두고 다툰다)
+      debate = rng.chance(0.48);
+      text = unique(() => (debate ? re.debate(rng, stance) : re.fill(re.pick(rng, stance))));
     }
     if (text !== null) {
       const parentTime = replyTo !== undefined ? out[replyTo].time : 0;
@@ -147,9 +201,10 @@ export function allArticleComments(seed: number, n: NewsItem): ArticleComment[] 
         author,
         fixed,
         text,
-        likes: rng.poisson(reply ? 1.5 : i < 5 ? (breaking ? 40 : 9) : breaking ? 5 : 2),
+        likes: rng.poisson((reply ? 1.5 : i < 5 ? (breaking ? 40 : 9) : breaking ? 5 : 2) * (debate ? 1.8 : 1)),
         replyTo,
         stance,
+        debate: debate || undefined,
       });
     }
     t += -Math.log(rng.open()) * meanGap * (1 + i * (breaking ? 0.08 : 0.35));
