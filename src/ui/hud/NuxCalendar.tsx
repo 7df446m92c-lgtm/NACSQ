@@ -24,6 +24,7 @@ export const KIND_LABEL: Record<EventKind, string> = {
   president: '대통령',
   summit: '정상회의',
   opex: '옵션만기',
+  futexp: '선물만기',
 };
 
 /** 한국 날짜 0시 (UTC ms) */

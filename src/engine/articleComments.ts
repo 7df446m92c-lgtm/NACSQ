@@ -135,7 +135,7 @@ function replyText(rng: Rng, parent: 1 | -1 | 0): string {
 
 /** 기사에 달릴 댓글 수의 평균 */
 export function expectedComments(n: NewsItem): number {
-  if (/마녀|옵션 만기|감마|단일가/.test(n.headline)) return n.importance === 3 ? 60 : 24;
+  if (/동시 만기|옵션 만기|감마|단일가/.test(n.headline)) return n.importance === 3 ? 60 : 24;
   if (n.category === 'market' || n.category === 'system') return /급등|급락|발동|서킷/.test(n.headline) ? 14 : 2;
   const base = n.importance === 3 ? 42 : n.importance === 2 ? 13 : 4;
   return base * (1 + Math.min(2, Math.abs(strongestImpact(n)) / 4));

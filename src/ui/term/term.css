@@ -271,10 +271,10 @@ body {
   margin-top: 8px;
 }
 .tm-row.tm-r1 {
-  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) minmax(0, 1.35fr);
+  grid-template-columns: minmax(0, 1fr) minmax(0, 2.4fr);
 }
 .tm-row.tm-r2 {
-  grid-template-columns: minmax(0, 1.5fr) minmax(0, 1fr);
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1.5fr) minmax(0, 1fr);
 }
 .tm-row.tm-r3 {
   grid-template-columns: minmax(0, 2fr) minmax(320px, 1fr);
@@ -405,29 +405,6 @@ body {
   font-size: 11px;
 }
 
-/* 포커스 종목 */
-.tm-panel.focus h3 select {
-  background: var(--panel-2);
-  color: #f1ecf8;
-  border: 1px solid var(--edge-hi);
-  border-radius: 4px;
-  font: inherit;
-  font-weight: 700;
-  font-size: 12px;
-  padding: 1px 4px;
-}
-.tm-panel.focus h3 > b {
-  font-weight: 600;
-}
-.tm-focus {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) 148px;
-  gap: 10px;
-}
-/* 호가 사다리는 매매 기능을 붙일 때까지 뺐다 */
-.tm-focus.solo {
-  grid-template-columns: minmax(0, 1fr);
-}
 .tm-ladder {
   font-size: 10.5px;
   display: flex;
@@ -914,12 +891,7 @@ body {
 
 /* 좁은 화면 */
 @media (max-width: 1200px) {
-  .tm-row.tm-r1 {
-    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
-  }
-  .tm-row.tm-r1 .focus {
-    grid-column: span 2;
-  }
+  .tm-row.tm-r1,
   .tm-row.tm-r3,
   .tm-row.tm-r2 {
     grid-template-columns: minmax(0, 1fr);
@@ -956,12 +928,8 @@ body {
   .tm-row.tm-r4 {
     grid-template-columns: minmax(0, 1fr);
   }
-  .tm-row.tm-r1 .focus,
   .tm-row.tm-r4 > :last-child {
     grid-column: auto;
-  }
-  .tm-focus {
-    grid-template-columns: minmax(0, 1fr);
   }
   .tm-kv {
     grid-template-columns: auto 1fr auto 1fr;

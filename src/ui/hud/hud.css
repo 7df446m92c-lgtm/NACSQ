@@ -978,6 +978,9 @@ body {
 .ev-kind.k-opex {
   color: #ff9f43;
 }
+.ev-kind.k-futexp {
+  color: #c792ff;
+}
 .co-events {
   margin-top: 12px;
   display: flex;

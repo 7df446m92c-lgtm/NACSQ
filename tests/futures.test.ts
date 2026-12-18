@@ -9,13 +9,15 @@ import { sessionAt } from '../src/engine/calendar';
 const DAY = 86400_000;
 
 describe('선물·옵션 만기 일정', () => {
-  it('옵션 만기는 매달 셋째 금요일, 3·6·9·12월은 세 마녀의 날', () => {
+  it('옵션 만기는 매달 셋째 금요일, 3·6·9·12월은 선물 만기가 따로 잡힌다', () => {
     expect(opexDayOf(2026, 12)).toEqual({ y: 2026, m: 12, d: 18 });
     expect(opexDayOf(2027, 3)).toEqual({ y: 2027, m: 3, d: 19 });
     const from = Date.parse('2027-01-01T00:00:00Z');
     const ev = eventsBetween(from, from + 365 * DAY).filter((e) => e.kind === 'opex' && e.importance >= 2);
     expect(ev.length).toBe(12);
     expect(ev.filter((e) => e.importance === 3).length).toBe(4);
+    const fut = eventsBetween(from, from + 365 * DAY).filter((e) => e.kind === 'futexp' && e.importance === 3);
+    expect(fut.map((e) => new Date(e.time).getUTCMonth() + 1)).toEqual([3, 6, 9, 12]);
   });
   it('NQ 근월물은 만기 8일 전 목요일에 다음 분기물로 넘어간다', () => {
     expect(frontContract(Date.parse('2026-12-09T12:00:00Z')).code).toBe('NQZ26');
@@ -52,7 +54,7 @@ describe('선물·옵션 만기 일정', () => {
     expect(stress).toBeGreaterThan(150);
     expect(ensureOpexPlan(st, t)!.why.length).toBeGreaterThan(5);
   });
-  it('숏 감마 세 마녀의 날은 정규장 변동성이 커지고 마지막 1시간이 가장 크다', () => {
+  it('숏 감마 동시 만기일은 정규장 변동성이 커지고 마지막 1시간이 가장 크다', () => {
     const p: OpexPlan = { day: '2026-12-18', quad: true, share: 0.09, record: true, gamma: 'short', g: 0.7, strike: 0, why: '' };
     const mid = Date.parse('2026-12-18T17:00:00Z');
     const lastHour = Date.parse('2026-12-18T20:30:00Z');
