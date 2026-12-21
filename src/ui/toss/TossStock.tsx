@@ -7,7 +7,6 @@ import type { Book } from '../../engine/book';
 import type { NewsItem, Post } from '../../engine/types';
 import type { EngineView } from '../useEngine';
 import { ago, big, countdown, int, pp, price, signed, tone } from '../format';
-import { Nav } from '../hud/Nav';
 import { PostCard } from '../hud/PostCard';
 import { StockInfo } from '../hud/StockInfo';
 import { CAT, useOpenNews } from '../hud/NewsDetail';
@@ -87,13 +86,6 @@ export function TossStock({ eng, ticker, back, open }: { eng: EngineView; ticker
 
   return (
     <div className={`toss ${theme}`}>
-      <div className="ts-site">
-        <a className="ts-logo" href="#/">
-          <span>N</span> NACSQ
-        </a>
-        <Nav page="stock" />
-      </div>
-
       <div className={`ts-bar ${compact ? 'compact' : ''}`}>
         <button className="ts-icon" onClick={back} aria-label="뒤로">
           <svg width="24" height="24" viewBox="0 0 24 24">

@@ -140,7 +140,7 @@ export function Brief({ eng, open }: { eng: EngineView; open: (t: string) => voi
   return (
     <div className="hud page brief">
       <div className="hud-bg" aria-hidden />
-      <PageTop page="brief" title="Market Report" sub={b ? `${shortDay(b.session)} 장 마감 리포트 · ${hm(b.publishedAt)} 발행` : '매 거래일 장 마감 30분 뒤 발행'} />
+      <PageTop page="brief" title="시장 리포트" sub={b ? `${shortDay(b.session)} 장 마감 리포트 · ${hm(b.publishedAt)} 발행` : '매 거래일 장 마감 30분 뒤 발행'} />
 
       <div className="bf-bar">
         <button disabled={!older} onClick={() => older && setDay(older)}>

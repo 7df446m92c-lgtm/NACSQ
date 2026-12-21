@@ -1,17 +1,17 @@
 /* NACSQ — 어두운 바탕에 금빛 홀로그램 */
 :root {
-  --bg: #07090d;
-  --bg2: #0c1017;
+  --bg: #17171c;
+  --bg2: #1b1b21;
   --panel: rgba(18, 22, 30, 0.82);
-  --panel-edge: rgba(242, 196, 109, 0.16);
-  --panel-edge-hi: rgba(242, 196, 109, 0.42);
-  --gold: #f2c46d;
-  --gold-2: #d9a441;
+  --panel-edge: rgba(49, 130, 246, 0.16);
+  --panel-edge-hi: rgba(49, 130, 246, 0.42);
+  --gold: #3182f6;
+  --gold-2: #3182f6;
   --gold-dim: #8f7a52;
   --text: #ece3cf;
   --muted: #9a917f;
-  --up: #ff5d6c;
-  --down: #4c8dff;
+  --up: #f04452;
+  --down: #3182f6;
   --warn: #ffb648;
   --ok: #4fd1a5;
   --mono: 'JetBrains Mono', 'IBM Plex Mono', ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
@@ -30,7 +30,7 @@ body,
 }
 body {
   background:
-    radial-gradient(1200px 700px at 70% -10%, rgba(242, 196, 109, 0.08), transparent 60%),
+    radial-gradient(1200px 700px at 70% -10%, rgba(49, 130, 246, 0.08), transparent 60%),
     radial-gradient(900px 600px at -10% 110%, rgba(76, 141, 255, 0.05), transparent 60%),
     var(--bg);
   color: var(--text);
@@ -149,7 +149,7 @@ select {
   gap: 4px;
   padding: 8px 12px;
   border-bottom: 1px solid var(--panel-edge);
-  background: linear-gradient(180deg, rgba(242, 196, 109, 0.06), rgba(0, 0, 0, 0));
+  background: linear-gradient(180deg, rgba(49, 130, 246, 0.06), rgba(0, 0, 0, 0));
   overflow-x: auto;
 }
 .brand {
@@ -163,7 +163,7 @@ select {
 .globe {
   width: 38px;
   height: 38px;
-  filter: drop-shadow(0 0 8px rgba(242, 196, 109, 0.5));
+  filter: drop-shadow(0 0 8px rgba(49, 130, 246, 0.5));
   animation: spin 24s linear infinite;
 }
 @keyframes spin {
@@ -177,7 +177,7 @@ select {
   font-size: 18px;
   letter-spacing: 0.18em;
   color: var(--gold);
-  text-shadow: 0 0 12px rgba(242, 196, 109, 0.45);
+  text-shadow: 0 0 12px rgba(49, 130, 246, 0.45);
 }
 .brand-sub {
   font-size: 10.5px;
@@ -186,7 +186,7 @@ select {
 }
 .tb-block {
   padding: 2px 12px;
-  border-right: 1px solid rgba(242, 196, 109, 0.08);
+  border-right: 1px solid rgba(49, 130, 246, 0.08);
   white-space: nowrap;
   display: flex;
   flex-direction: column;
@@ -250,7 +250,7 @@ select {
 }
 .tag.hot {
   color: #ffd27a;
-  background: rgba(242, 196, 109, 0.12);
+  background: rgba(49, 130, 246, 0.12);
 }
 .tag.s-open {
   color: var(--warn);
@@ -298,17 +298,17 @@ th.sortable.on {
 }
 td {
   padding: 5px 8px;
-  border-bottom: 1px solid rgba(242, 196, 109, 0.05);
+  border-bottom: 1px solid rgba(49, 130, 246, 0.05);
   white-space: nowrap;
 }
 tbody tr {
   cursor: pointer;
 }
 tbody tr:hover {
-  background: rgba(242, 196, 109, 0.05);
+  background: rgba(49, 130, 246, 0.05);
 }
 tr.sel {
-  background: rgba(242, 196, 109, 0.1);
+  background: rgba(49, 130, 246, 0.1);
   box-shadow: inset 2px 0 0 var(--gold);
 }
 .r {
@@ -345,8 +345,8 @@ tr.sel {
 }
 @keyframes fu {
   from {
-    box-shadow: inset 0 0 0 1px rgba(255, 93, 108, 0.7);
-    background: rgba(255, 93, 108, 0.12);
+    box-shadow: inset 0 0 0 1px rgba(240, 68, 82, 0.7);
+    background: rgba(240, 68, 82, 0.12);
   }
 }
 @keyframes fd {
@@ -432,7 +432,7 @@ tr.sel {
   border-right: 0;
 }
 .seg button.on {
-  background: rgba(242, 196, 109, 0.14);
+  background: rgba(49, 130, 246, 0.14);
   color: var(--gold);
 }
 .seg button:disabled {
@@ -448,7 +448,7 @@ tr.sel {
   padding: 6px;
 }
 .seg button.on.buy {
-  background: rgba(255, 93, 108, 0.18);
+  background: rgba(240, 68, 82, 0.18);
   color: var(--up);
 }
 .seg button.on.sell {
@@ -469,7 +469,7 @@ tr.sel {
 }
 .tabs button.on {
   color: var(--gold);
-  background: rgba(242, 196, 109, 0.1);
+  background: rgba(49, 130, 246, 0.1);
 }
 .badge {
   display: inline-block;
@@ -516,7 +516,7 @@ tr.sel {
   border-radius: 8px;
   padding: 8px 10px;
   pointer-events: none;
-  box-shadow: 0 0 20px rgba(242, 196, 109, 0.15);
+  box-shadow: 0 0 20px rgba(49, 130, 246, 0.15);
 }
 .chart-event p {
   margin: 4px 0 0;
@@ -593,7 +593,7 @@ tr.sel {
   color: #ff8f99;
 }
 .book-row:hover {
-  background: rgba(242, 196, 109, 0.08);
+  background: rgba(49, 130, 246, 0.08);
 }
 .book-mid {
   text-align: center;
@@ -701,7 +701,7 @@ tr.sel {
   color: var(--ok);
 }
 .order-msg.bad {
-  background: rgba(255, 93, 108, 0.12);
+  background: rgba(240, 68, 82, 0.12);
   color: var(--up);
 }
 
@@ -763,11 +763,11 @@ tr.sel {
 .news,
 .post {
   padding: 8px 12px;
-  border-bottom: 1px solid rgba(242, 196, 109, 0.06);
+  border-bottom: 1px solid rgba(49, 130, 246, 0.06);
   cursor: pointer;
 }
 .news:hover {
-  background: rgba(242, 196, 109, 0.04);
+  background: rgba(49, 130, 246, 0.04);
 }
 .news h4 {
   margin: 3px 0 0;
@@ -779,7 +779,7 @@ tr.sel {
 }
 .news.imp-3 {
   box-shadow: inset 2px 0 0 var(--gold);
-  background: rgba(242, 196, 109, 0.05);
+  background: rgba(49, 130, 246, 0.05);
 }
 .news.imp-3 h4 {
   color: #ffe2a3;
@@ -801,7 +801,7 @@ tr.sel {
 .cat {
   padding: 0 5px;
   border-radius: 3px;
-  background: rgba(242, 196, 109, 0.12);
+  background: rgba(49, 130, 246, 0.12);
   color: var(--gold);
 }
 .cat.c-arc {
@@ -832,7 +832,7 @@ tr.sel {
   font-family: var(--mono);
   font-size: 11px;
   background: rgba(255, 255, 255, 0.04);
-  border: 1px solid rgba(242, 196, 109, 0.14);
+  border: 1px solid rgba(49, 130, 246, 0.14);
   border-radius: 4px;
   padding: 0 5px;
 }
@@ -869,7 +869,7 @@ tr.sel {
   list-style: none;
   margin: 4px 0 0;
   padding: 4px 8px;
-  border-left: 2px solid rgba(242, 196, 109, 0.15);
+  border-left: 2px solid rgba(49, 130, 246, 0.15);
   color: #b9b09c;
 }
 .comments b {
@@ -896,7 +896,7 @@ tr.sel {
   border: 1px solid var(--panel-edge-hi);
   border-radius: 14px;
   padding: 20px 22px;
-  box-shadow: 0 0 60px rgba(242, 196, 109, 0.15);
+  box-shadow: 0 0 60px rgba(49, 130, 246, 0.15);
   display: flex;
   flex-direction: column;
   gap: 8px;
@@ -932,7 +932,7 @@ tr.sel {
   display: flex;
   gap: 6px;
   padding: 3px 0;
-  border-bottom: 1px solid rgba(242, 196, 109, 0.06);
+  border-bottom: 1px solid rgba(49, 130, 246, 0.06);
 }
 .away-news li {
   padding: 3px 0;
@@ -953,7 +953,7 @@ tr.sel {
   letter-spacing: 0.3em;
   color: var(--gold);
   margin: 6px 0 0;
-  text-shadow: 0 0 18px rgba(242, 196, 109, 0.5);
+  text-shadow: 0 0 18px rgba(49, 130, 246, 0.5);
 }
 .loading-globe {
   width: 120px;
@@ -963,16 +963,16 @@ tr.sel {
 .ring {
   position: absolute;
   inset: 0;
-  border: 1px solid rgba(242, 196, 109, 0.6);
+  border: 1px solid rgba(49, 130, 246, 0.6);
   border-radius: 50%;
-  box-shadow: 0 0 20px rgba(242, 196, 109, 0.25) inset;
+  box-shadow: 0 0 20px rgba(49, 130, 246, 0.25) inset;
 }
 .r1 {
   animation: spin 6s linear infinite;
   transform: rotateX(70deg);
 }
 .r2 {
-  border-color: rgba(242, 196, 109, 0.4);
+  border-color: rgba(49, 130, 246, 0.4);
   animation: wob 5s ease-in-out infinite;
 }
 .r3 {
@@ -988,7 +988,7 @@ tr.sel {
 .bar {
   width: 260px;
   height: 4px;
-  background: rgba(242, 196, 109, 0.12);
+  background: rgba(49, 130, 246, 0.12);
   border-radius: 2px;
   overflow: hidden;
 }
@@ -1078,7 +1078,7 @@ tr.sel {
   .tb-block {
     padding: 4px 8px;
     border-right: 0;
-    border-top: 1px solid rgba(242, 196, 109, 0.08);
+    border-top: 1px solid rgba(49, 130, 246, 0.08);
     white-space: normal;
     justify-content: flex-start;
   }

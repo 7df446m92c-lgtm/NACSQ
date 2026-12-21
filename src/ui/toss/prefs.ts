@@ -59,5 +59,5 @@ export const useTheme = () => useStored<Theme>(THEME_KEY, 'dark');
 export function applyTheme(t: Theme): void {
   document.documentElement.dataset.theme = t;
   document.documentElement.style.colorScheme = t;
-  document.querySelector('meta[name="theme-color"]')?.setAttribute('content', t === 'light' ? '#f6f4f9' : '#0b0810');
+  document.querySelector('meta[name="theme-color"]')?.setAttribute('content', t === 'light' ? '#ffffff' : '#17171c');
 }

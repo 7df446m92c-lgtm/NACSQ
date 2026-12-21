@@ -191,7 +191,7 @@ export function NewsPage({ eng, open }: { eng: EngineView; open: (t: string) => 
         <aside className="nux-side">
           <section className="hud-panel">
             <h3>
-              <b>//</b> 이번 주 시장을 움직인 뉴스 <span>영향 큰 순</span>
+              이번 주 시장을 움직인 뉴스 <span>영향 큰 순</span>
             </h3>
             <ol className="nw-top">
               {(week?.items ?? []).map((n, k) => {

@@ -2,11 +2,11 @@
 // 업종 흐름·시세표 → Chiral Network 미리보기·NUX Space·시장 리포트 → 일정·분포·출력 로그 → 상태 줄.
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { COMPANIES, SECTORS, SECTOR_LIST, TICKER_INDEX } from '../../engine/data/companies';
-import { EXCHANGE_KO, INDEX_NAME } from '../../engine/data/world';
+import { INDEX_NAME } from '../../engine/data/world';
 import type { Quote, TossChart } from '../../engine/engine';
 import type { EngineView } from '../useEngine';
 import { ago, big, countdown, hm, int, pp, price, tone } from '../format';
-import { Nav } from '../hud/Nav';
+import { Discover } from '../tone/Discover';
 import { SavePanel } from '../hud/SavePanel';
 import { useOpenNews } from '../hud/NewsDetail';
 import { KIND_LABEL } from '../hud/NuxCalendar';
@@ -18,7 +18,6 @@ import { FuturesPanel } from './Futures';
 import { ChiralGraph, SECTOR_COLOR, graphOnce } from '../chiral/ChiralGraph';
 import '../chiral/chiral.css';
 import './term.css';
-import { NacsqMark } from '../components/Logo';
 
 const VERSION = 'v0.9';
 
@@ -44,75 +43,21 @@ function useTChart(eng: EngineView, target: string, every = 20_000): TossChart |
 export function Terminal({ eng, open }: { eng: EngineView; open: (ticker: string) => void }) {
   const snap = eng.snap!;
   const ix = snap.index;
-  const left = snap.sessionEnd - snap.now;
   const adv = snap.quotes.filter((q) => q.chgPct > 0).length;
   const dec = snap.quotes.filter((q) => q.chgPct < 0).length;
-  const totalValue = snap.quotes.reduce((s, q) => s + q.value, 0);
-  const totalCap = snap.quotes.reduce((s, q) => s + q.cap, 0);
-  const sorted = useMemo(() => [...snap.quotes].sort((a, b) => b.chgPct - a.chgPct), [snap.quotes]);
   const byValue = useMemo(() => [...snap.quotes].sort((a, b) => b.value - a.value), [snap.quotes]);
   const biggest = useMemo(() => [...snap.quotes].sort((a, b) => Math.abs(b.chgPct) - Math.abs(a.chgPct))[0], [snap.quotes]);
   const indexChart = useTChart(eng, 'INDEX');
   const bigChart = useTChart(eng, biggest.ticker);
-  const kst = new Date(snap.now + 9 * 3600_000);
-  const pad = (n: number) => String(n).padStart(2, '0');
-  const clockStr = `${pad(kst.getUTCHours())}:${pad(kst.getUTCMinutes())}:${pad(kst.getUTCSeconds())}`;
   const boot = useRef(Date.now());
 
   return (
     <div className="term">
-      <header className="tm-top">
-        <a className="tm-brand" href="#/" title={EXCHANGE_KO}>
-          <NacsqMark className="tm-logo" size={32} />
-          <span>
-            <b>NACSQ</b>
-            <em>NUCA Market Engine · {VERSION}</em>
-          </span>
-        </a>
-        <Stat k="상승 / 하락" v={`${adv} / ${dec}`} />
-        <Stat k="거래대금" v={big(totalValue)} />
-        <Stat k="시가총액" v={big(totalCap)} />
-        {snap.fut && (() => {
-          const nq = snap.fut.list.find((x) => x.key === 'NQ')!;
-          return <Stat k="NQ 선물" v={price(nq.price)} sub={pp(nq.chgPct)} subCls={tone(nq.chgPct)} />;
-        })()}
-        <Stat k="VIB" v={price(snap.vib.price)} sub={pp(snap.vib.chgPct)} subCls={tone(snap.vib.chgPct)} />
-        <Stat k="UNO" v={price(snap.uno.price)} sub={pp(snap.uno.chgPct)} subCls={tone(snap.uno.chgPct)} />
-        <div className="tm-right mono">
-          <span className={`tm-pill s-${snap.session}`}>
-            <i /> {snap.sessionLabel}
-            {left > 0 && snap.session !== 'closed' && <em> {countdown(left)}</em>}
-          </span>
-          <span className="tm-clock">{clockStr} KST</span>
-        </div>
-      </header>
-
-      <div className="tm-strip mono">
-        <Nav page="main" />
-        <div className="tm-tape">
-          <span className="lbl">TOP</span>
-          {sorted.slice(0, 3).map((q) => (
-            <button key={q.ticker} onClick={() => open(q.ticker)}>
-              ▲ {q.ticker} <i className="up">{pp(q.chgPct)}</i>
-            </button>
-          ))}
-          <span className="lbl">BOTTOM</span>
-          {sorted
-            .slice(-3)
-            .reverse()
-            .map((q) => (
-              <button key={q.ticker} onClick={() => open(q.ticker)}>
-                ▼ {q.ticker} <i className="down">{pp(q.chgPct)}</i>
-              </button>
-            ))}
-          <span className="lbl">WIRE</span>
-          {eng.news[0] && <span className="tm-wire">{hm(eng.news[0].time)} {eng.news[0].headline}</span>}
-        </div>
-      </div>
+      <Discover eng={eng} open={open} />
 
       {/* 1줄: 지수 · 선물·국채·원자재 (좁은 화면에서는 지수 바로 아래 선물) */}
       <div className="tm-row tm-r1">
-        <Panel title="INDEX" sub={`${INDEX_NAME} · 전 종목 시가총액 가중`}>
+        <Panel title="지수" sub={`${INDEX_NAME} · 전 종목 시가총액 가중`}>
           <div className="tm-hero">
             <div className={`tm-big mono ${tone(ix.chg)}`}>{price(ix.level)}</div>
             <div className="tm-hero-side mono">
@@ -143,7 +88,7 @@ export function Terminal({ eng, open }: { eng: EngineView; open: (ticker: string
 
       {/* 2줄: 업종 흐름 · 시세표 */}
       <div className="tm-row tm-r2">
-        <Panel title="BIGGEST MOVE" sub="오늘 가장 크게 움직인 종목" badge={biggest.ticker} onBadge={() => open(biggest.ticker)}>
+        <Panel title="오늘 가장 크게 움직인 종목" sub="" badge={biggest.ticker} onBadge={() => open(biggest.ticker)}>
           <div className="tm-hero">
             <div className={`tm-big mono ${tone(biggest.chgPct)}`}>{pp(biggest.chgPct)}</div>
             <div className="tm-hero-side mono">
@@ -172,21 +117,21 @@ export function Terminal({ eng, open }: { eng: EngineView; open: (ticker: string
           </dl>
         </Panel>
 
-        <Panel title="SECTOR FLOW" sub="업종별 거래대금 · 등락 · 대표 종목">
+        <Panel title="업종 흐름" sub="업종별 거래대금 · 등락 · 대표 종목">
           <SectorFlow quotes={snap.quotes} open={open} />
         </Panel>
-        <Panel title="MARKET" sub="거래대금 상위" badge={`${snap.quotes.length} 종목`}>
+        <Panel title="시세" sub="거래대금 상위" badge={`${snap.quotes.length} 종목`}>
           <MarketTable list={byValue.slice(0, 9)} open={open} />
         </Panel>
       </div>
 
       {/* 3줄: Chiral Network 미리보기 · 커뮤니티 · 시장 리포트 */}
       <div className="tm-row tm-r3">
-        <Panel title="CHIRAL NETWORK" sub="공급망·기업 관계도 미리보기" badge="#/chiral" onBadge={() => (location.hash = '#/chiral')}>
+        <Panel title="카이랄 네트워크" sub="공급망·기업 관계도 미리보기" badge="자세히" onBadge={() => (location.hash = '#/chiral')}>
           <ChiralPreview eng={eng} />
         </Panel>
         <div className="tm-stack">
-          <Panel title="COMMUNITY" sub="커뮤니티 실시간" badge="#/nux" onBadge={() => (location.hash = '#/nux')}>
+          <Panel title="커뮤니티" sub="실시간" badge="더 보기" onBadge={() => (location.hash = '#/nux')}>
             <ul className="tm-feed">
               {eng.posts.slice(0, 7).map((p) => (
                 <li key={p.id} className={p.ticker ? 'link' : ''} onClick={() => p.ticker && open(p.ticker)}>
@@ -209,21 +154,21 @@ export function Terminal({ eng, open }: { eng: EngineView; open: (ticker: string
 
       {/* 4줄: 일정 · 분포 · 출력 로그 */}
       <div className="tm-row tm-r4">
-        <Panel title="CALENDAR" sub="7일 안의 주요 일정" badge="#/cal" onBadge={() => (location.hash = '#/cal')}>
+        <Panel title="캘린더" sub="7일 안의 주요 일정" badge="더 보기" onBadge={() => (location.hash = '#/cal')}>
           <Upcoming now={snap.now} open={open} />
         </Panel>
-        <Panel title="DISTRIBUTION" sub="종목별 등락 분포 · 업종 순">
+        <Panel title="등락 분포" sub="종목별 등락 · 업종 순">
           <Spectrum quotes={snap.quotes} open={open} />
           <Histogram quotes={snap.quotes} />
         </Panel>
-        <Panel title="NEWS" sub={`오늘 ${eng.news.filter((n) => n.time > snap.now - 86400_000).length}건 · 실시간`} badge="#/news" onBadge={() => (location.hash = '#/news')}>
+        <Panel title="뉴스" sub={`오늘 ${eng.news.filter((n) => n.time > snap.now - 86400_000).length}건 · 실시간`} badge="더 보기" onBadge={() => (location.hash = '#/news')}>
           <Output eng={eng} />
         </Panel>
       </div>
 
       <section className="tm-board">
         <h2 className="mono">
-          ALL SYMBOLS <span className="dim">누르면 종목 화면으로</span>
+          전체 종목 <span className="dim">누르면 종목 화면으로</span>
         </h2>
         {SECTOR_LIST.map((sc) => {
           const list = snap.quotes.filter((q) => COMPANIES[TICKER_INDEX[q.ticker]].sector === sc);
@@ -249,18 +194,6 @@ export function Terminal({ eng, open }: { eng: EngineView; open: (ticker: string
   );
 }
 
-/* ── 부품 ── */
-function Stat({ k, v, big: isBig, cls, sub, subCls }: { k: string; v: string; big?: boolean; cls?: string; sub?: string; subCls?: string }) {
-  return (
-    <div className={`tm-stat ${isBig ? 'big' : ''}`}>
-      <span>{k}</span>
-      <b className={`mono ${cls ?? ''}`}>
-        {v}
-        {sub && <i className={subCls}> {sub}</i>}
-      </b>
-    </div>
-  );
-}
 
 /** 메인 화면 Chiral Network 미리보기: 누르면 탭으로 */
 function ChiralPreview({ eng }: { eng: EngineView }) {
@@ -322,12 +255,12 @@ function SectorFlow({ quotes, open }: { quotes: Quote[]; open: (t: string) => vo
     <table className="tm-table mono">
       <thead>
         <tr>
-          <th>SECTOR</th>
-          <th>N</th>
-          <th>CHG</th>
-          <th className="wide">VALUE FLOW</th>
-          <th>VALUE</th>
-          <th>LEADER</th>
+          <th>업종</th>
+          <th>종목</th>
+          <th>등락</th>
+          <th className="wide">거래대금 흐름</th>
+          <th>거래대금</th>
+          <th>대표</th>
         </tr>
       </thead>
       <tbody>
@@ -366,12 +299,12 @@ function MarketTable({ list, open }: { list: Quote[]; open: (t: string) => void 
       <thead>
         <tr>
           <th>#</th>
-          <th>SYMBOL</th>
-          <th>PRICE</th>
-          <th>CHG</th>
-          <th>VOLUME</th>
-          <th>VALUE</th>
-          <th>STATUS</th>
+          <th>종목</th>
+          <th>현재가</th>
+          <th>등락</th>
+          <th>거래량</th>
+          <th>거래대금</th>
+          <th>상태</th>
         </tr>
       </thead>
       <tbody>
@@ -386,7 +319,7 @@ function MarketTable({ list, open }: { list: Quote[]; open: (t: string) => void 
             <td>{big(q.volume)}</td>
             <td>{big(q.value)}</td>
             <td>
-              <span className={`tm-st ${q.halted ? 'halt' : q.heat > 1.6 ? 'hot' : 'ok'}`}>{q.halted ? 'HALT' : q.heat > 1.6 ? 'HOT' : 'LIVE'}</span>
+              <span className={`tm-st ${q.halted ? 'halt' : q.heat > 1.6 ? 'hot' : 'ok'}`}>{q.halted ? '정지' : q.heat > 1.6 ? '급증' : '거래 중'}</span>
             </td>
           </tr>
         ))}
@@ -405,7 +338,7 @@ function Report({ eng, adv, dec }: { eng: EngineView; adv: number; dec: number }
   const bear = posts.filter((p) => (p.hold ?? 0) < 0 || /손절|떡락|망|하락|숏/.test(p.text)).length;
   const sent = bull + bear ? bull / (bull + bear) : 0.5;
   return (
-    <Panel title="MARKET REPORT" sub="시장 요약 · 장 마감 리포트" badge="#/brief" onBadge={() => (location.hash = '#/brief')}>
+    <Panel title="시장 리포트" sub="시장 요약 · 장 마감 리포트" badge="더 보기" onBadge={() => (location.hash = '#/brief')}>
       <div className="tm-report">
         <div>
           <span className="dim mono">상승 비율</span>
@@ -498,7 +431,7 @@ function Histogram({ quotes }: { quotes: Quote[] }) {
 function Output({ eng }: { eng: EngineView }) {
   const openNews = useOpenNews();
   const lines = eng.news.slice(0, 14);
-  const lvl = (n: (typeof lines)[number]) => (n.category === 'politics' ? ['PRES', 'lv-pres'] : n.category === 'market' ? ['MKT', 'lv-mkt'] : n.certainty === '루머' ? ['RUMOR', 'lv-rumor'] : n.importance >= 3 ? ['ALERT', 'lv-alert'] : n.category === 'system' ? ['SYS', 'lv-sys'] : ['NEWS', 'lv-news']);
+  const lvl = (n: (typeof lines)[number]) => (n.category === 'politics' ? ['대통령', 'lv-pres'] : n.category === 'market' ? ['시황', 'lv-mkt'] : n.certainty === '루머' ? ['루머', 'lv-rumor'] : n.importance >= 3 ? ['속보', 'lv-alert'] : n.category === 'system' ? ['알림', 'lv-sys'] : ['뉴스', 'lv-news']);
   return (
     <div className="tm-out mono">
       {lines.map((n) => {
@@ -533,7 +466,7 @@ function Tile({ q, onClick }: { q: Quote; onClick: () => void }) {
     <button className="tm-tile" onClick={onClick} style={{ background: col }}>
       <div className="mono">
         <b>{q.ticker}</b>
-        {q.halted && <em className="warn"> HALT</em>}
+        {q.halted && <em className="warn"> 정지</em>}
       </div>
       <div className="tm-tile-name">{c.name}</div>
       <div className="mono">

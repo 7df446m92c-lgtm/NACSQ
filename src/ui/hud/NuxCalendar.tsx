@@ -122,7 +122,7 @@ export function NuxCalendar({ eng, open }: { eng: EngineView; open: (t: string) 
         <aside className="cal-side">
           <section className="hud-panel">
             <h3>
-              <b>//</b> {md.getUTCFullYear()}년 {md.getUTCMonth() + 1}월 <span>RE{md.getUTCFullYear() - 2000}</span>
+              {md.getUTCFullYear()}년 {md.getUTCMonth() + 1}월 <span>RE{md.getUTCFullYear() - 2000}</span>
             </h3>
             <div className="month">
               {['월', '화', '수', '목', '금', '토', '일'].map((w) => (

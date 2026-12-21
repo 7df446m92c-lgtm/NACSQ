@@ -1,13 +1,13 @@
 /* 엔진 시작 화면. 터미널 색(term.css)과 같은 값을 직접 쓴다 (로딩 때는 아직 터미널 CSS 변수 범위 밖일 수 있어서) */
 .ld {
-  --ld-bg: #0b0810;
-  --ld-panel: #120e19;
-  --ld-edge: #251d31;
-  --ld-edge-hi: #3a2e4c;
-  --ld-text: #ddd7e6;
-  --ld-muted: #8a8197;
-  --ld-orange: #ff8a3d;
-  --ld-blue: #5b8cff;
+  --ld-bg: #17171c;
+  --ld-panel: #202027;
+  --ld-edge: #2c2c35;
+  --ld-edge-hi: #3a3a45;
+  --ld-text: #e4e4e7;
+  --ld-muted: #9e9ea8;
+  --ld-orange: #3182f6;
+  --ld-blue: #3182f6;
   --ld-purple: #9b7bff;
   position: fixed;
   inset: 0;
@@ -138,14 +138,14 @@
   color: var(--ld-muted);
 }
 .ld-note.err-t {
-  color: #ff5d6c;
+  color: #f04452;
 }
 .ld-err {
   max-height: 40vh;
   overflow: auto;
   white-space: pre-wrap;
   font-size: 11px;
-  color: #ff5d6c;
+  color: #f04452;
 }
 :root[data-theme='light'] .ld {
   --ld-bg: #f2f1f5;

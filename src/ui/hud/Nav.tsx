@@ -1,7 +1,6 @@
 // 위쪽 탭 (토스증권처럼 홈 · 카이랄 네트워크 · 순위 · 히트맵 · 뉴스 · 커뮤니티 · 캘린더 · 매크로 · 리포트)
 import { useEffect, type ReactNode } from 'react';
 import { applyTheme, useTheme } from '../toss/prefs';
-import { NacsqMark } from '../components/Logo';
 export type Page = 'main' | 'chiral' | 'rank' | 'map' | 'news' | 'nux' | 'cal' | 'brief' | 'macro' | 'stock';
 
 const TABS: { k: Exclude<Page, 'stock'>; label: string; hash: string }[] = [
@@ -61,20 +60,14 @@ export function ThemeToggle() {
   );
 }
 
-/** 페이지 머리 (제목 + 탭) */
-export function PageTop({ page, title, sub }: { page: Page; title: string; sub: ReactNode }) {
+/** 페이지 머리: 토스처럼 큰 제목과 한 줄 설명 (탭은 화면 맨 위 공통 머리에 있다) */
+export function PageTop({ title, sub }: { page: Page; title: string; sub: ReactNode }) {
   return (
     <header className="page-top">
-      <a className="tm-brand" href="#/">
-        <NacsqMark className="tm-logo" size={32} />
-      </a>
       <div className="page-top-title">
-        <div className="hud-logo small-logo">{title}</div>
-        <div className="hud-online">
-          <i /> {sub}
-        </div>
+        <h1 className="pt-title">{title}</h1>
+        <div className="pt-sub">{sub}</div>
       </div>
-      <Nav page={page} />
     </header>
   );
 }
