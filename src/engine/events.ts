@@ -1,4 +1,5 @@
-// NUX Calendar: 일정이 정해진 사건들. 실적 발표, 경제 지표, 연합준비은행 금리 결정, 기업 행사, 업종 박람회, 원자재 일정.
+// NUX Calendar: 일정이 정해진 사건들. 실적 발표, 경제 지표, 연합준비은행 금리 결정, 기업 행사, 정기 주주총회,
+// 연합의회 청문회, 인허가 심사 결과, 정부·의회 일정, 세계관 정례 일정(옴닉 위협 등급·루비콘 봉쇄 심의·화성 발사 창), 업종 박람회, 원자재 일정.
 // 날짜만으로 정해지는 순수 함수라서 엔진과 화면이 같은 일정을 본다.
 //
 // 현실 참고:
@@ -6,13 +7,32 @@
 // - 금융·산업재·에너지는 장 시작 전(BMO), 기술·바이오는 장 마감 뒤(AMC) 발표가 많다.
 // - 고용보고서는 매달 첫 금요일 08:30, 소비자물가는 둘째 주 중반 08:30, 금리 결정은 연 8회 수요일 14:00(뉴욕).
 
-import { COMPANIES, N, type SectorCode } from './data/companies';
+import { COMPANIES, N, TICKER_INDEX, type SectorCode } from './data/companies';
+import { AGM_CUSTOM, CIVIC, COMPANY_EVENTS, HEARINGS, MARS_WINDOWS, REVIEWS, type Flavor } from './data/calendarData';
+import { SPOKES } from './data/companyTraits';
+import { shortName } from './data/nicknames';
 import { DAY, HOUR, addDays, dow, etToUtc, etWall, isTradingDay, ymdKey, type YMD } from './calendar';
 import { Rng, strKey } from './rng';
 import { LEADERS, SUMMITS, SUMMIT_HOSTS } from './data/president';
 import { opexDayOf } from './futures';
 
-export type EventKind = 'earnings' | 'macro' | 'rate' | 'minutes' | 'company' | 'conference' | 'commodity' | 'president' | 'summit' | 'opex' | 'futexp';
+export type EventKind =
+  | 'earnings'
+  | 'macro'
+  | 'rate'
+  | 'minutes'
+  | 'company'
+  | 'agm'
+  | 'hearing'
+  | 'review'
+  | 'conference'
+  | 'commodity'
+  | 'president'
+  | 'summit'
+  | 'gov'
+  | 'world'
+  | 'opex'
+  | 'futexp';
 
 export interface CalEvent {
   id: string;
@@ -36,9 +56,16 @@ export interface CalEvent {
   summit?: string;
   /** 정상회의 개막 / 폐막 */
   phase?: 'open' | 'close';
+  /** 기업 행사·청문회·심사: 결과 문구 성격 (data/calendarData.ts FLAVOR) */
+  flavor?: Flavor;
+  /** 결과 문구 직접 지정 */
+  good?: string[];
+  bad?: string[];
+  /** 정부·세계관 일정 key (data/calendarData.ts CIVIC, 화성 발사 창은 'mars-open'·'mars-close') */
+  civic?: string;
 }
 
-export type MacroCode = 'jobs' | 'cpi' | 'ppi' | 'retail' | 'gdp' | 'sentiment' | 'claims';
+export type MacroCode = 'jobs' | 'cpi' | 'ppi' | 'retail' | 'gdp' | 'sentiment' | 'claims' | 'pmi' | 'pce';
 
 export const MACRO: Record<MacroCode, { name: string; unit: string; base: number; sd: number; good: 1 | -1; sens: number; importance: 1 | 2 | 3; src: string }> = {
   jobs: { name: '비농업 고용', unit: '만 명', base: 18, sd: 6, good: 1, sens: 0.6, importance: 3, src: '연합 노동청' },
@@ -48,6 +75,8 @@ export const MACRO: Record<MacroCode, { name: string; unit: string; base: number
   gdp: { name: 'GDP 속보치(연율)', unit: '%', base: 2.3, sd: 0.6, good: 1, sens: 0.5, importance: 3, src: '연합 통계국' },
   sentiment: { name: '소비자심리지수', unit: '', base: 102, sd: 3, good: 1, sens: 0.2, importance: 1, src: '도시연합 소비자협회' },
   claims: { name: '신규 실업수당 청구', unit: '만 건', base: 22, sd: 1.2, good: -1, sens: 0.12, importance: 1, src: '연합 노동청' },
+  pmi: { name: '제조업 구매관리자지수', unit: '', base: 51, sd: 1.5, good: 1, sens: 0.3, importance: 2, src: '연합 제조업협회' },
+  pce: { name: '개인소비지출 물가(전년비)', unit: '%', base: 2.6, sd: 0.12, good: -1, sens: 0.45, importance: 2, src: '연합 상무청' },
 };
 
 // ── 실적 일정 ──
@@ -141,49 +170,8 @@ function earningsFor(y: number, m: number): CalEvent[] {
   return out;
 }
 
-// ── 기업 연례 행사 ──
-interface CompanyEvent {
-  t: string;
-  m: number;
-  /** n번째 주, 요일(1=월) */
-  n: number;
-  w: number;
-  title: string;
-  detail: string;
-}
-
-export const COMPANY_EVENTS: CompanyEvent[] = [
-  { t: 'STRK', m: 5, n: 2, w: 3, title: '스타크 엑스포', detail: '신형 아크 원자로·수트 라인업 공개. 매년 주가가 가장 크게 흔들리는 날' },
-  { t: 'WYLT', m: 9, n: 3, w: 2, title: '유타니 식민지 개척 투자자의 날', detail: '신규 식민지 계약과 인조인간 신모델 발표' },
-  { t: 'KUAT', m: 10, n: 4, w: 4, title: '쿠앗 조선소 진수식', detail: '연합 함대 신규 함선 진수와 수주 잔고 공개' },
-  { t: 'ARSK', m: 3, n: 2, w: 4, title: '아라사카 그룹 전략 회의', detail: '보안·은행·제조 부문 중기 계획' },
-  { t: 'RDA', m: 6, n: 2, w: 3, title: 'RDA 판도라 광구 현장 설명회', detail: '채굴 목표와 아바타 프로그램 현황' },
-  { t: 'BRAY', m: 11, n: 2, w: 3, title: '브레이 의식 이식 학회', detail: '엑소 이식 임상과 초전도체 연구 발표' },
-  { t: 'ANHM', m: 4, n: 3, w: 2, title: '애너하임 기동 병기 전시회', detail: '신형 기체 공개와 진영별 수주' },
-  { t: 'MLTC', m: 6, n: 4, w: 2, title: '밀리테크 연합군 조달 브리핑', detail: '연합군 조달 계약 갱신 현황' },
-  { t: 'UMBR', m: 1, n: 3, w: 3, title: '엄브렐러 백신 파이프라인 설명회', detail: '신규 백신·치료제 임상 일정 공개' },
-  { t: 'SHRA', m: 3, n: 4, w: 2, title: '신라 전력 배당 정책 발표', detail: '마황 전력 요금과 배당 계획' },
-  { t: 'CYDY', m: 5, n: 3, w: 2, title: '사이버다인 개발자 회의', detail: '차세대 신경망 칩과 국방 AI 로드맵' },
-  { t: 'WAYN', m: 4, n: 2, w: 4, title: '웨인 연례 주주총회', detail: '고담 재건 사업 보고와 재단 기부' },
-  { t: 'TYRL', m: 8, n: 2, w: 3, title: '타이렐 넥서스 신모델 공개', detail: '규제 승인 진행 상황 포함' },
-  { t: 'LUCH', m: 7, n: 3, w: 4, title: '루청 레드 프로미스 진행 보고', detail: '화성 테라포밍 단계별 성과' },
-  { t: 'BIOT', m: 8, n: 4, w: 2, title: '바이오테크니카 수확기 전망', detail: '유전자 곡물 수확량과 CHOOH2 연료 판매' },
-  { t: 'ARQB', m: 2, n: 3, w: 3, title: '아르카부스 코랄 연구 발표', detail: '코랄 에너지 무장 시험 결과' },
-  { t: 'ORCA', m: 9, n: 2, w: 4, title: '오르카 궤도 엘리베이터 운영 보고', detail: '하역 물량과 증설 일정' },
-  { t: 'BALM', m: 5, n: 4, w: 3, title: '발람 중장갑 AC 공개', detail: '실탄 무장 라인 개편' },
-  { t: 'VISK', m: 10, n: 2, w: 2, title: '비슈카르 계획도시 수주 설명회', detail: '하드라이트 건축 신규 도시 계약' },
-  { t: 'OMNC', m: 12, n: 1, w: 3, title: '옴니카 감독신탁 정기 보고', detail: '옴닉 자동화 라인 재가동률' },
-  { t: 'BRGS', m: 2, n: 4, w: 4, title: '브리지스 카이랄 네트워크 확장 발표', detail: '신규 연결 도시와 물류 요금' },
-  { t: 'KANG', m: 4, n: 4, w: 3, title: '캉타오 스마트 무기 시연', detail: '유도탄 신모델 시험 사격' },
-  { t: 'DPHI', m: 3, n: 3, w: 3, title: '델파이 달 소재 프린팅 데이', detail: 'M4 워커 양산 계획' },
-  { t: 'VSKA', m: 7, n: 2, w: 2, title: '볼스카야 스뱌토고르 시험 비행', detail: '방어 기체 납품 일정' },
-  { t: 'OSCP', m: 10, n: 3, w: 4, title: '오스코프 연례 주주총회', detail: '지배주주 안건 표결. 매년 잡음이 많다' },
-  { t: 'BLKM', m: 11, n: 3, w: 2, title: '블랙메사 공개 실험의 날', detail: '이론·응용 물리 실험 결과 발표' },
-  { t: 'TRAT', m: 6, n: 3, w: 4, title: '트라우마팀 회원 실적 발표회', detail: '플래티넘 회원 수와 출동 성공률' },
-  { t: 'APTS', m: 8, n: 3, w: 4, title: '애퍼처 신제품 시연회', detail: '포털 장치 신모델 공개. 안전성 논란 단골' },
-  { t: 'INGT', m: 7, n: 4, w: 3, title: 'InGen 복원 프로젝트 공개', detail: '멸종 생물 복원 신규 종 발표' },
-  { t: 'HELX', m: 9, n: 4, w: 2, title: '헬릭스 격리 시설 보안 감사 발표', detail: '연합 감사 결과 공개' },
-];
+// ── 기업 연례 행사 (data/calendarData.ts) ──
+export { COMPANY_EVENTS };
 
 // 업종 박람회 (현실의 CES·JPM 헬스케어 콘퍼런스·에어쇼처럼 업종 전체가 들썩인다)
 const CONFERENCES: { m: number; n: number; w: number; sector: SectorCode; title: string; detail: string }[] = [
@@ -198,15 +186,118 @@ const CONFERENCES: { m: number; n: number; w: number; sector: SectorCode; title:
 function companyEventsFor(y: number, m: number): CalEvent[] {
   const out: CalEvent[] = [];
   for (const e of COMPANY_EVENTS) {
-    if (e.m !== m) continue;
+    const months = Array.isArray(e.m) ? e.m : [e.m];
+    if (!months.includes(m)) continue;
     const day = nextTradingDay(nthWeekdayOf(y, m, e.w, e.n));
-    out.push({ id: `co-${e.t}-${y}`, time: etToUtc(day, 10 * 60), kind: 'company', title: e.title, detail: e.detail, tickers: [e.t], importance: 2 });
+    const kind = e.f === 'agm' ? 'agm' : 'company';
+    out.push({ id: `co-${e.t}-${y}${months.length > 1 ? `-${m}` : ''}${e.f === 'agm' ? '-agm' : ''}-${e.f}`, time: etToUtc(day, 10 * 60), kind, title: e.title, detail: e.detail, tickers: [e.t], importance: e.importance ?? 2, flavor: e.f, good: e.good, bad: e.bad });
   }
   for (const c of CONFERENCES) {
     if (c.m !== m) continue;
     const day = nextTradingDay(nthWeekdayOf(y, m, c.w, c.n));
     const tickers = COMPANIES.filter((x) => x.sector === c.sector || x.sector2 === c.sector).map((x) => x.ticker);
     out.push({ id: `conf-${c.sector}-${y}`, time: etToUtc(day, 9 * 60), kind: 'conference', title: c.title, detail: c.detail, tickers, sector: c.sector, importance: 2 });
+  }
+  return out;
+}
+
+// ── 정기 주주총회 (현실처럼 대부분 4~6월. 회사마다 정해진 달·날) ──
+function agmFor(y: number, m: number): CalEvent[] {
+  if (m < 4 || m > 6) return [];
+  const out: CalEvent[] = [];
+  for (const c of COMPANIES) {
+    if (AGM_CUSTOM.has(c.ticker)) continue;
+    const mm = 4 + Math.floor(pick01(`agm-m-${c.ticker}`) * 3);
+    if (mm !== m) continue;
+    const day = nextTradingDay(nthWeekdayOf(y, m, 2 + Math.floor(pick01(`agm-w-${c.ticker}`) * 3), 2 + Math.floor(pick01(`agm-n-${c.ticker}`) * 2)));
+    const nm = shortName(c.ticker, c.name);
+    out.push({ id: `agm-${c.ticker}-${y}`, time: etToUtc(day, 9 * 60), kind: 'agm', title: `${nm} 정기 주주총회`, detail: '재무제표 승인·이사 선임·배당 안건 표결', tickers: [c.ticker], importance: c.capT >= 3 ? 2 : 1, flavor: 'agm' });
+  }
+  return out;
+}
+
+/** 무게대로 겹치지 않게 k개 고른다 (같은 달이면 늘 같은 결과) */
+function pickWeighted(salt: string, entries: [string, number][], k: number): string[] {
+  const left = [...entries];
+  const out: string[] = [];
+  for (let j = 0; j < k && left.length; j++) {
+    const tot = left.reduce((a, e) => a + e[1], 0);
+    let x = pick01(`${salt}-${j}`) * tot;
+    let at = 0;
+    while (at < left.length - 1 && x >= left[at][1]) x -= left[at++][1];
+    out.push(left[at][0]);
+    left.splice(at, 1);
+  }
+  return out;
+}
+
+const witness = (t: string) => {
+  const w = SPOKES[t] ?? 'CEO';
+  return w === '회사 대변인' ? 'CEO' : w;
+};
+
+// ── 연합의회 청문회: 달마다 1~3건, 논란이 많은 회사일수록 자주 불려 간다. 8월은 의회 휴회 ──
+function hearingsFor(y: number, m: number): CalEvent[] {
+  if (m === 8) return [];
+  const k = 1 + (pick01(`hear-k1-${y}-${m}`) < 0.55 ? 1 : 0) + (pick01(`hear-k2-${y}-${m}`) < 0.2 ? 1 : 0);
+  const who = pickWeighted(`hear-${y}-${m}`, Object.entries(HEARINGS).map(([t, h]) => [t, h.w]), k);
+  return who.map((t, j) => {
+    const h = HEARINGS[t];
+    const c = COMPANIES[TICKER_INDEX[t]];
+    const nm = shortName(t, c.name);
+    const day = nextTradingDay(nthWeekdayOf(y, m, 2 + Math.floor(pick01(`hear-w-${y}-${m}-${j}`) * 3), 2 + ((j + Math.floor(pick01(`hear-n-${y}-${m}`) * 3)) % 3)));
+    return { id: `hear-${t}-${ymdKey(day)}`, time: etToUtc(day, 10 * 60), kind: 'hearing' as const, title: `연합의회 ${h.committee} 청문회 · ${nm} ${witness(t)} 출석`, detail: h.topic, tickers: [t], importance: c.capT >= 2 ? 3 : 2, flavor: 'hearing' as const };
+  });
+}
+
+// ── 인허가 심사 결과: 달마다 1~2건, 결정일이 미리 공개된다 ──
+function reviewsFor(y: number, m: number): CalEvent[] {
+  const k = 1 + (pick01(`rev-k-${y}-${m}`) < 0.5 ? 1 : 0);
+  const who = pickWeighted(`rev-${y}-${m}`, Object.entries(REVIEWS).map(([t, r]) => [t, r.w]), k);
+  return who.map((t, j) => {
+    const r = REVIEWS[t];
+    const day = nextTradingDay(nthWeekdayOf(y, m, 1 + Math.floor(pick01(`rev-w-${y}-${m}-${j}`) * 5), 1 + Math.floor(pick01(`rev-n-${y}-${m}-${j}`) * 4)));
+    const after = pick01(`rev-t-${y}-${m}-${j}`) < 0.6;
+    return { id: `rev-${t}-${ymdKey(day)}`, time: etToUtc(day, after ? 16 * 60 + 30 : 8 * 60), kind: 'review' as const, title: `${shortName(t, COMPANIES[TICKER_INDEX[t]].name)} ${r.what} 결정 · ${r.body}`, detail: `${after ? '장 마감 뒤' : '장 시작 전'} 발표`, tickers: [t], importance: 2 as const, flavor: 'review' as const };
+  });
+}
+
+// ── 정부·의회·연합준비은행, 세계관 정례 일정 ──
+function civicFor(y: number, m: number): CalEvent[] {
+  const out: CalEvent[] = [];
+  for (const c of CIVIC) {
+    if (c.months && !c.months.includes(m)) continue;
+    const raw = c.n < 0 ? lastWeekdayOf(y, m, c.w % 7) : nthWeekdayOf(y, m, c.w % 7, c.n);
+    if (raw.d > new Date(Date.UTC(y, m, 0)).getUTCDate()) continue;
+    // 주말 일정(점검 등)은 그대로, 평일 일정은 휴장이면 다음 거래일
+    const day = c.w >= 6 ? raw : nextTradingDay(raw);
+    const tickers = [...Object.keys(c.tickers ?? {}), ...COMPANIES.filter((x) => c.sectors?.[x.sector] !== undefined).map((x) => x.ticker)];
+    out.push({ id: `civ-${c.key}-${ymdKey(day)}`, time: etToUtc(day, c.min), kind: c.kind, title: c.title, detail: c.detail, tickers: [...new Set(tickers)], importance: c.importance, flavor: c.f, civic: c.key });
+  }
+  // 베이지북에 해당하는 도시 경기 보고서: 금리 결정 2주 전 수요일
+  const rd = rateDay(y, m) ?? rateDay(m === 12 ? y + 1 : y, m === 12 ? 1 : m + 1);
+  if (rd) {
+    const bb = addDays(rd, -14);
+    if (bb.m === m && bb.y === y) out.push({ id: `civ-beige-${ymdKey(bb)}`, time: etToUtc(bb, 14 * 60), kind: 'gov', title: '연합준비은행 도시 경기 보고서 공개', detail: '12개 지역 연합준비은행이 모은 노트 시티별 경기 동향', tickers: [], importance: 1, flavor: 'policy', civic: 'beige' });
+  }
+  // 화성 발사 창
+  for (const [open, close] of MARS_WINDOWS) {
+    for (const [ds, phase] of [[open, 'open'], [close, 'close']] as const) {
+      const [yy, mm, dd] = ds.split('-').map(Number);
+      if (yy !== y || mm !== m) continue;
+      const d = { y: yy, m: mm, d: dd };
+      out.push({
+        id: `civ-mars-${phase}-${ds}`,
+        time: etToUtc(d, 12 * 60),
+        kind: 'world',
+        title: phase === 'open' ? '화성 발사 창 열림' : '화성 발사 창 닫힘 · 보급선 발사 결산',
+        detail: phase === 'open' ? '약 26개월마다 오는 지구-화성 최적 발사 시기. 루청·브레이·유타니 보급선이 줄줄이 뜬다' : '이번 발사 창에 뜬 보급선과 이주선 결산. 다음 창은 약 2년 뒤',
+        tickers: ['LUCH', 'BRAY', 'WYLT', 'ORCA'],
+        importance: 2,
+        flavor: 'report',
+        civic: `mars-${phase}`,
+      });
+    }
   }
   return out;
 }
@@ -233,6 +324,9 @@ function macroFor(y: number, m: number): CalEvent[] {
   add('retail', { y, m, d: 16 }, 8 * 60 + 30);
   if (m % 3 === 1) add('gdp', lastWeekdayOf(y, m, 4), 8 * 60 + 30);
   add('sentiment', lastWeekdayOf(y, m, 2), 10 * 60);
+  // 제조업 구매관리자지수: 매달 첫 거래일 10:00, 개인소비지출 물가: 마지막 금요일 08:30
+  add('pmi', { y, m, d: 1 }, 10 * 60);
+  add('pce', lastWeekdayOf(y, m, 5), 8 * 60 + 30);
   for (let n = 1; n <= 5; n++) {
     const th = nthWeekdayOf(y, m, 4, n);
     if (th.d > new Date(Date.UTC(y, m, 0)).getUTCDate()) break;
@@ -311,6 +405,10 @@ const PRES_SPEECH: { title: string; detail: string; min: number }[] = [
   { title: '스트랜드 대통령 노트 시티 순방', detail: '현지 연설 · 지역 인프라 발표 가능성', min: 11 * 60 },
   { title: '스트랜드 대통령 기업인 간담회', detail: '브리지스·조달 협력사 대표 참석', min: 10 * 60 + 30 },
   { title: '스트랜드 대통령 행정명령 서명식', detail: '서명 뒤 짧은 질의응답', min: 13 * 60 },
+  { title: '스트랜드 대통령 재건본부 회의 주재', detail: '노트 시티 재건 일정 점검 · 예산 집행 지시 가능성', min: 9 * 60 + 30 },
+  { title: '스트랜드 대통령 국가안보회의 주재', detail: '외곽 성계·옴닉 위협 보고 · 회의 뒤 대변인 브리핑', min: 15 * 60 },
+  { title: '스트랜드 대통령 연합의회 지도부 회동', detail: '예산·법안 협상 · 회동 뒤 공동 회견 가능성', min: 11 * 60 + 30 },
+  { title: '스트랜드 대통령 재난 현장 방문', detail: '시간비·좌초 피해 지역 · 긴급 지원 발표 가능성', min: 12 * 60 },
 ];
 
 /** 정상회의 날짜: 연도별로 정해진 날, 없으면 규칙 */
@@ -394,7 +492,7 @@ export function eventsOfMonth(y: number, m: number): CalEvent[] {
   const key = `${y}-${m}`;
   let v = monthCache.get(key);
   if (!v) {
-    v = [...earningsFor(y, m), ...companyEventsFor(y, m), ...macroFor(y, m), ...commodityFor(y, m), ...opexFor(y, m), ...oilFor(y, m), ...presidentFor(y, m), ...summitsFor(y, m)].sort((a, b) => a.time - b.time);
+    v = [...earningsFor(y, m), ...companyEventsFor(y, m), ...agmFor(y, m), ...hearingsFor(y, m), ...reviewsFor(y, m), ...civicFor(y, m), ...macroFor(y, m), ...commodityFor(y, m), ...opexFor(y, m), ...oilFor(y, m), ...presidentFor(y, m), ...summitsFor(y, m)].sort((a, b) => a.time - b.time);
     // 이 달에 속하는 것만 (공휴일로 밀린 일정은 그대로 둔다)
     monthCache.set(key, v);
     if (monthCache.size > 48) monthCache.delete(monthCache.keys().next().value!);
@@ -455,4 +553,4 @@ export function revenueConsensus(ticker: string, price: number): number {
   return Math.round(cap / ps / 4 / 1e8);
 }
 
-export const PREVIEW_LEAD = { earnings: 14 * HOUR, macro: 15 * HOUR, rate: 20 * HOUR } as const;
+export const PREVIEW_LEAD = { earnings: 14 * HOUR, macro: 15 * HOUR, rate: 20 * HOUR, event: 18 * HOUR } as const;

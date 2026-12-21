@@ -981,6 +981,21 @@ body {
 .ev-kind.k-futexp {
   color: #c792ff;
 }
+.ev-kind.k-agm {
+  color: #9aa7ff;
+}
+.ev-kind.k-hearing {
+  color: #f04452;
+}
+.ev-kind.k-review {
+  color: #2fca8f;
+}
+.ev-kind.k-gov {
+  color: #ffb547;
+}
+.ev-kind.k-world {
+  color: #4fd1d9;
+}
 .co-events {
   margin-top: 12px;
   display: flex;
