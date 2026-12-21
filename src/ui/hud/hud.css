@@ -2411,3 +2411,185 @@ body {
 .pc-q.pc-debate {
   color: #ffb36b;
 }
+
+/* ── 실시간 순위 (토스식 목록) ── */
+.rk-list {
+  max-width: 760px;
+  margin: 14px auto 0;
+  padding: 0 0 10px;
+}
+.rk-tabs {
+  display: flex;
+  gap: 4px;
+  overflow-x: auto;
+  scrollbar-width: none;
+  border-bottom: 1px solid var(--hud-faint);
+  padding: 0 14px;
+}
+.rk-tabs button {
+  font: inherit;
+  font-size: 19px;
+  font-weight: 700;
+  color: #8a8296;
+  background: none;
+  border: 0;
+  border-bottom: 3px solid transparent;
+  padding: 16px 12px 13px;
+  cursor: pointer;
+  white-space: nowrap;
+}
+.rk-tabs button.on {
+  color: #f4f0fa;
+  border-bottom-color: #f4f0fa;
+}
+.rk-row {
+  display: grid;
+  grid-template-columns: 40px 52px minmax(0, 1fr) 44px;
+  gap: 16px;
+  align-items: center;
+  padding: 13px 18px;
+  cursor: pointer;
+}
+.rk-row:hover {
+  background: rgba(176, 160, 214, 0.06);
+}
+.rk-no {
+  font-size: 20px;
+  font-weight: 600;
+  color: #e9e4f1;
+  text-align: center;
+}
+.co-logo {
+  display: block;
+  border-radius: 16px;
+  flex: none;
+}
+.rk-main {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  min-width: 0;
+}
+.rk-name {
+  font-size: 19px;
+  font-weight: 700;
+  color: #f4f0fa;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.rk-name .tag {
+  margin-left: 6px;
+  vertical-align: middle;
+}
+.rk-px {
+  font-size: 16px;
+  color: #a79fb4;
+  font-variant-numeric: tabular-nums;
+}
+.rk-px em {
+  font-style: normal;
+  font-weight: 600;
+  margin-left: 4px;
+}
+.rk-sub {
+  font-style: normal;
+  font-size: 13px;
+  margin-left: 8px;
+  color: #7d7689;
+}
+.rk-heart {
+  background: none;
+  border: 0;
+  padding: 4px;
+  cursor: pointer;
+  justify-self: end;
+}
+.rk-heart path {
+  fill: #4a4456;
+  transition: fill 0.15s;
+}
+.rk-heart.on path {
+  fill: #f04452;
+}
+.rk-hot {
+  display: grid;
+  grid-template-columns: 36px minmax(0, 1fr) 20px;
+  gap: 14px;
+  align-items: center;
+  width: calc(100% - 18px - 56px - 18px);
+  margin: 6px 18px 14px calc(18px + 40px + 16px);
+  padding: 16px 18px;
+  font: inherit;
+  text-align: left;
+  color: inherit;
+  background: rgba(176, 160, 214, 0.08);
+  border: 0;
+  border-radius: 18px;
+  cursor: pointer;
+}
+.rk-hot-t {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+}
+.rk-hot-t b {
+  font-size: 17px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  color: #ece7f4;
+}
+.rk-hot-t i {
+  font-style: normal;
+  font-size: 14px;
+  color: #8f879c;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.rk-chev {
+  font-size: 26px;
+  color: #7d7689;
+}
+@media (max-width: 640px) {
+  .rk-list {
+    margin-top: 8px;
+  }
+  .rk-tabs button {
+    font-size: 17px;
+    padding: 14px 10px 11px;
+  }
+  .rk-row {
+    grid-template-columns: 26px 46px minmax(0, 1fr) 38px;
+    gap: 12px;
+    padding: 11px 12px;
+  }
+  .rk-row .co-logo {
+    width: 46px;
+    height: 46px;
+  }
+  .rk-no {
+    font-size: 18px;
+  }
+  .rk-name {
+    font-size: 17px;
+  }
+  .rk-px {
+    font-size: 14.5px;
+  }
+  .rk-hot-t b {
+    font-size: 15.5px;
+  }
+  .rk-hot-t i {
+    font-size: 13px;
+  }
+  .rk-hot {
+    grid-template-columns: 28px minmax(0, 1fr) 14px;
+    gap: 10px;
+    width: calc(100% - 12px - 38px - 12px);
+    margin: 4px 12px 12px calc(12px + 26px + 12px);
+    padding: 14px 14px;
+  }
+}
