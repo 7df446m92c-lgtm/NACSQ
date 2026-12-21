@@ -6,6 +6,7 @@ import type { Quote } from '../../engine/engine';
 import type { EngineView } from '../useEngine';
 import { big, int, pp, price, tone } from '../format';
 import { CompanyLogo } from '../components/CompanyLogo';
+import { LogoEditor } from './LogoEditor';
 import { shortName } from '../../engine/data/nicknames';
 import { PageTop } from './Nav';
 
@@ -34,6 +35,7 @@ export function Ranking({ eng, open }: { eng: EngineView; open: (t: string) => v
   const snap = eng.snap!;
   const [key, setKey] = useState<Key>('value');
   const [watch, setWatch] = useState<Set<string>>(loadWatch);
+  const [logoEdit, setLogoEdit] = useState(false);
   const toggleWatch = (t: string) => {
     const w = new Set(watch);
     if (w.has(t)) w.delete(t);
@@ -157,7 +159,11 @@ export function Ranking({ eng, open }: { eng: EngineView; open: (t: string) => v
             </div>
           );
         })}
+        <button className="rk-logo-edit" onClick={() => setLogoEdit(true)}>
+          종목 로고 바꾸기
+        </button>
       </section>
+      {logoEdit && <LogoEditor close={() => setLogoEdit(false)} />}
     </div>
   );
 }
