@@ -308,7 +308,7 @@ export interface NewsPage {
  * 시장 계산 방식(sim·news·arcs 등)을 바꿔 과거가 달라지면 version을 올린다. 그러면 모든 기기가 시작 시각부터 새로 계산한다.
  */
 export const WORLD = {
-  version: 8,
+  version: 9,
   seed: 20261215,
   /** 이 거래일(미국 동부 날짜) 정규장 마감에서 세계가 시작된다 (한국 시각 2026-12-15 06:00) */
   startDay: '2026-12-14',

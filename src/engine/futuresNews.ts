@@ -9,6 +9,7 @@ import { BAR_MS, DAY, HOUR, MIN, addDays, dow, etToUtc, etWall, isCommodityOpen,
 import { FUT_DEFS, ensureOpexPlan, fmtShareT, frontContract, opexDayOf, type CmKey } from './futures';
 import { emit, pickFresh, FRESH_OTHER, type NewsContext } from './news';
 import { Rng, strKey } from './rng';
+import { processOilShocks } from './commodityShock';
 
 const STREAM_FNEWS = strKey('futures-news');
 
@@ -184,7 +185,7 @@ function opexNews(ctx: NewsContext, t0: number) {
 // ── 국채 ──
 const BOND_NEWS: { h: string; b: string; y2: number; y10: number }[] = [
   { h: '연합 국채 10년물 입찰 부진… 응찰률 올해 최저', b: '해외 수요가 줄며 낙찰 금리가 예상보다 높게 나왔다.', y2: 0.01, y10: 0.07 },
-  { h: '연합 국채 10년물 입찰 호조… 해외 수요 몰려', b: '응찰률이 평균을 크게 웃돌며 금리가 내렸다.', y2: -0.005, y10: -0.05 },
+  { h: '연합 국채 10년물 입찰 호조… 해외 수요 몰려', b: '응찰률이 평균을 크게 웃돌았고, 해외 기관 낙찰 비중이 늘었다.', y2: -0.005, y10: -0.05 },
   { h: '연합 재무청, 내년 국채 발행 확대 예고… 재정적자 우려', b: '재건 예산과 국방비로 발행 물량이 늘어난다.', y2: 0.0, y10: 0.06 },
   { h: '와칸다 국부펀드, 연합 장기 국채 매입 확대', b: '비브라늄 수출 대금을 장기 국채로 돌린다는 보도다.', y2: -0.005, y10: -0.045 },
   { h: '연합준비은행 부의장 "인하 서두를 이유 없다"', b: '물가가 목표로 돌아오는지 더 확인하겠다고 했다.', y2: 0.06, y10: 0.03 },
@@ -231,8 +232,8 @@ function bondNews(ctx: NewsContext, t0: number) {
       time: t0 + 150_000,
       category: 'macro',
       source: '연합 채권 데스크',
-      headline: up ? `국채 10년물 금리 ${lvl}% 돌파… 성장주 할인율 부담` : `국채 10년물 금리 ${lvl}% 아래로… 성장주 숨통`,
-      body: up ? '장기 금리가 오르면 먼 미래 이익의 현재 가치가 줄어 성장주가 먼저 흔들린다. 금융주는 장단기 차이가 벌어지면 이익이다.' : '장기 금리가 내려 성장주 밸류에이션 부담이 줄었다.',
+      headline: up ? `국채 10년물 금리 ${lvl}% 돌파` : `국채 10년물 금리 ${lvl}% 아래로`,
+      body: up ? '최근 입찰 결과와 물가 지표, 재정 발행 계획이 겹치며 장기 금리가 한 구간 올라섰다. 2년물과의 차이도 함께 벌어졌다.' : '안전자산 수요와 물가 둔화 지표가 겹치며 장기 금리가 한 구간 내려왔다. 2년물과의 차이는 좁아졌다.',
       certainty: '공식',
       importance: 2,
     });
@@ -262,7 +263,7 @@ function oilInventory(ctx: NewsContext, t0: number) {
     category: 'commodity',
     source: '연합 에너지청',
     headline: `주간 원유 재고 ${act >= 0 ? `${act}백만 배럴 증가` : `${Math.abs(act)}백만 배럴 감소`}… 예상 ${cons >= 0 ? `+${cons}` : cons}`,
-    body: `${act > cons ? '예상보다 재고가 많이 쌓여 유가에 부담이다.' : '예상보다 재고가 줄어 유가를 받친다.'} 정유 가동률과 휘발유 재고도 함께 발표됐다.`,
+    body: `${act > cons ? '재고가 예상보다 많이 쌓였다.' : '재고가 예상보다 많이 줄었다.'} 정유 가동률과 휘발유 재고도 함께 발표됐다.`,
     certainty: '공식',
     importance: Math.abs(z) > 1.5 ? 2 : 1,
     direct: nrg,
@@ -273,9 +274,9 @@ function oilInventory(ctx: NewsContext, t0: number) {
 // ── 원자재 일상 기사 ──
 const CM_NEWS: Record<CmKey, { h: string; b: string; s: number }[]> = {
   CL: [
-    { h: '산유 도시연합 감산 연장 합의설… 유가 강세', b: '주요 산유 도시들이 다음 분기 감산을 이어 가기로 했다는 보도가 나왔다.', s: 1 },
+    { h: '산유 도시연합 감산 연장 합의설', b: '주요 산유 도시들이 다음 분기 감산을 이어 가기로 했다는 보도가 나왔다.', s: 1 },
     { h: '남부 항로 정유선 지연… 원유 공급 차질 우려', b: '화물 일정이 밀리면서 경질유 재고가 빠듯해졌다.', s: 1 },
-    { h: '겨울 난방 수요 예상보다 약해… 유가 하락', b: '기온이 평년보다 높아 연료 수요 전망이 낮아졌다.', s: -1 },
+    { h: '겨울 난방 수요 예상보다 약해', b: '기온이 평년보다 높아 연료 수요 전망이 낮아졌다.', s: -1 },
     { h: '산유 도시 일부 증산 착수… 원유 공급 늘어날 듯', b: '감산 합의에서 빠진 도시들이 생산을 늘리고 있다.', s: -1 },
     { h: '아크 원자로 보급 확대에 장기 원유 수요 전망 하향', b: '에너지청이 장기 수요 전망을 낮췄다.', s: -1 },
     { h: '연합 전략 비축유 재매입 발표', b: '정부가 비축유를 다시 채우겠다고 밝혔다.', s: 1 },
@@ -311,6 +312,7 @@ export function processFuturesNews(ctx: NewsContext, t0: number): void {
   bondNews(ctx, t0);
   oilInventory(ctx, t0);
   cmNews(ctx, t0);
+  processOilShocks(ctx, t0);
 }
 
 export { HOUR };

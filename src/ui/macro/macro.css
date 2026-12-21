@@ -335,3 +335,25 @@
   font-style: normal;
   color: var(--orange);
 }
+
+.mc-cm {
+  margin-bottom: 14px;
+}
+.mc-cm-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px 18px;
+  font-size: 12px;
+  opacity: 0.85;
+  margin: 2px 0 10px;
+}
+.mc-stage.s-주의 {
+  color: #e0b050;
+}
+.mc-stage.s-높음,
+.mc-stage.s-쇼크 {
+  color: #ff6b5b;
+}
+.mc-stage.s-평온 {
+  color: #7fc8a0;
+}

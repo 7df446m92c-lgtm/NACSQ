@@ -89,7 +89,7 @@ const BUNDLES: Partial<Record<ArcStage, Article[]>> = {
   정점: [
     { at: 0, source: '외곽 성계 방송', certainty: '보도', h: '영혼의 나무 전투 개시', b: '쿼리치 부대와 나비족 연합이 영혼의 나무 앞에서 맞붙었다. 판도라 통신이 끊기기 시작했다.', uno: 0.3, direct: { RDA: -0.12, MLTC: 0.03, HELX: 0.03, BRAY: 0.06 }, importance: 3, temp: true, tags: [{ tag: '군사충돌', I: 0.008 }, { tag: '항로차단', I: 0.006 }] },
     { at: 8 * HOUR, source: '브리지스 카이랄 속보', certainty: '보도', h: '판도라 통신 두절… 전황 불명', b: '하이퍼 항로 관제소도 상황을 파악하지 못하고 있다.', uno: 0.15, direct: { RDA: -0.06 }, temp: true },
-    { at: 2 * DAY, source: '데일리 뷰글', certainty: '보도', h: 'UNO 현물 사상 최고치 경신', b: '공포 매수가 이어진다. 클로비스 브레이에 합성 초전도체 문의가 몰린다.', uno: 0.1, direct: { BRAY: 0.04 }, temp: true },
+    { at: 2 * DAY, source: '데일리 뷰글', certainty: '보도', h: 'UNO 현물 사상 최고치 경신', b: '판도라 출하가 끊길 수 있다는 우려에 현물 주문이 몰렸다. 클로비스 브레이에는 합성 초전도체 문의가 들어오고 있다.', uno: 0.1, direct: { BRAY: 0.04 }, temp: true },
   ],
 };
 

@@ -183,6 +183,33 @@ export function Macro({ eng, open }: { eng: EngineView; open: (t: string) => voi
             </section>
           </div>
 
+          <section className="mc-card mc-cm">
+            <h2>
+              원자재와 증시 변동성 <span className={`mc-stage s-${v.commodity.label}`}>스트레스 {v.commodity.label}</span>
+            </h2>
+            <div className="mc-cm-row mono">
+              <span>원유 {v.commodity.oil.toFixed(2)} NUD ({v.commodity.oilDev >= 0 ? '+' : ''}{v.commodity.oilDev.toFixed(0)}% 평소 대비)</span>
+              <span>VIB {Math.round(v.commodity.vib).toLocaleString('en-US')}</span>
+              <span>UNO {Math.round(v.commodity.uno).toLocaleString('en-US')}</span>
+            </div>
+            <ul className="mc-threats">
+              <li>
+                <b>원가·대체</b>
+                <span>원유가 오르면 에너지 업종과 아크 원자로·마황 전력·CHOOH2 연료 쪽 수요가 늘고, 우주 발사·도시 인프라·군 병참은 연료비 부담이 커진다.</span>
+              </li>
+              <li>
+                <b>물가·금리</b>
+                <span>원유 충격은 물가 기대를 거쳐 국채 금리를 움직이고, 금리는 성장주 할인율이 된다.</span>
+              </li>
+              <li>
+                <b>불안</b>
+                <span>산유 도시연합 감산·증산 경쟁, 남부 항로 피격, 마황로 정지, 와칸다 쿼터, 판도라 사태처럼 큰 충격이 나오면 며칠 동안 시장 전체와 원자재 업종의 출렁임이 커진다.</span>
+              </li>
+            </ul>
+            <h4>최근 원자재 소식</h4>
+            <NewsList items={v.commodity.news} now={snap.now} />
+          </section>
+
           <div className="mc-grid2">
             <section className="mc-card">
               <h2>아직 조용한 사건</h2>

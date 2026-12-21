@@ -58,10 +58,13 @@ describe('기사 댓글 내용', () => {
   });
   it('기사 주제에 맞는 반응이 달린다', async () => {
     const { TOPICS } = await import('../src/engine/data/reactions');
+    const { EVENT_TALK } = await import('../src/engine/articleHooks');
     const t = TOPICS.find((x) => x.key === 'war')!;
-    const pool = new Set([...t.up, ...t.down, ...t.any].map((x) => x.replaceAll('{t}', 'KUAT')));
+    // 주제 반응 + 기사에 나온 사건(국방예산·충돌)·장소를 직접 짚는 댓글
+    const hooks = EVENT_TALK.filter(([re]) => re.test(war.headline)).flatMap(([, v]) => v);
+    const pool = new Set([...t.up, ...t.down, ...t.any, ...hooks, '외곽 성계'].map((x) => x.replaceAll('{t}', 'KUAT').split('{')[0]).filter((x) => x.length > 1));
     const all = allArticleComments(5, { ...war, importance: 2 }).filter((c) => c.replyTo === undefined);
     const hit = all.filter((c) => [...pool].some((p) => c.text.startsWith(p))).length;
-    expect(hit / all.length).toBeGreaterThan(0.3);
+    expect(hit / all.length).toBeGreaterThan(0.4);
   });
 });

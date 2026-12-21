@@ -11,6 +11,7 @@ import { eventsBetween, type CalEvent } from './events';
 import { shortName } from './data/nicknames';
 import type { ArcStage, MarketState, NewsItem } from './types';
 import { pandoraDuration } from './arcs';
+import { cmStressLabel, cmStressLevel } from './commodityShock';
 import { arcSchedule, initSideArcs, sideDuration, sideEndingName, type ArcScheduleItem, type SideArcKey } from './sideArcs';
 
 export interface ArcView {
@@ -55,6 +56,17 @@ export interface MacroView {
   arcs: ArcView[];
   dormant: { name: string; hint: string; tickers: string[] }[];
   history: { title: string; grade: string; start: string; summary: string }[];
+  /** 원자재와 증시 변동성 */
+  commodity: {
+    stress: number;
+    label: string;
+    /** 원유 선물 값과 평소 수준 대비 (%) */
+    oil: number;
+    oilDev: number;
+    vib: number;
+    uno: number;
+    news: NewsItem[];
+  };
 }
 
 const nameOf = (t: string) => (t in TICKER_INDEX ? shortName(t, COMPANIES[TICKER_INDEX[t]].name) : t);
@@ -103,6 +115,19 @@ export function buildMacro(state: MarketState, news: NewsItem[], now: number): M
     summits: ev.filter((e) => e.kind === 'summit' && e.phase === 'open'),
     arcs,
     dormant: DORMANT_ARCS,
+    commodity: (() => {
+      const stress = cmStressLevel(state);
+      const cl = state.futures?.cm.CL;
+      return {
+        stress,
+        label: cmStressLabel(stress),
+        oil: cl?.display ?? 0,
+        oilDev: cl ? (Math.exp(cl.x) - 1) * 100 : 0,
+        vib: state.vib.display,
+        uno: state.uno.display,
+        news: news.filter((n) => n.time <= now && n.category === 'commodity' && n.importance >= 2).slice(0, 6),
+      };
+    })(),
     history: HISTORY_EVENTS.filter((h) => h.grade !== 'B').reverse().map((h) => ({ title: h.title, grade: h.grade, start: h.start, summary: h.summary })),
   };
 }

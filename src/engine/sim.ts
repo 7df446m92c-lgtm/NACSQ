@@ -29,6 +29,7 @@ import { rebalanceIndex } from './indexCalc';
 import { REGIMES, SECTOR_KEYS, SECTOR_VOL, luldBand, nextRegime, type StaticCtx } from './model';
 import { COMMODITY_EPS, UNO_TARGET, VIB_TARGET, emit, generateBarNews, type NewsContext } from './news';
 import { Rng, STREAM, strKey } from './rng';
+import { cmMarketVolMul, cmSectorVolMul, cmStressLevel, decayCmStress } from './commodityShock';
 import { CM_BY_TARGET, CM_KEYS, Y_BY_TARGET, cmExposure, cmMoveSinceOpen, ensureOpexPlan, futValues, indexWeighted, opexEffect, rateSens, stepFutures, unoCurve, yMoveSinceOpen, type CmKey, type FutKey, type YKey } from './futures';
 import type { Bar, CommodityState, DailyBar, Impulse, MarketState, NewsItem, Post } from './types';
 
@@ -213,6 +214,7 @@ export function simulateBar(state: MarketState, ctx: StaticCtx, bar: number, opt
   const reg = REGIMES[state.regime.kind];
 
   // ── C. 뉴스·아크 ──
+  decayCmStress(state, bar);
   generateBarNews(nctx);
   stepPandora(nctx, opts.tenYearReturn ?? (() => null));
   stepSideArcs(nctx);
@@ -296,9 +298,11 @@ export function simulateBar(state: MarketState, ctx: StaticCtx, bar: number, opt
     const dt = 1 / OPEN_BARS_PER_YEAR;
     const mrng = Rng.of(seed, STREAM.market, bar);
     const eM = mrng.t4();
-    const M = reg.mu * dt + reg.vol * state.marketVol * Math.sqrt(varfrac) * eM;
+    // 원자재 스트레스(큰 원유·비브라늄·언옵테늄 충격, 유가가 평소에서 크게 벗어난 상태)는 시장 전체와 노출 업종의 출렁임을 키운다
+    const cmS = cmStressLevel(state);
+    const M = reg.mu * dt + reg.vol * state.marketVol * cmMarketVolMul(cmS) * Math.sqrt(varfrac) * eM;
     state.marketVol = Math.min(2.5, Math.max(0.7, Math.sqrt(0.985 * state.marketVol ** 2 + 0.015 * eM * eM)));
-    const eS = SECTOR_KEYS.map(() => SECTOR_VOL * Math.sqrt(varfrac) * mrng.t4());
+    const eS = SECTOR_KEYS.map((k) => SECTOR_VOL * cmSectorVolMul(cmS, k) * Math.sqrt(varfrac) * mrng.t4());
     const lnVib = commodityLn(state.vib, COMMODITY_PARAMS.vib.eps);
     const lnUno = commodityLn(state.uno, COMMODITY_PARAMS.uno.eps);
     const cVib = lnVib - state.lastOpenLnVib;
