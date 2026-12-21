@@ -425,15 +425,10 @@ export function ChiralGraph({ quotes, mats = {}, preview, layout = 'net', sel = 
         onPointerCancel={onUp}
       >
         <defs>
-          <radialGradient id="cg-bg" cx="50%" cy="50%" r="60%">
-            <stop offset="0%" stopColor="rgba(127,216,200,0.07)" />
-            <stop offset="100%" stopColor="rgba(127,216,200,0)" />
-          </radialGradient>
           <marker id="cg-arrow" viewBox="0 0 8 8" refX="7" refY="4" markerWidth="5" markerHeight="5" orient="auto-start-reverse">
             <path d="M0,0 L8,4 L0,8 z" className="cg-arrowhead" />
           </marker>
         </defs>
-        <rect x="0" y="0" width={W} height={H} fill="url(#cg-bg)" />
         {layout === 'chain' &&
           (['raw', 'up', 'mid', 'down', 'end'] as Tier[]).map((t) => (
             <text key={t} x={TIER_X[t] * view.k + view.x} y={26 * view.k + view.y} className="cg-tier">
