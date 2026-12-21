@@ -26,23 +26,23 @@
   letter-spacing: -0.01em;
   padding-bottom: env(safe-area-inset-bottom);
 }
-/* 어두운 화면: 다른 탭(퀀트 터미널)과 같은 보랏빛 검정 */
+/* 어두운 화면: 토스 다크 모드처럼 무채색 검정 */
 .toss.dark {
-  --t-bg: #0b0810;
-  --t-card: #120e19;
-  --t-sep: #17121f;
-  --t-line: #251d31;
-  --t-text: #ddd7e6;
-  --t-text2: #c4bcd0;
-  --t-sub: #8a8197;
-  --t-faint: #5f5870;
-  --t-fill: #1b1524;
-  --t-fill2: #251d31;
-  --t-up: #ff5d6c;
-  --t-down: #4c8dff;
-  --t-vol: #3a2e4c;
-  --t-vol-on: #8a8197;
-  --t-pop: #17121f;
+  --t-bg: #17171c;
+  --t-card: #202027;
+  --t-sep: #202027;
+  --t-line: #2c2c35;
+  --t-text: #e4e4e7;
+  --t-text2: #c3c3c8;
+  --t-sub: #9e9ea8;
+  --t-faint: #6b6b76;
+  --t-fill: #26262e;
+  --t-fill2: #2c2c35;
+  --t-up: #f04452;
+  --t-down: #3182f6;
+  --t-vol: #3a3a45;
+  --t-vol-on: #9e9ea8;
+  --t-pop: #26262e;
   --t-shadow: 0 8px 28px rgba(0, 0, 0, 0.5);
   color-scheme: dark;
 }

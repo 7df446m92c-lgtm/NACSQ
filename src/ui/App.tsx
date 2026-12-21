@@ -17,9 +17,11 @@ import { NewsDetail, NewsOpen } from './hud/NewsDetail';
 import { Brief } from './brief/Brief';
 import { Macro } from './macro/Macro';
 import { ChiralPage } from './chiral/ChiralPage';
+import { SiteHeader } from './tone/SiteHeader';
 import './hud/hud.css';
 import './term/term.css';
 import './brief/brief.css';
+import './tone/tone.css';
 
 let internalNav = false;
 
@@ -86,6 +88,7 @@ export function App() {
 
   return (
     <NewsOpen.Provider value={openNews}>
+      <SiteHeader eng={eng} page={ticker ? 'stock' : page} open={open} />
       {ticker ? (
         <TossStock eng={eng} ticker={ticker} back={back} open={open} />
       ) : page === 'chiral' ? (

@@ -65,14 +65,20 @@ export function FuturesPanel({ eng }: { eng: EngineView }) {
   const [sel, setSel] = useState<FutKey>('NQ');
   const [range, setRange] = useState<FutRange>('1d');
   const big = useFChart(eng, sel, range, 20_000);
+  // 메인 위쪽 바로가기 타일(선물·국채·원자재·원유)이 고른 칸
+  useEffect(() => {
+    const on = (e: Event) => setSel((e as CustomEvent<FutKey>).detail);
+    window.addEventListener('nacsq:fut', on);
+    return () => window.removeEventListener('nacsq:fut', on);
+  }, []);
   if (!board) return null;
   const q = board.list.find((x) => x.key === sel) ?? board.list[0];
   const y = isY(q);
   return (
-    <section className="tm-panel ft">
+    <section className="tm-panel ft" id="fut">
       <h3 className="mono">
-        <b>FUTURES</b>
-        <span>선물 · 국채금리 · 원자재 · NQ {board.contract}</span>
+        <b>선물 · 금리 · 원자재</b>
+        <span>NQ {board.contract}</span>
       </h3>
       <div className="ft-body">
         <div className="ft-main">

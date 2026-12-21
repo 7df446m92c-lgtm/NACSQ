@@ -127,7 +127,7 @@
 }
 .mc-steps li.on i {
   background: var(--orange);
-  box-shadow: 0 0 0 4px rgba(255, 138, 61, 0.25);
+  box-shadow: 0 0 0 4px rgba(49, 130, 246, 0.25);
 }
 .mc-imp {
   display: flex;

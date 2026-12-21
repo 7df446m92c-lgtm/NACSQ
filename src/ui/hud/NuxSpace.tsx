@@ -42,18 +42,6 @@ export function NuxSpace({ eng, open }: { eng: EngineView; open: (t: string) => 
     return base;
   }, [today, best, tab, ticker, q, tab === '인기' ? Math.floor(snap.now / 60_000) : 0]);
 
-  // 최근 1시간 글이 많은 종목 (= 지금 사람들이 몰린 종목)
-  const hot = useMemo(() => {
-    const since = snap.now - 3600_000;
-    const cnt: Record<string, number> = {};
-    for (const p of today) {
-      if (p.time < since) break;
-      if (p.ticker) cnt[p.ticker] = (cnt[p.ticker] ?? 0) + 1;
-    }
-    return Object.entries(cnt)
-      .sort((a, b) => b[1] - a[1])
-      .slice(0, 10);
-  }, [today, Math.floor(snap.now / 30_000)]);
   const volTop = useMemo(() => [...snap.quotes].sort((a, b) => b.value - a.value).slice(0, 8), [snap.quotes]);
   const lastHour = today.filter((p) => p.time > snap.now - 3600_000).length;
 
@@ -118,25 +106,7 @@ export function NuxSpace({ eng, open }: { eng: EngineView; open: (t: string) => 
         <aside className="nux-side">
           <section className="hud-panel">
             <h3>
-              <b>//</b> 지금 뜨거운 종목 <span>1시간 글 수</span>
-            </h3>
-            <ol className="rank">
-              {hot.map(([t, n], k) => {
-                const qd = snap.quotes[TICKER_INDEX[t]];
-                return (
-                  <li key={t} onClick={() => (setTicker(t), setShown(PAGE))}>
-                    <i>{k + 1}</i> <b>{t}</b> <span className="dim">{COMPANIES[TICKER_INDEX[t]].name}</span>
-                    <em className={`mono ${tone(qd.chgPct)}`}>{pp(qd.chgPct)}</em>
-                    <em className="mono">{n}</em>
-                  </li>
-                );
-              })}
-              {!hot.length && <li className="dim">최근 1시간 글이 없어요</li>}
-            </ol>
-          </section>
-          <section className="hud-panel">
-            <h3>
-              <b>//</b> 거래대금 상위 <span>오늘</span>
+              거래대금 상위 <span>오늘</span>
             </h3>
             <ol className="rank">
               {volTop.map((qd, k) => (

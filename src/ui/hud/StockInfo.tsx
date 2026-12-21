@@ -74,7 +74,7 @@ export function StockInfo({ eng, q, news, open }: { eng: EngineView; q: Quote; n
     <>
       <section className="hud-panel si-price">
         <h3>
-          <b>//</b> 시세
+          시세
         </h3>
         <div className="si-range">
           <span className="dim small">1일</span>
@@ -241,7 +241,7 @@ export function StockInfo({ eng, q, news, open }: { eng: EngineView; q: Quote; n
 
       <section className="hud-panel si-sched">
         <h3>
-          <b>//</b> 다가오는 일정
+          다가오는 일정
         </h3>
         <ul className="upcoming">
           {upcoming.map((e) => (
@@ -263,7 +263,7 @@ export function StockInfo({ eng, q, news, open }: { eng: EngineView; q: Quote; n
       {(rels.length > 0 || peers.length > 0) && (
         <section className="hud-panel si-peers">
           <h3>
-            <b>//</b> 함께 보면 좋은 종목
+            함께 보면 좋은 종목
           </h3>
           <div className="si-peer-list">
             {[...rels.map((r) => ({ t: r.other, why: REL[r.type] })), ...peers.slice(0, 4).map((p) => ({ t: p.ticker, why: '같은 산업' }))]

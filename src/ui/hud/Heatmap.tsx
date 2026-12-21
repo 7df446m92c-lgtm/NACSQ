@@ -67,7 +67,7 @@ function squarify(items: Item[], r: Rect): (Rect & { key: string })[] {
 /** 한국식: 오르면 빨강, 내리면 파랑. 0 근처는 어두운 남색(밝은 화면은 옅은 회색) */
 function colorOf(pct: number, light = false): string {
   const k = Math.max(-1, Math.min(1, pct / 3));
-  const base = light ? [226, 230, 238] : [28, 38, 60];
+  const base = light ? [229, 232, 235] : [44, 44, 53];
   if (Math.abs(k) < 0.02) return `rgb(${base.join(',')})`;
   const a = Math.abs(k);
   const to = k > 0 ? (light ? [240, 68, 82] : [228, 52, 74]) : light ? [49, 130, 246] : [44, 110, 235];
@@ -169,7 +169,7 @@ export function Heatmap({ eng, open }: { eng: EngineView; open: (t: string) => v
                   <button
                     key={c.key}
                     className={`tm-cell ${hover === c.key ? 'hov' : ''}`}
-                    style={{ left: c.x, top: c.y, width: c.w, height: c.h, background: colorOf(q.chgPct, light), color: light && Math.abs(q.chgPct) < 1.2 ? '#1d1a24' : '#fff' }}
+                    style={{ left: c.x, top: c.y, width: c.w, height: c.h, background: colorOf(q.chgPct, light), color: light && Math.abs(q.chgPct) < 1.2 ? '#191f28' : '#fff' }}
                     onClick={() => open(c.key)}
                     onMouseEnter={() => setHover(c.key)}
                     onMouseLeave={() => setHover(null)}
@@ -200,7 +200,7 @@ export function Heatmap({ eng, open }: { eng: EngineView; open: (t: string) => v
         </section>
         <aside className="hud-panel">
           <h3>
-            <b>//</b> 지금 뜨는 산업 <span>시총 가중 등락</span>
+            지금 뜨는 산업 <span>시총 가중 등락</span>
           </h3>
           <ol className="rank sector-rank">
             {sectors.map((s, k) => (
