@@ -346,11 +346,18 @@ export const unoCurve = (stage: string) => UNO_CURVE[stage] ?? 0;
 /** 원자재가 주식에 주는 영향 (원자재 로그수익 → 종목 로그수익) */
 export function cmExposure(i: number): Partial<Record<CmKey, number>> {
   const c = COMPANIES[i];
-  const out: Partial<Record<CmKey, number>> = {};
-  if (c.sector === 'NRG') out.CL = 0.22;
-  else if (c.sector2 === 'NRG') out.CL = 0.1;
-  if (c.sector === 'SPC' || c.sector === 'LAB') out.CL = (out.CL ?? 0) - 0.04;
-  return out;
+  // 원유 노출 (원유 로그 변화 1당 주가 로그 변화). 세계관: 도시 전력은 아크 원자로·마황로가 맡고,
+  // 원유는 운송·궤도 발사·군 병참·석유화학에 쓰인다 (commodityShock.ts 머리말)
+  const SECTOR_CL: Record<string, number> = { NRG: 0.18, RES: 0.04, SPC: -0.07, CIV: -0.05, DEF: -0.03, LAB: -0.04, TEC: -0.02, BIO: -0.02, FIN: 0 };
+  let cl = SECTOR_CL[c.sector] ?? 0;
+  if (c.sector2) cl = 0.7 * cl + 0.4 * (SECTOR_CL[c.sector2] ?? 0);
+  // 대체 에너지: 유가가 오르면 아크 원자로·마황 전력·CHOOH2 연료 수요가 는다
+  const SUBST: Record<string, number> = { STRK: 0.06, SHRA: 0.08, BIOT: 0.07 };
+  cl += SUBST[c.ticker] ?? 0;
+  // 연료를 많이 쓰는 곳: 궤도 엘리베이터·발사(오르카·루청), 물류망(브리지스)
+  const FUEL: Record<string, number> = { ORCA: -0.03, LUCH: -0.03, BRGS: -0.03 };
+  cl += FUEL[c.ticker] ?? 0;
+  return cl ? { CL: cl } : {};
 }
 
 const COMMODITY_BARS_PER_YEAR = 52 * 5 * 23 * 12;

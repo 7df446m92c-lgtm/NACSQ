@@ -7,7 +7,7 @@ import { newsArticle } from '../../engine/newsArticle';
 import { eventsBetween } from '../../engine/events';
 import type { NewsItem } from '../../engine/types';
 import type { EngineView } from '../useEngine';
-import { ago, hm, pct, pp, price, tone } from '../format';
+import { ago, hm, pp, price, tone } from '../format';
 import { CommentList } from './CommentList';
 import { EarningsCall } from './EarningsCall';
 
@@ -97,7 +97,7 @@ export function NewsDetail({ n, eng, open, close }: { n: NewsItem; eng: EngineVi
         {imp.length > 0 && (
           <section className="nd-stocks">
             <h4>이 뉴스와 관련된 종목</h4>
-            {imp.map(([t, v]) => {
+            {imp.map(([t]) => {
               const q = snap.quotes[TICKER_INDEX[t]];
               const c = COMPANIES[TICKER_INDEX[t]];
               return (
@@ -107,9 +107,6 @@ export function NewsDetail({ n, eng, open, close }: { n: NewsItem; eng: EngineVi
                     <i className="mono dim">
                       {t} · {SECTORS[c.sector]}
                     </i>
-                  </span>
-                  <span className="nd-exp small">
-                    <i className="dim">예상 영향</i> <em className={`mono ${tone(v)}`}>{pct(v / 100, 1)}</em>
                   </span>
                   <span className="mono r">
                     {price(q.price)} <em className={tone(q.chgPct)}>{pp(q.chgPct)}</em>

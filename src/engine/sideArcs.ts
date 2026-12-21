@@ -87,7 +87,7 @@ const DEFS: Record<SideArcKey, SideArcDef> = {
         { at: 0, source: '소문 게시판', certainty: '루머', h: '[루머] 지오노시스 궤도에 공화국 함대 집결', b: '외곽 항로 관제 기록이 돌고 있다. 원로원은 확인을 거부했다.', vib: 0.03, uno: 0.03, direct: { KUAT: 0.015 } },
         { at: 5 * HOUR, source: '외곽 성계 방송', certainty: '보도', h: '지오노시스 전투 발발… 공화국 클론 군단 첫 투입', b: '두쿠 백작의 독립 성계 연합 드로이드군과 공화국 클론 군단이 지오노시스에서 맞붙었다. 카미노에서 길러진 클론 병력이 처음 실전에 나섰다.', vib: 0.06, uno: 0.08, direct: { KUAT: 0.06, ANHM: 0.04, MLTC: 0.035, TYRL: 0.03, OMNC: -0.05, LUCH: -0.04, BRGS: -0.03 }, importance: 3, tags: WAR, temp: true },
         { at: 1 * DAY, source: '연합 관보', certainty: '공식', h: '팰퍼틴 최고의장, 비상 대권 승인… 공화국 대군 창설', b: '원로원이 비상 대권을 넘겼다. 마스 아메다 부의장이 표결을 이끌었다. NUCA 의회도 동맹 조항에 따라 지원 예산을 논의한다.', direct: { KUAT: 0.03, ANHM: 0.02, MLTC: 0.02, INGT: 0.015 }, importance: 3 },
-        { at: 3 * DAY, source: '데일리 뷰글', certainty: '보도', h: '드로이드군 공포에 옴닉 관련주 약세', b: '드로이드 군대 영상이 퍼지며 옴닉 사태 기억이 되살아났다.', direct: { OMNC: -0.03, VSKA: 0.015 }, temp: true },
+        { at: 3 * DAY, source: '데일리 뷰글', certainty: '보도', h: '드로이드군 영상 확산… "옴닉 사태 떠오른다"', b: '분리주의 진영의 드로이드 군대 영상이 퍼졌다. 옴닉 사태를 겪은 도시들에서 로봇 규제 청원이 다시 올라왔다.', direct: { OMNC: -0.03, VSKA: 0.015 }, temp: true },
       ],
       확산: [
         { at: 0, source: '외곽 성계 방송', certainty: '보도', h: '분리주의 함대, 외곽 항로 봉쇄 선언', b: '그리버스 장군의 함대가 외곽 개척지로 가는 하이퍼 항로를 막았다. 화물선이 우회 항로로 몰린다.', vib: 0.12, uno: 0.15, direct: { BRGS: -0.05, LUCH: -0.05, ORCA: -0.03, RDA: -0.03, KUAT: 0.03 }, importance: 3, tags: [...WAR, ...ROUTE], temp: true },

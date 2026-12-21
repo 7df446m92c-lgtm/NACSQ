@@ -3,6 +3,7 @@ import type { IndexState } from './indexCalc';
 import type { PresidentState } from './president';
 import type { SideArcKey, SideArcState } from './sideArcs';
 import type { FutState } from './futures';
+import type { CmShockState } from './commodityShock';
 
 export type RegimeKind = 'bull' | 'normal' | 'correction' | 'crisis';
 
@@ -151,6 +152,8 @@ export interface MarketState {
   president?: PresidentState;
   /** 지수 선물·원자재 선물·기준금리 기록 */
   futures?: FutState;
+  /** 원자재 스트레스·큰 원유 사건 후속 기사 */
+  cmShock?: CmShockState;
   newsSeq: number;
   postSeq: number;
   /** 최근 NUX Space 글 문장 해시 (같은 글이 또 올라오지 않게) */
@@ -175,6 +178,8 @@ export interface NewsItem {
   /** NUX Calendar 일정과 연결 */
   eventId?: string;
   eventPhase?: 'preview' | 'result' | 'call';
+  /** 어닝콜 가이던스 뒤 첫 반응 방향이 뒤집혔나 (1 상승 전환, -1 하락 전환) */
+  flip?: 1 | -1;
   /** 대통령 성명 원문 */
   post?: string;
 }

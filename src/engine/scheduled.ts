@@ -7,7 +7,7 @@ import { COMPANIES, N, TICKER_INDEX } from './data/companies';
 import { HOUR, DAY } from './calendar';
 import { MACRO, PREVIEW_LEAD, epsConsensus, eventRng, eventsBetween, macroConsensus, revenueConsensus, type CalEvent } from './events';
 import { addHeat, emit, type NewsContext } from './news';
-import { SCENARIO_LABEL, earningsPlan, guideWord, headLabel, signedPct } from './earningsCall';
+import { earningsPlan, guideWord, headLabel } from './earningsCall';
 import type { RegimeKind } from './types';
 
 const MAX_LEAD = 21 * HOUR;
@@ -47,7 +47,7 @@ function preview(ctx: NewsContext, ev: CalEvent, time: number) {
       category: 'company',
       source: 'NACSQ 실적 캘린더',
       headline: `${shortName(t, c.name)}(${t}) ${ev.quarter} 실적 ${ev.timing === 'BMO' ? '내일 장 시작 전' : '오늘 장 마감 뒤'} 발표… 예상 EPS ${fmtNum(eps)} NUD`,
-      body: `시장 예상 매출 ${rev.toLocaleString('en-US')}억 NUD, 주당순이익 ${fmtNum(eps)} NUD. 옵션 시장은 발표 뒤 큰 폭의 움직임을 반영하고 있다.`,
+      body: `시장 예상 매출 ${rev.toLocaleString('en-US')}억 NUD, 주당순이익 ${fmtNum(eps)} NUD. 회사는 발표 직후 컨퍼런스콜을 연다.`,
       certainty: '공식',
       importance: 1,
       heat: { [t]: 0.6 },
@@ -131,7 +131,6 @@ function earningsResult(ctx: NewsContext, ev: CalEvent) {
   const epsAct = Math.round(eps * (1 + epsSurp / 100) * 100) / 100;
   const revAct = Math.round(rev * (1 + revSurp / 100));
   const label = headLabel(z);
-  const move = ev.timing === 'AMC' ? '시간외' : '장 전';
   const direct: Record<string, number> = { [t]: A, ...sympathy(r, i, A) };
   const heat: Record<string, number> = { [t]: Math.min(8, 2 + 30 * Math.abs(A)) };
   for (const k of Object.keys(direct)) if (k !== t) heat[k] = Math.min(1.5, 6 * Math.abs(direct[k]));
@@ -140,7 +139,7 @@ function earningsResult(ctx: NewsContext, ev: CalEvent) {
     category: 'company',
     source: 'NACSQ 공시',
     headline: `${shortName(t, c.name)}(${t}) ${ev.quarter} ${label}… EPS ${fmtNum(epsAct)} NUD (예상 ${fmtNum(eps)})`,
-    body: `매출 ${revAct.toLocaleString('en-US')}억 NUD (예상 ${rev.toLocaleString('en-US')}억, ${signed(revSurp)}%). EPS 예상 대비 ${signed(epsSurp)}%. 발표 직후 ${move} 거래에서 주가가 ${A >= 0 ? '뛰었다' : '밀렸다'}. 다음 분기 가이던스는 한국 시각 ${kstHm(p.callStart)} 어닝콜에서 나온다.`,
+    body: `매출 ${revAct.toLocaleString('en-US')}억 NUD (예상 ${rev.toLocaleString('en-US')}억, ${signed(revSurp)}%). EPS 예상 대비 ${signed(epsSurp)}%. 다음 분기 가이던스는 한국 시각 ${kstHm(p.callStart)} 어닝콜에서 나온다.`,
     certainty: '공식',
     importance: Math.abs(A) > 0.08 || c.capT >= 5 ? 3 : 2,
     direct,
@@ -162,26 +161,23 @@ function earningsCallPart(ctx: NewsContext, ev: CalEvent, part: 'guide' | 'qa') 
   const r = eventRng(state.seed, ev.id, part === 'guide' ? 12 : 13);
   const nm = shortName(t, c.name);
   const A = part === 'guide' ? p.A2g : p.A2q;
-  const first = signedPct(p.A1);
-  const sess = ev.timing === 'AMC' ? '시간외' : '장 전';
   const dirAfter = p.A1 + (part === 'guide' ? p.A2g : p.A2g + p.A2q);
   let headline: string;
   let body: string;
   if (part === 'guide') {
     const annual = p.annual > 0 ? '연간 전망 상향' : p.annual < 0 ? '연간 전망 하향' : '연간 전망 유지';
-    const turn = Math.sign(dirAfter) !== Math.sign(p.A1) && Math.abs(dirAfter) > 0.005;
-    const tail = turn ? (p.A1 >= 0 ? '상승분 반납하고 하락 전환' : '낙폭 만회하고 상승 전환') : Math.abs(dirAfter) > Math.abs(p.A1) * 1.08 ? (p.A1 >= 0 ? '오름폭 확대' : '낙폭 확대') : Math.abs(dirAfter) < Math.abs(p.A1) * 0.85 ? (p.A1 >= 0 ? '오름폭 일부 반납' : '낙폭 일부 만회') : '첫 반응 유지';
-    headline = `[어닝콜] ${nm}(${t}) ${guideWord(p)}·${annual}… ${sess} ${tail}`;
-    body = `${ev.quarter} 어닝콜에서 CFO가 다음 분기 매출 가이던스 중간값을 시장 예상 대비 ${p.guidePct >= 0 ? '+' : ''}${p.guidePct.toFixed(1)}% 수준으로 제시했다. 숫자 발표 직후 ${first} 움직였던 주가는 가이던스가 나오자 다시 ${A >= 0 ? '매수세가 붙었다' : '매도세가 나왔다'}. 콜은 질의응답으로 이어지고 있다.`;
+    headline = `[어닝콜] ${nm}(${t}) ${guideWord(p)}·${annual}`;
+    body = `${ev.quarter} 어닝콜에서 CFO가 다음 분기 매출 가이던스 중간값을 시장 예상 대비 ${p.guidePct >= 0 ? '+' : ''}${p.guidePct.toFixed(1)}% 수준으로 제시했다. ${p.annual > 0 ? '연간 매출 전망도 올려 잡았다.' : p.annual < 0 ? '연간 매출 전망은 낮췄다.' : '연간 전망은 그대로 뒀다.'} 콜은 질의응답으로 이어지고 있다.`;
   } else {
-    const tone = p.tone > 0.35 ? '자신감' : p.tone < -0.35 ? '말 아껴' : '무난';
-    headline = `[어닝콜] ${nm}(${t}) 질의응답 ${tone}… ${SCENARIO_LABEL[p.scenario]}`;
+    const tone = p.tone > 0.35 ? '구체적 답변' : p.tone < -0.35 ? '말 아껴' : '무난';
+    const focus = p.tone > 0.35 ? '수주 잔고·신규 계약 공개' : p.tone < -0.35 ? '마진 질문에 "지켜봐 달라"' : '큰 이변 없어';
+    headline = `[어닝콜] ${nm}(${t}) 질의응답 ${tone}… ${focus}`;
     body =
       p.tone > 0.35
-        ? `애널리스트 질문에 경영진이 확정 계약과 수주 잔고를 들며 구체적으로 답했다. 발표 직후 ${first}였던 첫 반응이 콜을 거치며 ${signedPct(p.A)} 안팎으로 정리되는 분위기다.`
+        ? '애널리스트 질문에 경영진이 확정 계약과 수주 잔고를 들며 구체적으로 답했다. 다음 분기 생산 계획과 설비 투자 일정도 공개했다.'
         : p.tone < -0.35
-          ? `경영진이 마진과 수요 질문에 "지금은 구체적으로 말하기 어렵다"며 답을 피했다. 발표 직후 ${first}였던 첫 반응이 콜을 거치며 ${signedPct(p.A)} 안팎으로 정리되는 분위기다.`
-          : `질의응답은 큰 이변 없이 끝났다. 발표 직후 ${first}였던 첫 반응이 콜을 거치며 ${signedPct(p.A)} 안팎으로 정리되는 분위기다.`;
+          ? '경영진이 마진과 수요 질문에 "지금은 구체적으로 말하기 어렵다"며 답을 피했다. 원가 전망과 수주 일정은 다음 분기에 밝히겠다고 했다.'
+          : '질의응답은 큰 이변 없이 끝났다. 경영진은 기존 가이던스와 투자 계획을 다시 확인했다.';
   }
   const direct: Record<string, number> = { [t]: A, ...sympathy(r, i, A) };
   const heat: Record<string, number> = { [t]: Math.min(6, 1 + 25 * Math.abs(A)) };
@@ -199,6 +195,7 @@ function earningsCallPart(ctx: NewsContext, ev: CalEvent, part: 'guide' | 'qa') 
     kernel: { J: 0.75, tau: 30 * 60_000, R: 0, tauR: DAY },
     eventId: ev.id,
     eventPhase: 'call',
+    flip: part === 'guide' && Math.sign(dirAfter) !== Math.sign(p.A1) && Math.abs(dirAfter) > 0.005 ? (dirAfter > 0 ? 1 : -1) : undefined,
   });
 }
 
@@ -233,7 +230,7 @@ function macroResult(ctx: NewsContext, ev: CalEvent) {
     category: 'macro',
     source: info.src,
     headline: `${info.name} ${fmtMacro(actual, info.unit)}… ${tone} (예상 ${fmtMacro(cons, info.unit)})`,
-    body: `예상과의 차이 ${signed(diff)}${info.unit === '%' ? '%p' : info.unit}. ${good > 0.5 ? '금리 부담이 줄고 위험자산 선호가 살아났다.' : good < -0.5 ? '금리 인하 기대가 줄며 주식이 흔들렸다.' : '시장 반응은 제한적이다.'}`,
+    body: `예상과의 차이 ${signed(diff)}${info.unit === '%' ? '%p' : info.unit}. ${info.name} 세부 항목과 지난달 수정치도 함께 발표됐다.`,
     certainty: '공식',
     importance: Math.abs(z) > 1.5 && info.importance >= 2 ? 3 : info.importance >= 2 ? 2 : 1,
     direct: Math.abs(base) > 0.0003 ? direct : undefined,
@@ -320,7 +317,7 @@ function companyEventResult(ctx: NewsContext, ev: CalEvent) {
   const z = r.t4();
   const sig = 0.03 * Math.pow(c.idio / 0.25, 0.7);
   const A = Math.max(-0.2, Math.min(0.22, z * sig)) - 0.5 * sig * sig;
-  const reaction = z > 1.5 ? '시장 기대 뛰어넘어… 호평 쏟아져' : z > 0.4 ? '무난한 호평' : z > -0.4 ? '새로운 내용 없어 반응 미지근' : z > -1.5 ? '기대에 못 미쳐 실망 매물' : '"알맹이 없다" 혹평';
+  const reaction = z > 1.5 ? '신제품·신사업 대거 공개' : z > 0.4 ? '신제품 공개' : z > -0.4 ? '기존 로드맵 재확인' : z > -1.5 ? '출시 일정 일부 연기' : '핵심 발표 빠져';
   emit(ctx, {
     time: ev.time,
     category: 'company',
@@ -347,8 +344,8 @@ function conferenceResult(ctx: NewsContext, ev: CalEvent) {
     time: ev.time,
     category: 'sector',
     source: '브리지스 카이랄 속보',
-    headline: `${ev.title} 개막… 업종 분위기 ${common > 0.008 ? '후끈' : common < -0.008 ? '싸늘' : '관망'}`,
-    body: `${ev.detail}. 가장 주목받은 곳은 ${shortName(best[0], COMPANIES[TICKER_INDEX[best[0]]].name)}.`,
+    headline: `${ev.title} 개막… ${common > 0.008 ? '신기술 발표 쏟아져' : common < -0.008 ? '참가 기업 줄어' : '주요 기업 총출동'}`,
+    body: `${ev.detail}. 가장 큰 부스를 꾸린 곳은 ${shortName(best[0], COMPANIES[TICKER_INDEX[best[0]]].name)}.`,
     certainty: '공식',
     importance: 2,
     direct,

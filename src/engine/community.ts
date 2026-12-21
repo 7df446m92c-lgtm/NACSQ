@@ -69,6 +69,10 @@ import {
   UP_MORE,
   UP_TEMPLATES,
   VOLUME_TALK,
+  BEAR_POSTS,
+  BEAR_POSTS_GAL,
+  BULL_POSTS,
+  BULL_POSTS_GAL,
   type Persona,
 } from './data/community';
 import { CEOS, CEO_TALK, LIFE_TALK, MACRO_TALK, META_TALK, PANDORA_TALK, PRES_TALK, SLANG, WORLD_TALK } from './data/communityTalk';
@@ -175,6 +179,26 @@ export function postKey(text: string): number {
   return strKey(text.replace(/[\d.,+\-%\s!?~…ㅋㅠ]/g, ''));
 }
 
+/**
+ * 장 분위기 (-2 ~ +2): 오늘 지수 등락과 최근 5거래일 흐름. 0.3을 넘으면 불장·하락장 글이 늘어난다.
+ * 오늘 ±1.2%면 0.6, 최근 5일 ±4%면 0.4 만큼 더한다.
+ */
+export function marketMood(state: MarketState): number {
+  const lv = state.index.level;
+  const day = state.index.prevClose > 0 ? lv / state.index.prevClose - 1 : 0;
+  const closes = state.futures?.closes ?? [];
+  const base = closes.length >= 5 ? closes[closes.length - 5] : closes[0];
+  const trend = base ? lv / base - 1 : 0;
+  return Math.max(-2, Math.min(2, (day / 0.012) * 0.6 + (trend / 0.04) * 0.4));
+}
+
+/** 커뮤니티에서 부르는 목표가: 지금 가격의 1.2~2배를 보기 좋은 숫자로 */
+function niceTarget(px: number, mult: number): string {
+  const v = px * mult;
+  const step = v >= 1000 ? 100 : v >= 300 ? 50 : v >= 100 ? 10 : 5;
+  return Math.max(step, Math.round(v / step) * step).toLocaleString('en-US');
+}
+
 export function generatePosts(inp: CommunityInput): Post[] {
   const { state, bar, t0, session } = inp;
   const rng = Rng.of(state.seed, STREAM.community, bar);
@@ -190,7 +214,10 @@ export function generatePosts(inp: CommunityInput): Post[] {
   const wSum = weights.reduce((a, b) => a + b, 0);
   const heatMkt = open ? Math.min(5, Math.max(0.6, wSum / baseW.reduce((a, b) => a + b, 0))) : 1;
   const spike = Math.min(3, 1 + Math.max(0, maxMove - 0.05) * 25 + Math.max(0, Math.abs(idxChange) - 0.02) * 60);
-  const count = rng.poisson(rateFor(session, t0) * 1.6 * (open ? heatMkt * spike : 1));
+  const mood = marketMood(state);
+  // 장이 한쪽으로 크게 움직이면 글도 많아진다
+  const moodHeat = 1 + 0.35 * Math.max(0, Math.abs(mood) - 0.5);
+  const count = rng.poisson(rateFor(session, t0) * 1.6 * (open ? heatMkt * spike : 1) * moodHeat);
 
   const recent = state.recentPostKeys ?? (state.recentPostKeys = []);
   const seen = new Set(recent);
@@ -324,7 +351,7 @@ export function generatePosts(inp: CommunityInput): Post[] {
       const A = n.impact[COMPANIES[i].ticker] ?? 0;
       if (n.eventPhase === 'call') {
         K(A > 1 ? 'earnUp' : A < -1 ? 'earnDown' : 'chatter');
-        const flip = /하락 전환/.test(n.headline) ? 'down' : /상승 전환/.test(n.headline) ? 'up' : '';
+        const flip = n.flip === -1 ? 'down' : n.flip === 1 ? 'up' : '';
         const [toss, gal] = flip === 'down' ? [EARN_CALL_FLIP_DOWN, GAL_EARN_CALL_FLIP_DOWN] : flip === 'up' ? [EARN_CALL_FLIP_UP, GAL_EARN_CALL_FLIP_UP] : A >= 0 ? [EARN_CALL_UP, GAL_EARN_CALL_UP] : [EARN_CALL_DOWN, GAL_EARN_CALL_DOWN];
         return make('잡담', fill(V(toss, gal)), COMPANIES[i].ticker);
       }
@@ -415,6 +442,31 @@ export function generatePosts(inp: CommunityInput): Post[] {
     return make('잡담', talkFill(rng.pick(META_TALK)));
   };
 
+  // 장 분위기 글: 불장이면 "어디까지 간다·대풀롱", 하락장이면 구조대·한강 수온 같은 밈
+  const moodPost = (): boolean => {
+    const bull = mood > 0;
+    K(bull ? 'bull' : 'bear');
+    // 오늘 많이 오른(내린) 종목이 주인공이 된다
+    const w = changes.map((c, i) => Math.pow(COMPANIES[i].capT, 0.4) * Math.exp((bull ? c : -c) * 40));
+    let x = rng.next() * w.reduce((a, b) => a + b, 0);
+    let i = 0;
+    for (; i < N - 1; i++) {
+      x -= w[i];
+      if (x <= 0) break;
+    }
+    const px = state.stocks[i].display;
+    const tpl = bull ? V(BULL_POSTS, BULL_POSTS_GAL) : V(BEAR_POSTS, BEAR_POSTS_GAL);
+    const text = fillFor(i)(tpl)
+      .replaceAll('{target}', niceTarget(px, rng.pick([1.2, 1.3, 1.5, 1.5, 2])))
+      .replaceAll('{avg}', niceTarget(px, rng.range(1.2, 1.8)))
+      .replaceAll('{idx}', (Math.round((state.index.level * rng.range(1.04, 1.15)) / 100) * 100).toLocaleString('en-US'))
+      .replaceAll('{loss}', String(rng.int(12, 55)));
+    const hasT = /\{t\}|\{name\}/.test(tpl);
+    return make(bull && rng.chance(0.2) ? '뇌피셜' : '잡담', text, hasT ? COMPANIES[i].ticker : undefined);
+  };
+  // 분위기 글 비율: 분위기가 0.25를 넘으면 늘기 시작해 ±1.25(지수 하루 ±2% 안팎)에서 글의 약 35%
+  const pMood = Math.abs(mood) < 0.25 ? 0 : (0.08 + 0.27 * Math.min(1, Math.abs(mood) - 0.25)) * (open ? 1 : 0.6);
+
   // 최근 기사 중 고르기: 중요하고 최근일수록 많이 고른다
   const pickNews = (list: NewsItem[]): NewsItem => {
     const w = list.map((n) => n.importance ** 2 * Math.exp(-(t0 - n.time) / (90 * 60_000)) + 0.05);
@@ -438,7 +490,9 @@ export function generatePosts(inp: CommunityInput): Post[] {
       let ok = false;
       // 뉴스가 있으면 뉴스 토론이 가장 많고, 그다음 종목 시세·회사·CEO 이야기
       const hasNews = inp.recentNews.length > 0;
-      if (open && r < (hasNews ? 0.34 : 0.42)) {
+      if (pMood > 0 && rng.chance(pMood)) {
+        ok = moodPost();
+      } else if (open && r < (hasNews ? 0.34 : 0.42)) {
         const i = pickTicker();
         const c = changes[i];
         const fill = fillFor(i);

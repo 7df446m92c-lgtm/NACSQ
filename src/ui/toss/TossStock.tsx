@@ -249,7 +249,7 @@ function Quotes({ eng, ticker }: { eng: EngineView; ticker: string }) {
     eng.request({ kind: 'tchart', target: ticker, range: '1y' }).then((r) => {
       if (!alive || r.kind !== 'tchart') return;
       const b = r.chart.bars;
-      setDaily(b.slice(-31));
+      setDaily(b.slice(-11));
       if (b.length) setW52({ hi: Math.max(...b.map((x) => x.high)), lo: Math.min(...b.map((x) => x.low)) });
     });
     return () => {

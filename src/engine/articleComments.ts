@@ -10,6 +10,7 @@ import { galNick, tossNick } from './community';
 import { REPLY_ANY, REPLY_TO_BEAR, REPLY_TO_BULL, SENT_ANY, SENT_DOWN, SENT_RUMOR, SENT_UP, TAILS, baseText, withTail, callName, topicsOf, type Topic } from './data/reactions';
 import { DEBATE, DEBATE_REPLY_ANY, DEBATE_REPLY_BEAR, DEBATE_REPLY_BULL } from './data/discussion';
 import { SPOKES } from './news';
+import { hookComment, hooksOf } from './articleHooks';
 import { Rng, strKey } from './rng';
 import type { NewsItem } from './types';
 
@@ -93,6 +94,8 @@ export function reactorFor(n: NewsItem): Reactor {
   const rumor = n.certainty === '루머';
   const sign = newsSign(n);
   const dkey = topics.find((t) => DEBATE[t.key])?.key ?? 'any';
+  const hooks = hooksOf(n);
+  const hasHooks = hooks.events.length > 0 || hooks.nums.length > 0 || !!hooks.quote || !!hooks.place;
   return {
     topics,
     fill,
@@ -112,8 +115,13 @@ export function reactorFor(n: NewsItem): Reactor {
     },
     pick(rng, stance) {
       const r = rng.next();
-      if (rumor && r < 0.3) return rng.pick(SENT_RUMOR);
-      if (topics.length && r < 0.8) {
+      if (rumor && r < 0.25) return rng.pick(SENT_RUMOR);
+      // 절반 가까이는 기사에 나온 숫자·발언·장소·사건을 직접 짚는 댓글
+      if (hasHooks && r < 0.7) {
+        const h = hookComment(hooks, rng);
+        if (h) return h;
+      }
+      if (topics.length && r < 0.92) {
         // 제목에서 가장 먼저 잡힌 주제를 주로 쓴다
         const tp = topics.length > 1 && rng.chance(0.3) ? rng.pick(topics.slice(1)) : topics[0];
         // 기사 방향과 반대로 보는 댓글은 사실을 뒤집지 않는 중립 반응만 쓴다
@@ -122,7 +130,7 @@ export function reactorFor(n: NewsItem): Reactor {
         return rng.pick(pool.length ? pool : tp.any);
       }
       // 반대편 의견은 사실 판단이 아닌 매매 반응 (숏·줍줍·고점 같은 말)
-      if (r < 0.88 && stance !== 0) return rng.pick(stance > 0 ? SENT_UP : SENT_DOWN);
+      if (r < 0.95 && stance !== 0) return rng.pick(stance > 0 ? SENT_UP : SENT_DOWN);
       return rng.pick(SENT_ANY);
     },
   };

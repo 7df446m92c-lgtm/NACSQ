@@ -12,6 +12,7 @@ import { processScheduled } from './scheduled';
 import { stepPresident } from './president';
 import { CM_TARGET, Y_TARGET, type CmKey } from './futures';
 import { processFuturesNews } from './futuresNews';
+import { bumpCmStress } from './commodityShock';
 import type { MarketState, NewsItem } from './types';
 
 export const VIB_TARGET = -1;
@@ -54,6 +55,7 @@ export interface EmitSpec {
   heat?: Record<string, number>;
   eventId?: string;
   eventPhase?: 'preview' | 'result' | 'call';
+  flip?: 1 | -1;
 }
 
 /** 직접 충격 크기에 따른 거래량 열기 */
@@ -91,10 +93,16 @@ export function emit(ctx: NewsContext, spec: EmitSpec): NewsItem {
     state.impulses.push({ target: CM_TARGET[k], A, ...cK, t0: spec.time });
     impact[k] = Math.round(A * 1000) / 10;
   }
+  // 원자재 충격이 크면 원자재 스트레스가 쌓여 며칠 동안 시장 변동성이 커진다
+  bumpCmStress(state, { CL: spec.cm?.CL, vib: spec.vib, uno: spec.uno });
+  // 원유 충격은 물가 기대를 거쳐 국채 금리로 번진다 (원유 10% → 2년물 약 5bp, 10년물 약 4bp)
+  const oil = spec.cm?.CL ?? 0;
+  const y2 = spec.y2 ?? (oil ? oil * 0.5 : 0);
+  const y10 = spec.y10 ?? (oil ? oil * 0.4 : 0);
   // 국채 금리는 금방 대부분 반영되고 며칠에 걸쳐 일부 되돌린다
   const yK = { J: 0.8, tau: HOUR, R: 0.25, tauR: 5 * DAY };
-  if (spec.y2) state.impulses.push({ target: Y_TARGET.US2Y, A: spec.y2, ...yK, t0: spec.time });
-  if (spec.y10) state.impulses.push({ target: Y_TARGET.US10Y, A: spec.y10, ...yK, t0: spec.time });
+  if (y2) state.impulses.push({ target: Y_TARGET.US2Y, A: y2, ...yK, t0: spec.time });
+  if (y10) state.impulses.push({ target: Y_TARGET.US10Y, A: y10, ...yK, t0: spec.time });
 
   const tickers = Object.keys(spec.direct ?? {});
   for (const t of tickers) state.stocks[TICKER_INDEX[t]].lastHeadline = spec.headline;
@@ -115,6 +123,7 @@ export function emit(ctx: NewsContext, spec: EmitSpec): NewsItem {
     arc: spec.arc,
     eventId: spec.eventId,
     eventPhase: spec.eventPhase,
+    ...(spec.flip ? { flip: spec.flip } : {}),
   };
   ctx.items.push(item);
   return item;
@@ -405,7 +414,7 @@ function wakanda(ctx: NewsContext, rng: Rng, t0: number, t1: number) {
         '수출청 회의 앞두고 VB 선물 거래량 급증',
         '와칸다 왕실 내부 의견 엇갈린다는 보도',
       ]),
-      body: '시장은 이번 회의 결과를 컨센서스 쪽으로 보고 있다.',
+      body: '수출청은 회의 직후 결정 내용을 성명으로 발표한다. 지난 분기에는 쿼터를 그대로 유지했다.',
       certainty: '루머',
       vib: pre + rng.range(-0.01, 0.01),
       kernel: { J: 0.4, tau: 2 * DAY, R: 0, tauR: DAY },
@@ -517,7 +526,7 @@ function cargo(ctx: NewsContext, rng: Rng, t0: number, t1: number) {
       category: 'commodity',
       source: '브리지스 카이랄 속보',
       headline: `RDA 화물선 ${no} 도착 ${Math.round(delay / DAY)}일 지연`,
-      body: '항로 기상과 보안 점검 때문이라고 한다. UNO 현물이 반응했다.',
+      body: '항로 기상과 보안 점검 때문이라고 한다. 도착 예정일은 아직 다시 잡히지 않았다.',
       certainty: '보도',
       uno: rng.range(0.03, 0.08),
     });
@@ -551,7 +560,7 @@ function followUps(ctx: NewsContext, t0: number, t1: number) {
       category: 'company',
       source: 'NACSQ 공시',
       headline: f.kind === 'deny' ? `${shortName(c.ticker, c.name)}, "${f.headline.slice(0, 24)}…" 보도 부인` : `${shortName(c.ticker, c.name)}, "${f.headline.slice(0, 24)}…" 보도 사실 확인`,
-      body: f.kind === 'deny' ? '회사는 "사실무근"이라는 입장을 냈다. 소문에 움직였던 주가가 되돌아갔다.' : '회사가 공시로 사실을 확인했다.',
+      body: f.kind === 'deny' ? '회사는 "사실무근"이라는 입장을 냈다. 관련 보도를 낸 매체는 후속 확인 중이라고 밝혔다.' : '회사가 공시로 사실을 확인했다.',
       certainty: '공식',
       direct: { [f.ticker]: f.A },
       kernel: f.kind === 'deny' ? { J: 0.7, tau: HOUR, R: 0, tauR: DAY } : undefined,
