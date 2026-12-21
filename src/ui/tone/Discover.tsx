@@ -16,7 +16,7 @@ export function pickFutures(key: FutKey) {
 }
 
 /* ── 바로가기 타일 아이콘: 토스 아이콘처럼 둥글고 꽉 찬 색 도형 ── */
-const ICONS: Record<string, ReactNode> = {
+export const ICONS: Record<string, ReactNode> = {
   fut: (
     <svg viewBox="0 0 40 40">
       <rect x="4" y="6" width="32" height="28" rx="7" fill="#3182f6" />
@@ -90,7 +90,8 @@ const ICONS: Record<string, ReactNode> = {
   ),
 };
 
-const TILES: { icon: keyof typeof ICONS; label: string; go: () => void }[] = [
+// 바로가기 타일: 사용자 요청으로 이번 버전에서는 화면에서 뺐다 (다시 넣을 때 Discover에 dv-tiles로 붙인다)
+export const TILES: { icon: keyof typeof ICONS; label: string; go: () => void }[] = [
   { icon: 'fut', label: '선물', go: () => pickFutures('NQ') },
   { icon: 'bond', label: '국채', go: () => pickFutures('US10Y') },
   { icon: 'vib', label: '원자재', go: () => pickFutures('VB') },
@@ -264,38 +265,34 @@ function Ticker({ eng }: { eng: EngineView }) {
 export function Discover({ eng, open }: { eng: EngineView; open: (t: string) => void }) {
   const snap = eng.snap!;
   const ix = snap.index;
-  const [key, setKey] = useState<RankKey>('value');
-  const tabs = RANK_TABS.filter((t) => t.k === 'value' || t.k === 'volume' || t.k === 'gain' || t.k === 'loss');
   return (
     <div className="dv">
       <div className="dv-head">
-        <h1>홈</h1>
         <span className="dv-ix">
           <span className="dv-ix-name">{ix.name}</span>
           <b className={`tnum ${tone(ix.chg)}`}>{price(ix.level)}</b>
           <em className={`tnum ${tone(ix.chg)}`}>{pp(ix.chgPct, 1)}</em>
         </span>
       </div>
-      <div className="dv-tiles" role="list">
-        {TILES.map((t) => (
-          <button key={t.label} className="dv-tile" role="listitem" onClick={t.go}>
-            <span className="dv-ico" aria-hidden>
-              {ICONS[t.icon]}
-            </span>
-            {t.label}
-          </button>
-        ))}
-      </div>
       <Ticker eng={eng} />
       <LiveIssues eng={eng} open={open} />
-      <section className="dv-chart">
-        <div className="dv-chart-head">
-          <h2>실시간 차트</h2>
-          <a href="#/rank">더 보기</a>
-        </div>
-        <RankTabs value={key} set={setKey} tabs={tabs} />
-        <RankList quotes={snap.quotes} rankKey={key} open={open} limit={10} logo={44} />
-      </section>
     </div>
+  );
+}
+
+/** 실시간 차트 (거래대금·거래량·급상승·급하락 10위) */
+export function LiveChart({ eng, open }: { eng: EngineView; open: (t: string) => void }) {
+  const snap = eng.snap!;
+  const [key, setKey] = useState<RankKey>('value');
+  const tabs = RANK_TABS.filter((t) => t.k === 'value' || t.k === 'volume' || t.k === 'gain' || t.k === 'loss');
+  return (
+    <section className="dv-chart">
+      <div className="dv-chart-head">
+        <h2>실시간 차트</h2>
+        <a href="#/rank">더 보기</a>
+      </div>
+      <RankTabs value={key} set={setKey} tabs={tabs} />
+      <RankList quotes={snap.quotes} rankKey={key} open={open} limit={10} logo={44} />
+    </section>
   );
 }

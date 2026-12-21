@@ -6,7 +6,8 @@ import { INDEX_NAME } from '../../engine/data/world';
 import type { Quote, TossChart } from '../../engine/engine';
 import type { EngineView } from '../useEngine';
 import { ago, big, countdown, hm, int, pp, price, tone } from '../format';
-import { Discover } from '../tone/Discover';
+import { Discover, LiveChart } from '../tone/Discover';
+import { shortName } from '../../engine/data/nicknames';
 import { SavePanel } from '../hud/SavePanel';
 import { useOpenNews } from '../hud/NewsDetail';
 import { KIND_LABEL } from '../hud/NuxCalendar';
@@ -86,14 +87,16 @@ export function Terminal({ eng, open }: { eng: EngineView; open: (ticker: string
         <FuturesPanel eng={eng} />
       </div>
 
+      <LiveChart eng={eng} open={open} />
+
       {/* 2줄: 업종 흐름 · 시세표 */}
       <div className="tm-row tm-r2">
-        <Panel title="오늘 가장 크게 움직인 종목" sub="" badge={biggest.ticker} onBadge={() => open(biggest.ticker)}>
+        <Panel title="최대 변동" badge={biggest.ticker} onBadge={() => open(biggest.ticker)}>
           <div className="tm-hero">
             <div className={`tm-big mono ${tone(biggest.chgPct)}`}>{pp(biggest.chgPct)}</div>
             <div className="tm-hero-side mono">
               <b className="link" onClick={() => open(biggest.ticker)}>
-                {COMPANIES[TICKER_INDEX[biggest.ticker]].name}
+                {shortName(biggest.ticker, COMPANIES[TICKER_INDEX[biggest.ticker]].name)}
               </b>
               <span className="dim">
                 {price(biggest.prev)} → {price(biggest.price)}
@@ -112,8 +115,6 @@ export function Terminal({ eng, open }: { eng: EngineView; open: (ticker: string
             <dd>{big(biggest.value)}</dd>
             <dt>열기</dt>
             <dd>×{biggest.heat.toFixed(2)}</dd>
-            <dt>상태</dt>
-            <dd className={biggest.halted ? 'warn' : 'ok'}>{biggest.halted ? '거래 정지' : '거래 중'}</dd>
           </dl>
         </Panel>
 
@@ -219,7 +220,6 @@ function ChiralPreview({ eng }: { eng: EngineView }) {
       </div>
       <button className="cg-open" onClick={() => (location.hash = '#/chiral')} aria-label="Chiral Network 탭 열기">
         <ChiralGraph quotes={snap.quotes} mats={{ VIB: snap.vib.chgPct, UNO: snap.uno.chgPct }} preview />
-        <span className="cg-open-hint">눌러서 자세히 보기 · 끌기·확대 가능 →</span>
       </button>
     </>
   );
@@ -304,7 +304,6 @@ function MarketTable({ list, open }: { list: Quote[]; open: (t: string) => void 
           <th>등락</th>
           <th>거래량</th>
           <th>거래대금</th>
-          <th>상태</th>
         </tr>
       </thead>
       <tbody>
@@ -318,9 +317,6 @@ function MarketTable({ list, open }: { list: Quote[]; open: (t: string) => void 
             <td className={tone(q.chgPct)}>{pp(q.chgPct)}</td>
             <td>{big(q.volume)}</td>
             <td>{big(q.value)}</td>
-            <td>
-              <span className={`tm-st ${q.halted ? 'halt' : q.heat > 1.6 ? 'hot' : 'ok'}`}>{q.halted ? '정지' : q.heat > 1.6 ? '급증' : '거래 중'}</span>
-            </td>
           </tr>
         ))}
       </tbody>

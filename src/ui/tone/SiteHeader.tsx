@@ -10,7 +10,6 @@ import { CompanyLogo } from '../components/CompanyLogo';
 import { ThemeToggle, type Page } from '../hud/Nav';
 
 const TABS: { k: Exclude<Page, 'stock'>; label: string; hash: string }[] = [
-  { k: 'main', label: '홈', hash: '#/' },
   { k: 'rank', label: '실시간 순위', hash: '#/rank' },
   { k: 'news', label: '뉴스', hash: '#/news' },
   { k: 'nux', label: '커뮤니티', hash: '#/nux' },
