@@ -154,12 +154,59 @@ export interface MarketState {
   futures?: FutState;
   /** 원자재 스트레스·큰 원유 사건 후속 기사 */
   cmShock?: CmShockState;
+  /** 발표한 분기 실적 (최근 5분기), 다음 분기 가이던스 중간값, 가장 최근 발표 */
+  earnHist?: Record<string, EarnFig[]>;
+  earnGuide?: Record<string, { rev: number; eps: number }>;
+  earnLast?: Record<string, EarnReport>;
+  /** 예고 기사에 쓴 시장 예상. 발표 때 같은 숫자와 비교한다 */
+  earnCons?: Record<string, { rev: number; eps: number }>;
   newsSeq: number;
   postSeq: number;
   /** 최근 NUX Space 글 문장 해시 (같은 글이 또 올라오지 않게) */
   recentPostKeys?: number[];
   /** 최근 NUX Space 댓글 키 (다른 글에 같은 댓글이 겹치지 않게) */
   recentCommentKeys?: number[];
+}
+
+/** 한 분기 숫자. 금액은 억 NUD, 비율은 % */
+export interface EarnFig {
+  /** 분기 (예: 'RE26 4Q') */
+  q: string;
+  rev: number;
+  eps: number;
+  op: number;
+  opex: number;
+  gm: number;
+  /** 영업현금흐름 */
+  ocf: number;
+}
+
+export interface EarnSeg {
+  name: string;
+  rev: number;
+  yoy: number;
+  cons: number;
+}
+
+/** 실적 발표 한 건 (src/engine/earningsReport.ts) */
+export interface EarnReport {
+  q: string;
+  t: string;
+  cur: EarnFig;
+  /** 전년 동기 */
+  yoy: EarnFig;
+  /** 직전 분기 */
+  prev: EarnFig;
+  /** 시장 예상 */
+  cons: EarnFig;
+  segs: EarnSeg[];
+  guide: { q: string; rev: [number, number]; eps: [number, number]; gm: number; consRev: number; consEps: number; consGm: number };
+  /** 자사주 매입 한도 확대 (0이면 없음) */
+  buyback: number;
+  /** 이번 분기 자사주 매입 */
+  bought: number;
+  /** 분기 배당을 주는 회사인가 */
+  dividend: boolean;
 }
 
 export interface NewsItem {
@@ -177,7 +224,9 @@ export interface NewsItem {
   arc?: string;
   /** NUX Calendar 일정과 연결 */
   eventId?: string;
-  eventPhase?: 'preview' | 'result' | 'call';
+  eventPhase?: 'preview' | 'result' | 'call' | 'transcript';
+  /** 실적 발표 숫자 (결과·어닝콜 기사) */
+  report?: EarnReport;
   /** 어닝콜 가이던스 뒤 첫 반응 방향이 뒤집혔나 (1 상승 전환, -1 하락 전환) */
   flip?: 1 | -1;
   /** 대통령 성명 원문 */

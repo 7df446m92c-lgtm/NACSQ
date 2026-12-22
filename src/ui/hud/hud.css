@@ -1921,6 +1921,54 @@ body {
   color: var(--hud-dim);
   margin-top: 4px;
 }
+/* 실적 발표 기사: 숫자 목록 */
+.nd-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 14px 6px 6px;
+  font: inherit;
+  font-size: 14px;
+  color: inherit;
+  background: rgba(158, 158, 168, 0.1);
+  border: 1px solid rgba(158, 158, 168, 0.18);
+  border-radius: 999px;
+  cursor: pointer;
+}
+.nd-chip i {
+  font-style: normal;
+  opacity: 0.6;
+}
+.nd-report h4 {
+  margin: 22px 0 6px;
+  font-size: 16px;
+  font-weight: 700;
+  color: #ebebef;
+}
+.nd-report ul {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+.nd-report li {
+  position: relative;
+  padding-left: 14px;
+  font-size: 15px;
+  line-height: 1.75;
+  color: #e4e4e7;
+  word-break: keep-all;
+}
+.nd-report li::before {
+  content: '-';
+  position: absolute;
+  left: 0;
+}
+.ec-part {
+  margin: 18px 0 8px;
+  font-size: 14px;
+  font-weight: 700;
+  color: #ebebef;
+}
 /* 어닝콜 원문 (뉴스 상세) */
 .ec h4 {
   display: flex;

@@ -55,7 +55,8 @@ export interface EmitSpec {
   /** 거래량 열기 (티커 → 더할 값). 없으면 직접 충격 크기로 정한다 */
   heat?: Record<string, number>;
   eventId?: string;
-  eventPhase?: 'preview' | 'result' | 'call';
+  eventPhase?: NewsItem['eventPhase'];
+  report?: NewsItem['report'];
   flip?: 1 | -1;
 }
 
@@ -124,6 +125,7 @@ export function emit(ctx: NewsContext, spec: EmitSpec): NewsItem {
     arc: spec.arc,
     eventId: spec.eventId,
     eventPhase: spec.eventPhase,
+    ...(spec.report ? { report: spec.report } : {}),
     ...(spec.flip ? { flip: spec.flip } : {}),
   };
   ctx.items.push(item);

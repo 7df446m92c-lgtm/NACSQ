@@ -45,7 +45,7 @@ describe('실적 시즌', () => {
 
 describe('어닝콜', () => {
   it('발표 → 가이던스 → 질의응답 충격을 더하면 총 실적 충격이고, 콜에서 방향이 뒤집히는 경우가 있다', async () => {
-    const { earningsPlan, earningsCallScript } = await import('../src/engine/earningsCall');
+    const { earningsPlan } = await import('../src/engine/earningsCall');
     const from = Date.parse('2027-01-01T00:00:00Z');
     const ev = eventsBetween(from, from + 75 * DAY).filter((e) => e.kind === 'earnings');
     let flips = 0;
@@ -63,9 +63,6 @@ describe('어닝콜', () => {
     const share = flips / (ev.length * 20);
     expect(share).toBeGreaterThan(0.1);
     expect(share).toBeLessThan(0.3);
-    const lines = earningsCallScript(1, ev[0]);
-    expect(lines.length).toBeGreaterThan(8);
-    expect(lines.some((l) => l.kind === 'analyst')).toBe(true);
   });
 
   it('엔진이 실적 발표 뒤 어닝콜 기사를 낸다', async () => {

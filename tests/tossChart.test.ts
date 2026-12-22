@@ -36,5 +36,27 @@ describe('토스식 차트', () => {
     expect(y.bars.length).toBe(250);
     const all = e.tossChart('STRK', 'all', t1);
     expect(all.bars.length).toBeGreaterThan(100);
+
+    // 등락 기준가: 기간 시작 전 거래일의 정규장 종가
+    const daily = e.tossChart('STRK', '1y', t1).bars;
+    const L = daily.length - 1;
+    expect(d1.base).toBe(daily[L - 1].close);
+    expect(w.base).toBe(daily[L - 5].close);
+    expect(e.tossChart('STRK', '3m', t1).base).toBe(daily[L - 63].close);
+    expect(all.base).toBeGreaterThan(0);
+
+    // 다음 날 프리마켓: 가격이 움직여도 1일·1주 기준과 마지막 봉은 지난 정규장에 머문다
+    const t2 = kst('2026-12-09T20:00:00');
+    for (let t = t1; t <= t2; t += 60_000) e.tick(t);
+    const q2 = e.snapshot(t2).quotes.find((x) => x.ticker === 'STRK')!;
+    const d2 = e.tossChart('STRK', '1d', t2);
+    const y2 = e.tossChart('STRK', '1y', t2).bars;
+    expect(d2.day).toBe('2026-12-08');
+    expect(d2.base).toBe(d1.base);
+    expect(q2.price).not.toBe(q2.prev);
+    expect(y2[y2.length - 1].close).toBeCloseTo(q2.prev, 6);
+    expect(e.tossChart('STRK', '1w', t2).base).toBe(y2[y2.length - 6].close);
+    // 프리마켓 탭은 지난 정규장 종가와 비교한다
+    expect(e.tossChart('STRK', 'pre', t2).base).toBeCloseTo(q2.prev, 6);
   }, 120_000);
 });

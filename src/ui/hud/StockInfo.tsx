@@ -5,7 +5,7 @@ import { COMPANIES, SECTORS, TICKER_INDEX } from '../../engine/data/companies';
 import { RELATIONS, type RelType } from '../../engine/data/world';
 import { upcomingFor } from '../../engine/events';
 import type { Quote } from '../../engine/engine';
-import type { NewsItem } from '../../engine/types';
+import type { EarnFig, NewsItem } from '../../engine/types';
 import type { EngineView } from '../useEngine';
 import { big, hm, pp, price, tone } from '../format';
 import { fundamentals } from './fundamentals';
@@ -65,7 +65,19 @@ export function StockInfo({ eng, q, news, open }: { eng: EngineView; q: Quote; n
   const hi = w52 ? Math.max(w52.hi, q.high) : q.high;
   const lo = w52 ? Math.min(w52.lo, q.low) : q.low;
   const pos = hi > lo ? (q.price - lo) / (hi - lo) : 0.5;
-  const qs = f.quarters;
+  // 발표한 분기는 기사와 같은 숫자로, 아직 발표하지 않은 분기는 뺀다
+  const qs = useMemo(() => {
+    const known = new Map<string, EarnFig>();
+    for (const n of pastEarn) for (const g of n.report ? [n.report.cur, n.report.prev, n.report.yoy] : []) if (!known.has(g.q)) known.set(g.q, g);
+    const waiting = new Set(upcomingFor(q.ticker, snap.now).filter((e) => e.kind === 'earnings').map((e) => e.quarter));
+    return f.quarters
+      .filter((v) => !waiting.has(v.label))
+      .map((v) => {
+        const g = known.get(v.label);
+        return g ? { label: v.label, revenue: g.rev * 1e8, op: g.op * 1e8, net: g.eps * shares } : v;
+      });
+  }, [f, pastEarn, upcoming, shares]);
+  const ttm = (k: 'revenue' | 'op' | 'net') => qs.slice(-4).reduce((s, v) => s + v[k], 0);
   const qmax = Math.max(...qs.map((v) => Math.abs(v[earnKey])));
   const a = f.analysts;
   const upside = a.target / q.price - 1;
@@ -162,9 +174,9 @@ export function StockInfo({ eng, q, news, open }: { eng: EngineView; q: Quote; n
               })}
             </div>
             <dl className="si-grid">
-              <Row k="최근 4분기 매출" v={big(f.revenueTTM)} />
-              <Row k="최근 4분기 영업이익" v={big(f.opTTM)} />
-              <Row k="최근 4분기 순이익" v={big(f.netTTM)} />
+              <Row k="최근 4분기 매출" v={big(ttm('revenue'))} />
+              <Row k="최근 4분기 영업이익" v={big(ttm('op'))} />
+              <Row k="최근 4분기 순이익" v={big(ttm('net'))} />
             </dl>
             {pastEarn.length > 0 && (
               <>

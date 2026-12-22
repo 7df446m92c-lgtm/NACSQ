@@ -1,0 +1,275 @@
+// 어닝콜 원문. 실제 상장사 콜의 순서를 따른다:
+// 운영자 → IR 면책 문구 → CEO(실적 요약, 수요, 사업 소식, 부문별 이야기) → CFO(매출·부문·마진·비용·현금·연간 전망·주주환원) → CEO 마무리 → 애널리스트 질의응답.
+// 숫자는 전부 발표한 실적(EarnReport)에서 가져와 기사와 어긋나지 않는다. (시드, 일정, 발표 숫자)로 정해지는 순수 함수.
+
+import { CEOS } from './data/communityTalk';
+import { COMPANIES, TICKER_INDEX } from './data/companies';
+import { EARN_INFO } from './data/earningsData';
+import { shortName } from './data/nicknames';
+import { earningsPlan, type EarnPlan } from './earningsCall';
+import { amount, change, epsText, opMargin, quarterKo } from './earningsReport';
+import type { CalEvent } from './events';
+import { Rng, strKey } from './rng';
+import type { EarnReport, EarnSeg } from './types';
+
+const MIN = 60_000;
+
+export interface CallLine {
+  at: number;
+  who: string;
+  /** 소속·직함 */
+  role: string;
+  kind: 'op' | 'ir' | 'ceo' | 'cfo' | 'analyst';
+  /** 발표 / 질의응답 */
+  part: 'talk' | 'qa';
+  text: string;
+}
+
+const FIRMS = ['고담 캐피털 리서치', '나이트시티 증권', '쿠앗 파이낸셜', '미드가르 투자증권', '뉴욕 연합은행 리서치', '하이포트 자산운용', '실리콘 하이랜드 증권', '아라사카 캐피털 마켓'];
+const SURN = ['김', '이', '박', '최', '정', '한', '윤', '로웰', '카터', '나카무라', '오코예', '레예스', '모로', '하퍼'];
+const GIVEN = ['서연', '민준', '도윤', '하은', '지호', '유나', '마커스', '에밀리', '켄지', '아마라', '다니엘', '소피아', '이안', '레아'];
+/** 세계관에 이름이 나온 대표 (data/profiles.ts). CEOS에 없는 곳만 */
+const HEADS: Record<string, [string, string]> = { BRGS: ['다이하드맨', '국장'], OSCP: ['노먼 오스본', '대표'] };
+
+function nameFrom(r: Rng): string {
+  const s = r.pick(SURN);
+  const g = r.pick(GIVEN);
+  // 한국식 성은 붙여 쓰고, 서양식 성은 이름 뒤에
+  return s.length === 1 ? `${s}${g}` : `${g} ${s}`;
+}
+
+/** 회사마다 고정된 경영진 이름 (CEO는 세계관에 있으면 그 사람) */
+export function execs(ticker: string): { ceo: string; title: string; cfo: string; ir: string } {
+  const r = Rng.of(strKey('exec'), strKey(ticker));
+  const ceo = CEOS.find((c) => c.t === ticker)?.ceo ?? HEADS[ticker]?.[0] ?? nameFrom(r);
+  const used = [ceo];
+  const next = () => {
+    let n = nameFrom(r);
+    while (used.includes(n)) n = nameFrom(r);
+    used.push(n);
+    return n;
+  };
+  return { ceo, title: HEADS[ticker]?.[1] ?? 'CEO', cfo: next(), ir: next() };
+}
+
+/** 받침에 맞는 조사. 영문 약자(AI·AC·RDA)는 모음으로 끝나는 소리로 읽는다 */
+function j(word: string, pair: '이/가' | '은/는' | '을/를'): string {
+  const ch = word.charCodeAt(word.length - 1);
+  const has = ch >= 0xac00 && ch <= 0xd7a3 && (ch - 0xac00) % 28 !== 0;
+  return word + pair.split('/')[has ? 0 : 1];
+}
+
+function costOf(ticker: string): string {
+  const c = COMPANIES[TICKER_INDEX[ticker]];
+  if (c.vib === '높음') return '비브라늄 조달 단가';
+  if (c.uno === '높음') return '언옵테늄 조달 단가';
+  return '인건비와 물류비';
+}
+
+const hm = (t: number) => {
+  const d = new Date(t + 9 * 3600_000);
+  return `${String(d.getUTCHours()).padStart(2, '0')}:${String(d.getUTCMinutes()).padStart(2, '0')}`;
+};
+
+const abs1 = (v: number) => `${Math.abs(v).toFixed(1)}%`;
+/** "전년 동기보다 12.3% 늘었" / "전년 동기와 비슷했" */
+const moved = (base: '전년 동기' | '직전 분기', a: number, b: number) => {
+  const d = change(a, b);
+  return Math.abs(d) < 0.5 ? `${base}와 비슷했` : `${base}보다 ${abs1(d)} ${d > 0 ? '늘었' : '줄었'}`;
+};
+const versus = (a: number, b: number) => {
+  const d = change(a, b);
+  return d > 0.5 ? '시장 예상을 웃돌았습니다' : d < -0.5 ? '시장 예상에는 못 미쳤습니다' : '시장 예상과 비슷했습니다';
+};
+
+/** 예상과 가장 크게 벌어진 부문 [가장 좋은 곳, 가장 아쉬운 곳] */
+export function segEnds(rep: EarnReport): [EarnSeg, EarnSeg] {
+  const s = [...rep.segs].sort((a, b) => change(b.rev, b.cons) - change(a.rev, a.cons));
+  return [s[0], s[s.length - 1]];
+}
+
+/** 콜에서 새로 나온 연간 전망의 방향 */
+export function outlookTone(p: EarnPlan): 1 | 0 | -1 {
+  const g = p.A2g / p.sig;
+  return p.annual || (g > 0.2 ? 1 : g < -0.2 ? -1 : 0);
+}
+
+export const ANNUAL_WORD = { 1: '연간 전망 상향', 0: '연간 전망 유지', '-1': '연간 전망 하향' } as const;
+
+/** 콜 원문 전체. 화면은 지금 시각까지의 줄만 보여 줘서 실시간으로 진행되는 것처럼 보인다 */
+export function earningsCallScript(seed: number, ev: CalEvent, rep: EarnReport): CallLine[] {
+  const t = rep.t;
+  const c = COMPANIES[TICKER_INDEX[t]];
+  const info = EARN_INFO[t];
+  const p = earningsPlan(seed, ev);
+  const r = Rng.of(seed, strKey('earn-script'), strKey(ev.id));
+  const nm = shortName(t, c.name);
+  const ex = execs(t);
+  const cost = costOf(t);
+  const [best, worst] = segEnds(rep);
+  const { cur, yoy, prev, cons, guide } = rep;
+  const q = quarterKo(rep.q);
+  const nq = quarterKo(guide.q);
+  const out = outlookTone(p);
+  const tone = p.tone;
+  const good = cur.eps >= cons.eps;
+  const s = p.callStart;
+  const guideMin = (p.guideAt - s) / MIN;
+  const qaMin = (p.qaAt - s) / MIN;
+  const endMin = (p.callEnd - s) / MIN;
+
+  const L: CallLine[] = [];
+  let part: CallLine['part'] = 'talk';
+  const ceoRole = `${nm} ${ex.title === 'CEO' ? '최고경영자(CEO)' : ex.title}`;
+  const cfoRole = `${nm} 최고재무책임자(CFO)`;
+  const add = (min: number, kind: CallLine['kind'], who: string, role: string, text: string) => L.push({ at: s + Math.round(min * MIN), kind, who, role, part, text });
+  const op = (min: number, text: string) => add(min, 'op', '운영자', '컨퍼런스콜 진행', text);
+  const ceo = (min: number, text: string) => add(min, 'ceo', ex.ceo, ceoRole, text);
+  const cfo = (min: number, text: string) => add(min, 'cfo', ex.cfo, cfoRole, text);
+  // 분기마다 다른 숫자가 들어가는 사업 소식
+  const fill = (x: string) => x.replaceAll('{a}', String(r.int(8, 27))).replaceAll('{b}', String(r.int(2, 7)));
+
+  // ── 운영자·IR ──
+  op(0, `안녕하세요. ${c.name} ${q} 실적 컨퍼런스콜에 오신 것을 환영합니다. 지금은 모든 참가자가 듣기 전용이고, 발표가 끝나면 질의응답을 진행합니다. 이 통화는 녹음되고 있습니다. 먼저 IR 담당 ${ex.ir} 부사장께 넘기겠습니다.`);
+  add(0.7, 'ir', ex.ir, `${nm} IR 담당 부사장`, `감사합니다. 오늘 ${ex.ceo} ${ex.title}, ${ex.cfo} CFO와 함께합니다. 실적 자료는 조금 전 NACSQ 공시로 나갔습니다. 오늘 말씀에는 미래 전망이 들어 있고 실제 결과는 다를 수 있습니다. 따로 말씀드리지 않으면 숫자는 일회성 항목을 뺀 조정 기준입니다. 그럼 ${ex.ceo} ${ex.title}께 넘기겠습니다.`);
+
+  // ── CEO ──
+  const cs = (guideMin - 5 - 1.8) / 5;
+  const top = p.zHead > 1.2 && cur.rev > Math.max(yoy.rev, prev.rev);
+  ceo(
+    1.8,
+    `감사합니다. 안녕하세요, 여러분. ${q} 매출은 ${amount(cur.rev)}로 ${moved('전년 동기', cur.rev, yoy.rev)}고, ${versus(cur.rev, cons.rev)}. 주당순이익은 ${epsText(cur.eps)}입니다. ${
+      top ? '매출과 이익 모두 저희 계획을 넘긴 아주 강한 분기였습니다.' : good ? '팀이 계획한 일을 잘 해낸 분기였습니다.' : '솔직히 말씀드리면 저희 기준에는 못 미친 분기였습니다.'
+    }`,
+  );
+  ceo(1.8 + cs, `먼저 수요입니다. ${info.demand}${good ? '' : ` 다만 이번 분기에는 ${cost} 부담이 예상보다 컸고, 그 부분이 이익에 그대로 나타났습니다.`}`);
+  const qi = Number(rep.q.replace(/\D/g, ''));
+  ceo(1.8 + cs * 2, `사업 소식을 말씀드리겠습니다. ${fill(info.ups[qi % 3])} ${fill(info.ups[(qi + 1) % 3])}`);
+  ceo(
+    1.8 + cs * 3,
+    `부문별로 보면 ${j(best.name, '이/가')} ${change(best.rev, best.cons) > -0.5 ? '가장 좋았습니다' : '상대적으로 잘 버텼습니다'}. 매출 ${amount(best.rev)}로 ${moved('전년 동기', best.rev, best.yoy)}습니다. ${
+      change(worst.rev, worst.cons) < -0.5 ? `반면 ${j(worst.name, '은/는')} ${amount(worst.rev)}로 기대보다 약했습니다. 일부 고객의 주문 시점이 다음 분기로 넘어간 영향이 있습니다.` : `${worst.name}도 ${amount(worst.rev)}로 계획한 수준을 지켰습니다.`
+    }`,
+  );
+  ceo(
+    1.8 + cs * 4,
+    out > 0
+      ? good
+        ? `앞을 보면 자신감이 더 커졌습니다. 확정된 주문이 지난 분기보다 늘었고, 고객들이 더 긴 계약을 원하고 있습니다. 연간 전망은 ${ex.cfo} CFO가 자세히 말씀드리겠습니다.`
+        : `그래도 분기 후반에는 분위기가 달라졌습니다. 미뤄졌던 주문이 다시 들어오고 있고, 새 계약도 늘었습니다. 연간 전망은 ${ex.cfo} CFO가 말씀드리겠습니다.`
+      : out < 0
+        ? good
+          ? `다만 하반기는 조심스럽게 보고 있습니다. 일부 대형 고객이 발주 시점을 늦추고 있고, 저희도 투자를 앞당기기로 했습니다. 자세한 내용은 ${ex.cfo} CFO가 말씀드리겠습니다.`
+          : `회복에는 시간이 조금 더 걸릴 것 같습니다. 숨기지 않고 말씀드리는 게 맞다고 생각합니다. ${ex.cfo} CFO가 숫자로 설명드리겠습니다.`
+        : `전략에는 변함이 없습니다. 잘하는 사업에 집중하고 비용은 계속 엄격하게 관리하겠습니다. 이제 ${ex.cfo} CFO에게 넘기겠습니다.`,
+  );
+
+  // ── CFO ──
+  const f0 = guideMin - 5;
+  cfo(f0, `감사합니다. 숫자를 자세히 보겠습니다. ${q} 매출은 ${amount(cur.rev)}로 ${moved('직전 분기', cur.rev, prev.rev)}고, ${moved('전년 동기', cur.rev, yoy.rev)}습니다.`);
+  cfo(f0 + 1, `부문별 매출은 ${rep.segs.map((x) => `${x.name} ${amount(x.rev)}`).join(', ')}입니다. ${best.name} 비중이 전체의 ${Math.round((best.rev / cur.rev) * 100)}%였습니다.`);
+  const gmD = cur.gm - yoy.gm;
+  cfo(
+    f0 + 2,
+    `매출총이익률은 ${cur.gm.toFixed(1)}%로 전년 동기보다 ${Math.abs(gmD) < 0.2 ? '거의 변화가 없었습니다' : `${Math.abs(gmD).toFixed(1)}%p ${gmD > 0 ? '높아졌습니다' : '낮아졌습니다'}`}. 영업비용은 ${amount(cur.opex)}, 영업이익은 ${amount(cur.op)}, 영업이익률은 ${opMargin(cur).toFixed(1)}%입니다.`,
+  );
+  cfo(f0 + 3, `조정 주당순이익은 ${epsText(cur.eps)}로 ${versus(cur.eps, cons.eps)}. 영업현금흐름은 ${amount(cur.ocf)}였고, 이번 분기에 자사주 ${amount(rep.bought)}를 매입했습니다.${rep.buyback ? ` 이사회는 매입 한도를 ${amount(rep.buyback)} 더 늘리기로 했습니다.` : ''}`);
+  cfo(f0 + 4, `다음은 전망입니다. ${nq} 매출은 ${amount((guide.rev[0] + guide.rev[1]) / 2)}, 위아래 ${amount((guide.rev[1] - guide.rev[0]) / 2)} 범위로 봅니다. 매출총이익률은 약 ${guide.gm.toFixed(1)}%, 주당순이익은 ${epsText(guide.eps[0])}에서 ${epsText(guide.eps[1])} 사이를 예상합니다.`);
+  // 이 줄에서 두 번째 가격 반응이 나온다
+  cfo(
+    guideMin,
+    p.annual > 0
+      ? `연간으로 보면 매출 전망을 상향합니다. 확정 수주가 계획보다 빠르게 쌓이고 있고, 하반기 물량도 상당 부분 계약으로 확보했습니다.`
+      : p.annual < 0
+        ? `연간 매출 전망은 하향 조정합니다. 일부 고객의 발주가 다음 해로 넘어갔고, 설비 투자비도 연초 계획보다 늘어납니다.`
+        : out > 0
+          ? `연간 전망은 유지합니다. 다만 지금 흐름이면 제시한 범위의 위쪽에 가까울 것으로 봅니다.`
+          : out < 0
+            ? `연간 전망은 유지합니다. 다만 비용이 늘고 있어 제시한 범위의 아래쪽도 염두에 두고 있습니다.`
+            : `연간 전망은 유지합니다. 매출과 비용 모두 연초에 말씀드린 계획 안에서 움직이고 있습니다.`,
+  );
+  cfo(guideMin + 1.6, out < 0 ? `설비 투자는 꼭 필요한 곳부터 순서대로 집행하겠습니다. 재무 구조는 안정적이고, 현금도 충분합니다.` : `설비 투자는 연초 계획대로 집행하고 있습니다. 투자하고 남는 현금은 주주환원에 쓰는 원칙을 지키겠습니다.`);
+  ceo(guideMin + 3, `감사합니다, ${ex.cfo}. ${good ? '좋은 분기를 만들어 준 직원들과 고객들께 감사드립니다.' : '어려운 분기에도 자리를 지켜 준 직원들께 감사드립니다.'} 이제 질문을 받겠습니다.`);
+
+  // ── 질의응답: 톤이 말투로 드러난다 ──
+  part = 'qa';
+  const T = tone > 0.35 ? 1 : tone < -0.35 ? -1 : 0;
+  const by3 = (hi: string, mid: string, lo: string) => (T > 0 ? hi : T < 0 ? lo : mid);
+  op(qaMin - 3, '이제 질의응답을 시작하겠습니다. 질문은 한 분당 하나씩 부탁드립니다.');
+  const qa: { q: string; a: string; by: 'ceo' | 'cfo'; more?: string }[] = [];
+  const gUp = change((guide.rev[0] + guide.rev[1]) / 2, guide.consRev);
+  qa.push({
+    q:
+      gUp < -0.8
+        ? `${nq} 매출 가이던스가 예상보다 낮습니다. 수요 문제인가요, 아니면 보수적으로 잡으신 건가요?`
+        : !good
+          ? `이번 분기 부진이 일시적인 건가요, 아니면 구조적인 문제인가요?`
+          : `${best.name} 수요가 다음 해에도 이어질 수 있다고 보시나요?`,
+    a: by3(
+      `일시적인 현상으로 보지 않습니다. 이미 확정된 계약만으로도 다음 두 분기는 상당 부분 채워져 있습니다.`,
+      gUp < -0.8 || !good ? `두 가지가 다 있습니다. 일부는 보수적으로 잡았고, 일부는 실제로 주문 시점이 밀린 부분입니다.` : `지금 보이는 주문은 탄탄합니다. 다만 한 분기씩 확인하면서 가겠습니다.`,
+      `지금 시점에서 구체적인 숫자를 말씀드리기는 어렵습니다. 고객사들과 논의가 진행 중이라 다음 분기에 더 분명하게 말씀드리겠습니다.`,
+    ),
+    by: 'ceo',
+  });
+  qa.push({ q: info.q[0], a: T > 0 || (T === 0 && r.chance(0.5)) ? info.q[1] : info.q[2], by: 'ceo' });
+  qa.push({
+    q: `매출총이익률 가이던스가 약 ${guide.gm.toFixed(1)}%인데요, ${cost} 영향을 얼마나 반영하신 건가요?`,
+    a: by3(
+      `장기 계약으로 대부분 묶어 뒀습니다. 가격 협상력도 좋아져서 추가로 나빠질 요인은 크지 않습니다.`,
+      `현재 단가를 기준으로 반영했습니다. 분기마다 조금씩 출렁일 수는 있지만 관리할 수 있는 수준입니다.`,
+      `영향이 없다고 말씀드리기는 어렵습니다. 판매 가격에 반영하는 데 시간이 걸려서 그 사이 마진은 압박을 받을 수 있습니다.`,
+    ),
+    by: 'cfo',
+  });
+  if (change(worst.rev, worst.cons) < -0.5)
+    qa.push({
+      q: `${worst.name} 매출이 예상보다 약했습니다. 언제쯤 나아질 것으로 보시나요?`,
+      a: by3(`밀렸던 주문이 이번 분기 들어 이미 들어왔습니다. 다음 분기 숫자에서 확인하실 수 있을 겁니다.`, `주문 시점의 문제가 컸습니다. 다음 분기에는 조금씩 정상으로 돌아올 것으로 봅니다.`, `고객들이 예산을 다시 보고 있습니다. 회복 시점을 못 박기는 어렵습니다.`),
+      by: 'ceo',
+    });
+  else
+    qa.push({
+      q: `설비 투자 계획을 더 앞당길 가능성이 있나요?`,
+      a: by3(`수요가 확인된 곳은 앞당길 수 있습니다. 계약이 먼저고 투자가 그다음이라는 원칙은 지키겠습니다.`, `지금은 연초 계획을 그대로 따르고 있습니다. 바뀌면 바로 말씀드리겠습니다.`, `당장은 속도를 조절하려고 합니다. 수요를 더 확인한 뒤에 결정하겠습니다.`),
+      by: 'cfo',
+    });
+  qa.push({
+    q: rep.buyback ? `자사주 매입 한도를 ${amount(rep.buyback)} 늘리셨는데, 집행 속도는 어떻게 되나요?` : `자사주 매입과 투자 가운데 어디에 우선순위를 두고 계신가요?`,
+    a: rep.buyback
+      ? by3(`시장 상황을 보면서 적극적으로 집행할 생각입니다. 현금흐름이 충분히 받쳐 줍니다.`, `몇 분기에 나눠 집행할 계획입니다. 분기마다 매입한 금액을 공개하겠습니다.`, `한도를 늘린 것이지 일정을 정한 것은 아닙니다. 투자에 필요한 현금을 먼저 챙기겠습니다.`)
+      : by3(`두 가지를 모두 할 만큼 현금이 있습니다. 성장 투자를 하면서 매입도 이어 가겠습니다.`, `기존 계획대로 갑니다. 투자와 주주환원의 균형을 유지하겠습니다.`, `당분간은 투자가 먼저입니다. 자사주 매입 속도는 조절할 수 있습니다.`),
+    by: 'cfo',
+  });
+  if (r.chance(0.5))
+    qa.push({
+      q: `연합 정부 정책 변화가 사업에 어떤 영향을 주고 있나요?`,
+      a: by3(`인허가와 발주 절차가 빨라진 것은 분명히 도움이 되고 있습니다.`, `큰 틀에서는 영향이 크지 않습니다. 세부 규정이 나오면 거기에 맞추겠습니다.`, `방향은 이해하지만 실제 집행 속도는 저희 기대보다 느립니다.`),
+      by: 'ceo',
+    });
+  // 첫 질문 뒤 짧은 추가 질문
+  qa[0].more = by3('확정 물량이 어느 정도인지 조금 더 말씀해 주실 수 있나요?|고객별 숫자는 공개하지 않습니다만, 지난 분기보다 늘었다는 점은 분명히 말씀드릴 수 있습니다.', '그러면 다음 분기에는 다시 늘어난다고 봐도 될까요?|저희 가이던스 안에 그 가정이 들어 있습니다.', '최소한 방향이라도 말씀해 주실 수 있나요?|이해합니다만, 확정된 내용만 말씀드리는 게 맞다고 생각합니다.');
+
+  const span = endMin - 2 - (qaMin - 2);
+  const firms = [...FIRMS].filter((x) => !(t === 'ARSK' && x.startsWith('아라사카')) && !(t === 'KUAT' && x.startsWith('쿠앗')));
+  const askers = new Set([ex.ceo, ex.cfo, ex.ir]);
+  qa.forEach((x, k) => {
+    const at = qaMin - 2 + (k * span) / qa.length;
+    const firm = firms.splice(r.int(0, firms.length - 1), 1)[0];
+    let who = nameFrom(r);
+    while (askers.has(who)) who = nameFrom(r);
+    askers.add(who);
+    const answer = x.by === 'ceo' ? ceo : cfo;
+    add(at, 'analyst', who, `${firm} 애널리스트`, x.q);
+    answer(at + 0.9, x.a);
+    if (x.more) {
+      const [mq, ma] = x.more.split('|');
+      add(at + 2.2, 'analyst', who, `${firm} 애널리스트`, mq);
+      answer(at + 2.8, ma);
+    }
+  });
+
+  ceo(endMin - 0.8, T >= 0 ? '오늘 참여해 주셔서 감사합니다. 다음 분기에 다시 뵙겠습니다.' : '어려운 질문들 감사합니다. 다음 분기에는 더 분명한 답을 드리겠습니다.');
+  op(endMin, `오늘 컨퍼런스콜은 여기까지입니다. 참여해 주셔서 감사합니다. (${hm(p.callEnd)} 종료)`);
+  return L.sort((a, b) => a.at - b.at);
+}
