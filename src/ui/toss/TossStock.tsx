@@ -1,4 +1,4 @@
-// 개별 종목 화면 (토스증권 종목 상세를 거의 그대로): 머리(이름·티커·가격·등락) → 탭(차트·호가·종목정보·뉴스·커뮤니티).
+// 개별 종목 화면 (토스증권 종목 상세를 거의 그대로): 머리(이름·티커·가격·등락) → 탭(차트·옵션·종목정보·뉴스·커뮤니티).
 // 차트 탭: 프리마켓/정규장 분리 차트, 기간 탭, 캔들/선, 전일 종가 점선, 시세 범위, 실시간·일별 시세.
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { COMPANIES, SECTORS, TICKER_INDEX } from '../../engine/data/companies';
@@ -11,13 +11,15 @@ import { PostCard } from '../hud/PostCard';
 import { StockInfo } from '../hud/StockInfo';
 import { CAT, useOpenNews } from '../hud/NewsDetail';
 import { TossChart, VS_LABEL, type ChartBase, type ChartKind } from './TossChart';
+import { TossOptions } from './TossOptions';
 import { useAlerts, useStored, useTheme, useWatchlist } from './prefs';
 import './toss.css';
 
 // 호가 탭은 매매 기능을 붙일 때 다시 연다 (OrderBook은 남겨 둠)
-type Tab = 'chart' | 'info' | 'news' | 'community';
+type Tab = 'chart' | 'option' | 'info' | 'news' | 'community';
 const TABS: { k: Tab; label: string }[] = [
   { k: 'chart', label: '차트' },
+  { k: 'option', label: '옵션' },
   { k: 'info', label: '종목정보' },
   { k: 'news', label: '뉴스' },
   { k: 'community', label: '커뮤니티' },
@@ -199,6 +201,12 @@ export function TossStock({ eng, ticker, back, open }: { eng: EngineView; ticker
                 ))}
                 {!posts.length && <div className="ts-empty">아직 이 종목 글이 없어요.</div>}
               </section>
+            </section>
+          )}
+
+          {tab === 'option' && (
+            <section className="ts-sec options">
+              <TossOptions ticker={ticker} request={eng.request} />
             </section>
           )}
 

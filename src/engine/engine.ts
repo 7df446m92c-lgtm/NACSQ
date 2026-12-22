@@ -22,6 +22,7 @@ import {
   isTradingDay,
   nextOpen,
   parseYmd,
+  REG_OPEN_MIN,
   regularCloseMin,
   sessionAt,
   ymdKey,
@@ -55,6 +56,8 @@ import { pendingLabel } from './president';
 import { buildMacro, type MacroView } from './macro';
 import { isMajorNews, newsMagnitude } from './newsLevel';
 import { FUT_DEFS, FUT_KEYS, frontContract, futuresHistory, initFutures, isYield, opexToday, type FutKey } from './futures';
+
+import { buildOptionBoard, type OptionBoard } from './optionBoard';
 
 export interface Meta {
   version: number;
@@ -315,7 +318,7 @@ export interface NewsPage {
  * 시장 계산 방식(sim·news·arcs 등)을 바꿔 과거가 달라지면 version을 올린다. 그러면 모든 기기가 시작 시각부터 새로 계산한다.
  */
 export const WORLD = {
-  version: 10,
+  version: 11,
   seed: 20261215,
   /** 이 거래일(미국 동부 날짜) 정규장 마감에서 세계가 시작된다 (한국 시각 2026-12-15 06:00) */
   startDay: '2026-12-14',
@@ -866,6 +869,37 @@ export class Engine {
     const k = this.tickIndex(now);
     const session: Session = c ? c.session : 'closed';
     return bookAt(this.ctx, this.state.seed, i, this.priceOf(i, now), session === 'closed' ? 'regular' : session, c?.bar ?? this.state.bar, Math.max(0, k));
+  }
+
+  /** 종목 옵션 정보 (보기 전용). 가격은 정규장 기준이고, 장이 닫혀 있으면 지난 정규장 거래를 보여 준다 */
+  optionBoard(ticker: string, now: number): OptionBoard | null {
+    const i = TICKER_INDEX[ticker];
+    const day = this.state.options?.s[i]?.day;
+    if (i === undefined || !this.state.options) return null;
+    const cur = sessionAt(now);
+    const live = cur.session === 'regular';
+    const shown = day || this.daily.index[this.daily.index.length - 1]?.day || this.meta.lastHistDay;
+    const ymd = parseYmd(shown);
+    const start = etToUtc(ymd, REG_OPEN_MIN);
+    const end = etToUtc(ymd, regularCloseMin(ymd));
+    const bars = this.intradayUtc(ticker, now)
+      .map((b) => ({ t: b.time * 1000, o: b.open, c: b.close }))
+      .filter((b) => b.t >= start && b.t < end);
+    const h = this.history.stocks[i];
+    const closes = [...Array.from(h.close.slice(Math.max(h.first, h.close.length - 330))), ...this.daily.stocks[i].map((b) => b.c)];
+    const c = this.current;
+    return buildOptionBoard({
+      ticker,
+      now,
+      spot: live ? this.priceOf(i, now) : this.state.stocks[i].prevClose,
+      state: this.state,
+      start: c ? (this.baseState?.options?.s[i] ?? null) : null,
+      frac: c ? Math.min(1, Math.max(0, (now - c.start) / BAR_MS)) : 1,
+      ctx: this.ctx,
+      bars,
+      session: { start, end, live },
+      closes,
+    });
   }
 
   // ── 선물 ──

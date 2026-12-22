@@ -31,6 +31,7 @@ import { COMMODITY_EPS, UNO_TARGET, VIB_TARGET, emit, generateBarNews, type News
 import { Rng, STREAM, strKey } from './rng';
 import { cmMarketVolMul, cmSectorVolMul, cmStressLevel, decayCmStress } from './commodityShock';
 import { CM_BY_TARGET, CM_KEYS, Y_BY_TARGET, cmExposure, cmMoveSinceOpen, ensureOpexPlan, futValues, indexWeighted, opexEffect, rateSens, stepFutures, unoCurve, yMoveSinceOpen, type CmKey, type FutKey, type YKey } from './futures';
+import { ensureOptions, gammaVolMul, settleOptions, stepOptions } from './options';
 import type { Bar, CommodityState, DailyBar, Impulse, MarketState, NewsItem, Post } from './types';
 
 export interface HaltEvent {
@@ -194,6 +195,7 @@ export function simulateBar(state: MarketState, ctx: StaticCtx, bar: number, opt
   }
   if (rawSession !== 'closed' && si.tradingDay !== state.tradingDay) {
     startTradingDay(state, si.tradingDay!);
+    settleOptions(state, ctx, t0);
   }
   const cbClosed = rawSession === 'regular' && state.cb.closedForDay && state.cb.day === si.tradingDay;
   const session: Session = cbClosed ? 'closed' : rawSession;
@@ -292,7 +294,9 @@ export function simulateBar(state: MarketState, ctx: StaticCtx, bar: number, opt
   for (let i = 0; i < N; i++) lnOpen[i] = state.stocks[i].lnP;
   // 정규장 안에서도 개장 후 1시간이 가장 출렁이고 점심 무렵 잠잠하다 (하루 전체 분산은 그대로)
   // 옵션 만기: 만기 주·만기일·다음 월요일의 분산과 거래량 배수
-  const opex = opexEffect(ensureOpexPlan(state, t0), t0, si);
+  const opexPlan = ensureOpexPlan(state, t0);
+  const opex = opexEffect(opexPlan, t0, si);
+  const options = ensureOptions(state, ctx, t0);
   const varfrac = barVarFraction(session) * (session === 'regular' ? intradayVolShape((t0 - si.start) / MIN, (si.end - si.start) / MIN) : 1) * opex.v;
   if (stocksOpen) {
     const dt = 1 / OPEN_BARS_PER_YEAR;
@@ -326,11 +330,11 @@ export function simulateBar(state: MarketState, ctx: StaticCtx, bar: number, opt
       // 국채 금리: 10년물이 오르면 할인율이 올라 성장주부터 빠진다. 금융은 장단기 차이가 벌어지면 웃는다
       if (cY) comm += RATE_SENS[i].d10 * cY.US10Y + RATE_SENS[i].curve * (cY.US10Y - cY.US2Y);
       const thin = session === 'regular' ? 1 : 1.15;
+      // 옵션 딜러의 헤지 재조정: 숏 감마면 움직임이 커지고 롱 감마면 작아진다
+      const gm = session === 'regular' ? gammaVolMul(options.s[i], opex.v !== 1) : 1;
       const r =
-        ctx.beta[i] * M +
-        sec +
+        gm * (ctx.beta[i] * M + sec + ctx.idio[i] * IDIO_NOISE * (1 + (s.earnVol ?? 0)) * thin * Math.sqrt(varfrac) * irng.t4()) +
         comm +
-        ctx.idio[i] * IDIO_NOISE * (1 + (s.earnVol ?? 0)) * thin * Math.sqrt(varfrac) * irng.t4() +
         rN +
         ctx.kappa[i] * (s.lnV - s.lnP) * dt;
       s.lnV += (ctx.growth[i] + reg.eps) * dt;
@@ -339,6 +343,9 @@ export function simulateBar(state: MarketState, ctx: StaticCtx, bar: number, opt
       rBar[i] = r;
     }
   }
+
+  // ── F2. 개별 종목 옵션 (정규장만). 딜러 헤지가 만드는 주가 충격은 다음 바부터 들어간다
+  if (session === 'regular') stepOptions(nctx, ctx, si, rBar, rNews, opex.v !== 1 ? opexPlan : null);
 
   // ── G. 틱 ──
   const dayVolStart = new Float64Array(N);
@@ -597,7 +604,7 @@ export function simulateBar(state: MarketState, ctx: StaticCtx, bar: number, opt
     const recent = [...(opts.recentNews ?? []), ...items].filter((n) => {
       if (seenIds.has(n.id)) return false;
       seenIds.add(n.id);
-      return n.time > t0 - 3 * 60 * MIN && n.time <= t1 && (n.category !== 'market' || /동시 만기|옵션 만기|감마|단일가|롤오버/.test(n.headline));
+      return n.time > t0 - 3 * 60 * MIN && n.time <= t1 && (n.category !== 'market' || /동시 만기|옵션 만기|콜옵션|풋옵션|감마|단일가|롤오버/.test(n.headline));
     });
     posts = generatePosts({ state, bar, t0, session, recentNews: recent, activity });
   }

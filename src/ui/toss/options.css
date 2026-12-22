@@ -1,0 +1,478 @@
+/* 종목 화면 옵션 탭: 콜 = 빨강, 풋 = 파랑 */
+.options {
+  --num: 72px;
+}
+.op-sum h3 {
+  margin: 2px 0 16px;
+  font-size: 24px;
+  font-weight: 700;
+  letter-spacing: -0.03em;
+}
+.op-sum > p {
+  margin: 0;
+  font-size: 14px;
+}
+.op-split {
+  display: flex;
+  gap: 2px;
+  height: 14px;
+}
+.op-split i {
+  flex-basis: 0;
+  border-radius: 4px;
+}
+.toss .options i.call,
+.toss .options rect.call {
+  background: var(--t-up);
+  fill: var(--t-up);
+}
+.toss .options i.put,
+.toss .options rect.put {
+  background: var(--t-down);
+  fill: var(--t-down);
+}
+.op-split-num {
+  display: flex;
+  justify-content: space-between;
+  gap: 8px;
+  margin-top: 8px;
+  font-size: 14px;
+}
+.op-split-num b {
+  font-size: 16px;
+}
+.toss .options i.dot {
+  display: inline-block;
+  width: 9px;
+  height: 9px;
+  border-radius: 3px;
+  margin: 0 5px 0 0;
+  box-shadow: none;
+}
+.options .ts-table th {
+  background: none;
+}
+.toss .op-split-num i.dot.put {
+  margin: 0 0 0 5px;
+}
+.op-legend {
+  font-size: 13px;
+  font-weight: 500;
+  color: var(--t-sub);
+  white-space: nowrap;
+}
+.toss .op-legend i.dot:not(:first-child) {
+  margin-left: 12px;
+}
+.op-stats {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 10px;
+  margin: 20px 0 0;
+}
+.op-stats.two {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+.op-stats > div {
+  background: var(--t-fill);
+  border-radius: 14px;
+  padding: 14px 16px;
+}
+.op-stats dt {
+  font-size: 13px;
+  color: var(--t-sub);
+}
+.op-stats dd {
+  margin: 2px 0;
+  font-size: 20px;
+  font-weight: 700;
+}
+.op-stats span {
+  display: block;
+  font-size: 12.5px;
+  line-height: 1.4;
+}
+.op-exps {
+  display: flex;
+  gap: 8px;
+  margin: 24px 0 0;
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+.op-exps button {
+  flex: none;
+  padding: 9px 14px;
+  border-radius: 999px;
+  background: var(--t-fill);
+  color: var(--t-text2);
+  font-size: 14px;
+  font-weight: 600;
+}
+.op-exps button.on {
+  background: var(--t-text);
+  color: var(--t-bg);
+}
+.op-exps small {
+  margin-left: 5px;
+  font-size: 11.5px;
+  font-weight: 500;
+  opacity: 0.7;
+}
+.options .op-lead {
+  margin: -4px 0 14px;
+  font-size: 15px;
+  color: var(--t-text2);
+}
+.options .op-foot {
+  margin: 12px 0 0;
+  font-size: 13px;
+}
+.op-kv {
+  margin-top: 16px;
+}
+
+/* 행사가 사다리 */
+.op-row {
+  display: grid;
+  grid-template-columns: 1fr 76px 1fr;
+  align-items: center;
+  height: 32px;
+  border-radius: 8px;
+}
+.op-row.slim {
+  height: 28px;
+}
+.op-row:hover {
+  background: var(--t-fill);
+}
+.op-q {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  height: 100%;
+  min-width: 0;
+}
+.op-q.put {
+  justify-content: flex-end;
+}
+.op-q i {
+  height: 16px;
+  min-width: 2px;
+  flex: none;
+}
+.op-q.put i {
+  border-radius: 4px 0 0 4px;
+  background: var(--t-down);
+}
+.op-q.call i {
+  border-radius: 0 4px 4px 0;
+  background: var(--t-up);
+}
+.op-q i.neg {
+  opacity: 0.35;
+}
+.op-q b {
+  font-size: 12.5px;
+  font-weight: 500;
+  color: var(--t-sub);
+  white-space: nowrap;
+}
+.op-k {
+  text-align: center;
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--t-text2);
+}
+.op-k.wall {
+  background: var(--t-fill2);
+  border-radius: 7px;
+  color: var(--t-text);
+  font-weight: 800;
+  margin: 0 6px;
+  padding: 2px 0;
+}
+.op-now {
+  position: relative;
+  display: flex;
+  justify-content: center;
+  margin: 3px 0;
+}
+.op-now::before {
+  content: '';
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: 50%;
+  border-top: 1.5px dashed var(--t-faint);
+}
+.op-now span {
+  position: relative;
+  padding: 3px 12px;
+  border-radius: 999px;
+  background: var(--t-text);
+  color: var(--t-bg);
+  font-size: 12.5px;
+  font-weight: 700;
+}
+.op-gex {
+  margin-top: 18px;
+}
+.op-gex-head {
+  display: grid;
+  grid-template-columns: 1fr auto 1fr;
+  gap: 8px;
+  font-size: 12.5px;
+  margin-bottom: 6px;
+}
+.op-gex-head span:nth-child(2) {
+  text-align: center;
+}
+.op-gex-head span:last-child {
+  text-align: right;
+}
+/* 감마는 콜·풋이 아니라 크기라서 색을 따로 쓴다 */
+.op-q i.neg-g {
+  background: #ff9f0a;
+  min-width: 0;
+}
+.op-q i.pos-g {
+  background: #12a594;
+  min-width: 0;
+}
+
+/* 시간대 */
+.op-time-head {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 14px;
+  min-height: 24px;
+  font-size: 13.5px;
+}
+.op-time svg {
+  display: block;
+  touch-action: pan-y;
+  overflow: visible;
+}
+.op-time text {
+  fill: var(--t-sub);
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+}
+.op-px {
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 2;
+  stroke-linejoin: round;
+  stroke-linecap: round;
+}
+.op-crowd {
+  fill: var(--t-fill);
+}
+.op-base {
+  stroke: var(--t-line);
+}
+.op-cross {
+  stroke: var(--t-faint);
+}
+.op-dot {
+  fill: var(--t-text);
+  stroke: var(--t-bg);
+  stroke-width: 2;
+}
+
+/* 큰 거래 */
+.op-prints {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+.op-prints li {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 12px 0;
+  border-bottom: 1px solid var(--t-sep);
+}
+.op-tag {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 38px;
+  height: 38px;
+  border-radius: 12px;
+  font-size: 14px;
+  font-weight: 700;
+}
+.op-tag.call {
+  background: rgba(240, 68, 82, 0.12);
+  color: var(--t-up);
+}
+.op-tag.put {
+  background: rgba(49, 130, 246, 0.12);
+  color: var(--t-down);
+}
+.op-pm {
+  flex: 1;
+  min-width: 0;
+}
+.op-pm b,
+.op-pr b {
+  display: block;
+  font-size: 15.5px;
+  font-weight: 600;
+}
+.op-pm span,
+.op-pr span {
+  font-size: 13px;
+}
+.op-pr {
+  flex: none;
+  text-align: right;
+}
+.op-pr em {
+  font-style: normal;
+  color: var(--t-text2);
+  font-weight: 600;
+}
+.options .op-more {
+  width: 100%;
+  margin-top: 12px;
+  padding: 12px;
+  border-radius: 12px;
+  background: var(--t-fill);
+  color: var(--t-text2);
+  font-size: 14.5px;
+  font-weight: 600;
+}
+
+/* 변동성 */
+.op-rank {
+  margin: 4px 0 18px;
+}
+.op-rank-bar {
+  position: relative;
+  height: 8px;
+  border-radius: 4px;
+  background: linear-gradient(90deg, var(--t-fill2), var(--t-faint));
+}
+.op-rank-bar i {
+  position: absolute;
+  top: -4px;
+  width: 6px;
+  height: 16px;
+  border-radius: 3px;
+  background: var(--t-text);
+  box-shadow: 0 0 0 2px var(--t-bg);
+  transform: translateX(-50%);
+}
+.op-scroll {
+  overflow-x: auto;
+}
+.op-scroll table {
+  white-space: nowrap;
+}
+.op-scroll th,
+.op-scroll td {
+  padding-left: 8px;
+  padding-right: 8px;
+}
+.op-earn {
+  margin-left: 6px;
+  padding: 2px 6px;
+  border-radius: 6px;
+  background: rgba(255, 170, 0, 0.14);
+  color: #c77700;
+  font-style: normal;
+  font-size: 12px;
+  font-weight: 600;
+}
+.toss.dark .op-earn {
+  color: #ffb340;
+}
+.op-chain .op-side th {
+  text-align: left;
+  border-bottom: 0;
+  font-weight: 600;
+  color: var(--t-text2);
+}
+.op-chain .op-side th:last-child {
+  text-align: right;
+}
+.op-chain th:first-child,
+.op-chain td:first-child {
+  text-align: right;
+}
+.op-chain .mid {
+  text-align: center;
+}
+.op-chain .mid small {
+  display: block;
+  font-size: 11.5px;
+  line-height: 1.2;
+}
+.op-chain td.itm-c {
+  background: rgba(240, 68, 82, 0.07);
+}
+.op-chain td.itm-p {
+  background: rgba(49, 130, 246, 0.07);
+}
+.op-word {
+  border-bottom: 1px solid var(--t-sep);
+}
+.op-word summary {
+  padding: 13px 0;
+  font-size: 15.5px;
+  font-weight: 600;
+  cursor: pointer;
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+}
+.op-word summary::-webkit-details-marker {
+  display: none;
+}
+.op-word summary::after {
+  content: '';
+  width: 8px;
+  height: 8px;
+  margin-right: 4px;
+  border-right: 2px solid var(--t-faint);
+  border-bottom: 2px solid var(--t-faint);
+  transform: rotate(45deg);
+}
+.op-word[open] summary::after {
+  transform: rotate(-135deg);
+}
+.op-word p {
+  margin: 0 0 14px;
+  font-size: 14.5px;
+  color: var(--t-text2);
+}
+@media (max-width: 640px) {
+  .op-stats {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .op-stats > div {
+    padding: 12px;
+  }
+  .op-stats dd {
+    font-size: 18px;
+  }
+  .op-row {
+    grid-template-columns: 1fr 62px 1fr;
+  }
+  .options {
+    --num: 58px;
+  }
+  .options .op-kv {
+    grid-template-columns: auto 1fr;
+  }
+  .op-scroll .ts-table {
+    font-size: 13.5px;
+  }
+  .op-scroll th,
+  .op-scroll td {
+    padding-left: 5px;
+    padding-right: 5px;
+  }
+}

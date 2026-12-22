@@ -7,6 +7,8 @@ import { COMPANIES } from '../src/engine/data/companies';
 
 const YEARS = Number(process.argv[2] ?? 10);
 const SEEDS = Number(process.argv[3] ?? 3);
+/** 시작 시드 번호 (여러 프로세스로 나눠 돌릴 때) */
+const FROM = Number(process.argv[4] ?? 0);
 const kst = (s: string) => Date.parse(s + '+09:00');
 
 function run(seed: number, years: number) {
@@ -70,7 +72,7 @@ function run(seed: number, years: number) {
 
 
 const rows: { cagr: number; vol: number; mdd: number; corrections: number; bears: number }[] = [];
-for (let s = 0; s < SEEDS; s++) {
+for (let s = FROM; s < FROM + SEEDS; s++) {
   const r = run(1000 + s * 17, YEARS);
   rows.push(r);
   const regs = Object.entries(r.regimeBars).map(([k, v]) => `${k} ${((v / r.bars) * 100).toFixed(0)}%`).join(' ');
