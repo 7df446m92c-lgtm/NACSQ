@@ -67,8 +67,8 @@ describe('실적 발표 숫자', () => {
       const call = earningsCallScript(state.seed, ev, rep).map((l) => l.text).join('\n');
       expect(text).not.toMatch(/NaN|undefined|Infinity/);
       shapes.add(st.blocks.join() + st.items.join() + st.guide);
-      // 성장주·적자 회사에는 주주환원이 없다
-      if (st.stage === 'growth' || st.stage === 'loss') {
+      // 적자 회사와 전부 재투자하는 성장주에는 주주환원이 없다
+      if ((st.stage === 'growth' && !st.ret) || st.stage === 'loss') {
         expect(secs.some((s) => s.title === '주주환원'), t).toBe(false);
         expect(rep.dps ?? rep.bought + rep.buyback, t).toBe(0);
         expect(call, t).not.toMatch(/자사주는 .*매입했습니다|분기 배당은/);
@@ -78,6 +78,16 @@ describe('실적 발표 숫자', () => {
         expect(call, t).toMatch(/흑자/);
       }
       if (!st.dividend) expect(rep.dps, t).toBeUndefined();
+      // 흑자 성장주의 환원은 정한 방식대로만 나온다
+      const ret = secs.find((s) => s.title === '주주환원')?.lines.join('\n') ?? '';
+      if (st.ret) expect(st.stage, t).toBe('growth');
+      if (st.ret === 'token' || st.ret === 'flex') expect(ret, t).toMatch(/분기 배당/);
+      if (st.ret === 'lumpy' || st.ret === 'offset') expect(ret, t).not.toMatch(/배당/);
+      if (st.ret === 'semi') expect(ret.includes('반기 배당'), t).toBe(rep.q.endsWith('4Q'));
+      if (st.ret === 'special') {
+        expect(ret.includes('특별배당'), t).toBe(!!rep.special);
+        if (rep.special) expect(rep.q.endsWith('4Q') && rep.cur.eps >= rep.cons.eps, t).toBe(true);
+      }
       if (st.guide === 'none') expect(text + call, t).not.toMatch(/분기 가이던스\n|범위로 봅니다/);
     }
     expect(shapes.size).toBeGreaterThan(20);

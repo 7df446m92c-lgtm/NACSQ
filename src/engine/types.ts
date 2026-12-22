@@ -211,6 +211,10 @@ export interface EarnReport {
   bought: number;
   /** 분기 배당 [이번, 직전] (NUD). 배당이 없는 회사는 없다 */
   dps?: [number, number];
+  /** 반기 배당 회사: 이번 발표에서 배당을 정했으면 pay, 아니면 skip */
+  half?: 'pay' | 'skip';
+  /** 특별배당 (주당 NUD) */
+  special?: number;
   /** 적자 회사: 보유 현금, 이번 분기 조달액, 지금 속도로 버틸 수 있는 달 수 (현금이 늘고 있으면 0) */
   cash?: { have: number; raised: number; months: number };
 }

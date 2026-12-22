@@ -2,6 +2,7 @@
 import { PROFILES } from '../../engine/data/profiles';
 import { useEffect, useMemo, useState } from 'react';
 import { COMPANIES, SECTORS, TICKER_INDEX } from '../../engine/data/companies';
+import { EARN_STYLE } from '../../engine/data/earningsStyle';
 import { RELATIONS, type RelType } from '../../engine/data/world';
 import { upcomingFor } from '../../engine/events';
 import type { Quote } from '../../engine/engine';
@@ -88,7 +89,10 @@ export function StockInfo({ eng, q, news, open }: { eng: EngineView; q: Quote; n
   }, [f, pastEarn, upcoming, shares]);
   // 발표한 분기 배당이 있으면 그 금액으로
   const paid = pastEarn[0]?.report?.dps;
-  const dps = paid ? paid[0] * 4 : f.dps;
+  const dps = paid ? paid[0] * (pastEarn[0].report!.half ? 2 : 4) : f.dps;
+  const special = pastEarn[0]?.report?.special;
+  const style = EARN_STYLE[q.ticker];
+  const bought = pastEarn[0]?.report?.bought;
   const ttm = (k: 'revenue' | 'op' | 'net') => qs.slice(-4).reduce((s, v) => s + v[k], 0);
   // 실적을 한 번이라도 발표했으면 투자 지표도 그 숫자로
   const told = pastEarn.some((n) => n.report);
@@ -154,10 +158,13 @@ export function StockInfo({ eng, q, news, open }: { eng: EngineView; q: Quote; n
               <Row k="BPS" v={`${price(f.bps)} NUD`} />
               <Row k="ROE" v={pct(roe, 1)} />
             </Group>
-            <Group title="배당">
+            <Group title="주주환원">
               <Row k="배당수익률" v={dps > 0 ? pct(dps / q.price, 2) : '배당 없음'} />
               <Row k="주당 배당금" v={dps > 0 ? `${price(dps)} NUD` : '—'} />
-              <Row k="배당성향" v={dps > 0 ? pct(dps / eps, 0) : '—'} />
+              <Row k="배당성향" v={dps > 0 ? pct(dps / eps, dps / eps < 0.1 ? 1 : 0) : '—'} />
+              {dps > 0 && <Row k="배당 주기" v={style?.ret === 'semi' ? '반기' : '분기'} />}
+              {special ? <Row k="특별배당" v={`${price(special)} NUD`} hint="1회성" /> : null}
+              <Row k="자사주 매입" v={!style?.buyback ? '없음' : bought === undefined ? '실적 발표 때 공개' : bought ? big(bought * 1e8) : '최근 분기 없음'} />
             </Group>
             <Group title="재무 건전성">
               <Row k="영업이익률" v={pct(opMargin, 1)} />

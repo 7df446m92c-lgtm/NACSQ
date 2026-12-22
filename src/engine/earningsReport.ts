@@ -171,16 +171,24 @@ export function buildReport(state: MarketState, ev: CalEvent): EarnReport {
   };
 
   // 주주환원: 자사주를 사는 회사만, 배당을 주는 회사만
-  const buyback = st.buyback && p.zHead > -0.5 && x.chance(0.45) ? Math.max(1, Math.round((cur.ocf * x.range(0.8, 2.2)) / 10) * 10) : 0;
-  const bought = st.buyback && (p.zHead > -1.5 || x.chance(0.5)) ? Math.max(1, Math.round(cur.ocf * x.range(0.12, 0.3))) : 0;
+  const more = st.buyback && st.ret !== 'offset' && p.zHead > -0.5 && x.chance(0.45) ? Math.max(1, Math.round((cur.ocf * x.range(0.8, 2.2)) / 10) * 10) : 0;
+  // 성장주는 방식에 따라 다르다: flex는 투자가 계획보다 몰린 분기에 멈추고, lumpy는 사는 분기에 크게 산다
+  const buys =
+    st.ret === 'flex' ? cur.capex <= consFig.capex * 1.03 : st.ret === 'lumpy' ? x.chance(0.6) : st.ret === 'offset' ? true : p.zHead > -1.5 || x.chance(0.5);
+  const [lo, hi] = st.ret === 'lumpy' ? [0.45, 1] : st.ret === 'offset' ? [0.06, 0.14] : [0.12, 0.3];
+  const bought = st.buyback && buys ? Math.max(1, Math.round(cur.ocf * x.range(lo, hi))) : 0;
+  // 쉬는 분기에 한도만 늘리면 앞뒤가 안 맞는다
+  const buyback = st.ret && !bought ? 0 : more;
   const last = state.earnLast?.[t];
   const rep: EarnReport = { q, t, cur, yoy, prev, cons: consFig, segs, guide, buyback, bought };
+  const s = state.stocks[TICKER_INDEX[t]];
+  if (st.ret === 'special' && q.endsWith('4Q') && cur.eps >= consFig.eps && x.chance(0.5)) rep.special = Math.max(0.01, r2((s.prevClose || s.display) * x.range(0.01, 0.02)));
   if (st.dividend) {
-    const s = state.stocks[TICKER_INDEX[t]];
-    const before = last?.dps?.[0] ?? Math.max(0.01, r2(((s.prevClose || s.display) * st.dividend) / 4));
+    const before = last?.dps?.[0] ?? Math.max(0.01, r2(((s.prevClose || s.display) * st.dividend) / (st.ret === 'semi' ? 2 : 4)));
     // 배당은 한 해에 한 번, 4분기 발표 때만 올린다
     const raise = q.endsWith('4Q') && p.zHead > -0.5 ? Math.max(0.01, r2(before * (0.02 + c.growth * 0.5))) : 0;
     rep.dps = [r2(before + raise), before];
+    if (st.ret === 'semi') rep.half = /[24]Q$/.test(q) ? 'pay' : 'skip';
   }
   if (loss) {
     const flow = cur.ocf - cur.capex;
@@ -288,9 +296,13 @@ function guideLines(rep: EarnReport): string[] {
 
 function returnLines(rep: EarnReport): string[] {
   const out: string[] = [];
-  if (rep.dps) out.push(rep.dps[0] > rep.dps[1] ? `분기 배당을 주당 ${epsText(rep.dps[1])}에서 ${epsText(rep.dps[0])}로 인상` : `분기 배당 주당 ${epsText(rep.dps[0])} (직전 분기와 동일)`);
+  const st = EARN_STYLE[rep.t];
+  const [every, last] = rep.half ? ['반기 배당', '직전 반기'] : ['분기 배당', '직전 분기'];
+  if (rep.dps && rep.half !== 'skip') out.push(rep.dps[0] > rep.dps[1] ? `${every}을 주당 ${epsText(rep.dps[1])}에서 ${epsText(rep.dps[0])}로 인상` : `${every} 주당 ${epsText(rep.dps[0])} (${last}와 동일)`);
+  if (rep.special) out.push(`특별배당 주당 ${epsText(rep.special)} (1회성)`);
   if (rep.buyback) out.push(`기존 자사주 매입 프로그램 규모를 ${amount(rep.buyback)} 추가 확대`);
-  if (rep.bought) out.push(`이번 분기 자사주 ${amount(rep.bought)} 매입`);
+  if (rep.bought) out.push(`이번 분기 자사주 ${amount(rep.bought)} 매입${st.ret === 'offset' ? ' (직원 주식 보상으로 늘어난 주식 상쇄)' : ''}`);
+  else if (st.ret === 'flex' || st.ret === 'lumpy') out.push('이번 분기 자사주 매입 없음');
   return out;
 }
 

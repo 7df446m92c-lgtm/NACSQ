@@ -5,7 +5,7 @@
 import { CEOS } from './data/communityTalk';
 import { COMPANIES, TICKER_INDEX } from './data/companies';
 import { EARN_INFO } from './data/earningsData';
-import { EARN_STYLE } from './data/earningsStyle';
+import { EARN_STYLE, type GrowthReturn } from './data/earningsStyle';
 import { shortName } from './data/nicknames';
 import { earningsPlan, type EarnPlan } from './earningsCall';
 import { amount, change, epsText, fcf, guideKpi, guideOp, kpiText, opMargin, quarterKo } from './earningsReport';
@@ -198,8 +198,12 @@ export function earningsCallScript(seed: number, ev: CalEvent, rep: EarnReport):
     if (has('fcf')) money.push(`잉여현금흐름은 ${amount(fcf(cur))}였습니다.`);
     if (st.stage === 'growth' || has('capex')) money.push(`설비투자에는 ${amount(cur.capex)}를 썼습니다.`);
   }
-  if (rep.dps) money.push(rep.dps[0] > rep.dps[1] ? `분기 배당은 주당 ${epsText(rep.dps[0])}로 올립니다.` : `분기 배당은 주당 ${epsText(rep.dps[0])}로 유지합니다.`);
+  if (rep.half === 'skip') money.push('배당은 반기마다 정하기 때문에 이번 발표에는 없습니다.');
+  else if (rep.dps) money.push(`${rep.half ? '반기' : '분기'} 배당은 주당 ${epsText(rep.dps[0])}로 ${rep.dps[0] > rep.dps[1] ? '올립니다' : '유지합니다'}.`);
+  if (rep.special) money.push(`이사회는 주당 ${epsText(rep.special)}의 특별배당을 승인했습니다. 올해에 한한 결정입니다.`);
   if (rep.bought) money.push(`자사주는 ${amount(rep.bought)}를 매입했습니다.`);
+  else if (st.ret === 'flex') money.push('설비투자가 계획보다 많았던 분기라 자사주는 사지 않았습니다.');
+  else if (st.ret === 'lumpy') money.push('이번 분기에는 자사주를 사지 않았습니다.');
   if (rep.buyback) money.push(`이사회는 매입 한도를 ${amount(rep.buyback)} 더 늘리기로 했습니다.`);
   cfo(f0 + 3, `${cur.eps < 0 ? '조정 주당순손실은' : '조정 주당순이익은'} ${epsText(Math.abs(cur.eps))}로 ${cur.eps < 0 ? (good ? '시장 예상보다 적었습니다' : '시장 예상보다 컸습니다') : versus(cur.eps, cons.eps)}. ${money.join(' ')}`.trim());
   const midRev = (guide.rev[0] + guide.rev[1]) / 2;
@@ -239,7 +243,16 @@ export function earningsCallScript(seed: number, ev: CalEvent, rep: EarnReport):
     loss: ['주주환원을 말씀드릴 단계는 아닙니다. 흑자로 돌아설 때까지 현금을 아껴 쓰는 것이 먼저입니다.', '비용 계획을 다시 짜고 있습니다. 새 사업보다 현금을 지키는 쪽에 무게를 두겠습니다.'],
     public: ['자본 배분 방침에는 변화가 없습니다. 바뀌는 것이 있으면 공시로 알려 드리겠습니다.', '지출은 분기마다 다시 점검하겠습니다. 바뀌는 것이 있으면 공시로 알려 드리겠습니다.'],
   };
-  cfo(guideMin + 1.6, plan[st.stage][out < 0 ? 1 : 0]);
+  // 흑자 성장주는 환원 방식마다 설명이 다르다
+  const growPlan: Record<GrowthReturn, [string, string]> = {
+    token: ['번 돈은 먼저 연구개발과 생산 능력에 씁니다. 그러고 남는 현금은 자사주로 돌려드리고, 배당은 작게 유지하겠습니다.', '투자가 먼저라는 순서는 그대로입니다. 배당은 작게 유지하고, 자사주는 현금흐름을 보면서 사겠습니다.'],
+    flex: ['배당은 꾸준히 드리고, 자사주는 투자 규모에 맞춰 조절합니다. 투자가 몰리는 분기에는 쉬어 갈 수 있습니다.', '배당은 유지합니다. 자사주는 투자 부담이 줄어들 때까지 천천히 사겠습니다.'],
+    lumpy: ['정기 배당은 계획하고 있지 않습니다. 현금이 투자에 필요한 양을 넘으면 자사주를 삽니다. 분기마다 같은 금액을 사지는 않습니다.', '정기 배당은 계획하고 있지 않습니다. 자사주도 현금을 충분히 남겨 둔 다음에 결정하겠습니다.'],
+    offset: ['배당은 없습니다. 자사주는 직원 보상으로 늘어난 주식만큼만 삽니다. 나머지는 사업에 씁니다.', '배당은 없습니다. 자사주는 주식 수가 늘지 않을 만큼만 삽니다.'],
+    semi: ['배당은 크지 않지만 반기마다 꾸준히 드립니다. 나머지 이익은 개발과 인수에 다시 넣겠습니다.', '배당은 그대로 지키겠습니다. 금액이 크지 않아 투자 계획에 부담을 주지 않습니다.'],
+    special: ['정기 배당은 두지 않습니다. 현금이 필요한 만큼을 넘게 쌓인 해에만 특별배당을 검토합니다.', '정기 배당은 두지 않습니다. 특별배당도 현금이 남는 해에만 검토합니다.'],
+  };
+  cfo(guideMin + 1.6, (st.ret ? growPlan[st.ret] : plan[st.stage])[out < 0 ? 1 : 0]);
   ceo(guideMin + 3, `감사합니다, ${ex.cfo}. ${good ? '좋은 분기를 만들어 준 직원들과 고객들께 감사드립니다.' : '어려운 분기에도 자리를 지켜 준 직원들께 감사드립니다.'} 이제 질문을 받겠습니다.`);
 
   // ── 질의응답: 톤이 말투로 드러난다 ──
@@ -301,7 +314,22 @@ export function earningsCallScript(seed: number, ev: CalEvent, rep: EarnReport):
       a: by3(`지금 현금으로 계획한 일을 할 수 있습니다. 주주 지분이 희석되는 방법은 생각하지 않고 있습니다.`, `당장 필요한 자금은 확보돼 있습니다. 조건이 좋으면 차입 한도를 미리 늘려 둘 수는 있습니다.`, `여러 방법을 열어 두고 있습니다. 결정되면 바로 공시하겠습니다.`),
       by: 'cfo',
     });
-  else if (st.buyback)
+  else if (st.ret) {
+    const ask: Record<GrowthReturn, [string, string, string, string]> = {
+      token: ['배당이 이익에 비해 아주 작습니다. 더 늘릴 생각은 없으신가요?', '이익이 늘면 배당도 함께 볼 수 있습니다. 다만 주주환원의 중심은 자사주입니다.', '지금은 자사주가 더 알맞은 방법이라고 봅니다. 배당은 해마다 한 번 이사회에서 정합니다.', '당장은 늘릴 계획이 없습니다. 투자에 필요한 현금을 먼저 챙기겠습니다.'],
+      flex: rep.bought
+        ? ['투자가 더 늘어나면 자사주 매입을 멈출 수도 있나요?', '지금 현금흐름이면 둘 다 할 수 있습니다. 배당은 어떤 경우에도 이어 가겠습니다.', '그럴 수 있습니다. 투자가 먼저고, 자사주는 그다음입니다.', '가능성을 열어 두고 있습니다. 투자 계획을 다시 보고 있어서 매입 속도도 함께 정하겠습니다.']
+        : ['이번 분기에 자사주를 사지 않으셨는데, 언제 다시 시작하시나요?', '투자가 계획대로 돌아오면 바로 다시 시작할 수 있습니다. 매입 한도는 그대로 있습니다.', '투자 일정에 달려 있습니다. 분기마다 다시 판단하겠습니다.', '아직 날짜를 말씀드리기는 어렵습니다. 당분간은 투자가 먼저입니다.'],
+      lumpy: ['자사주를 사는 분기와 쉬는 분기가 있는데, 기준이 무엇인가요?', '현금이 투자에 필요한 양을 넘으면 삽니다. 지금은 여유가 있습니다.', '정해진 일정은 없습니다. 현금과 투자 계획을 함께 보고 정합니다.', '지금은 현금을 넉넉히 두는 쪽입니다. 규제 일정이 분명해지면 다시 보겠습니다.'],
+      offset: ['주식 보상으로 늘어나는 주식은 자사주로 모두 상쇄되나요?', '네, 지금 규모면 충분합니다. 주식 수는 조금씩 줄어들 수도 있습니다.', '대체로 그렇습니다. 분기마다 조금씩 차이는 있습니다.', '전부는 아닙니다. 보상 규모부터 조절하겠습니다.'],
+      semi: ['성장 투자를 하면서 배당까지 하는 이유가 있나요?', '꾸준히 돈을 벌고 있다는 약속입니다. 금액이 작아서 투자를 줄일 필요도 없습니다.', '금액이 크지 않습니다. 오래 함께하는 주주께 드리는 약속으로 봐 주시면 됩니다.', '부담되는 금액은 아닙니다. 다만 올리는 속도는 조절할 수 있습니다.'],
+      special: rep.special
+        ? ['특별배당을 앞으로 해마다 기대해도 될까요?', '해마다 드린다고 약속하지는 않겠습니다. 현금이 다시 쌓이면 그때 검토하겠습니다.', '이번 한 번으로 봐 주십시오. 정기 배당으로 바꿀 계획은 없습니다.', '아닙니다. 다음 해에는 현금을 더 남겨 둘 생각입니다.']
+        : ['정기 배당을 시작할 계획은 없으신가요?', '없습니다. 다만 현금이 많이 쌓이면 연말에 특별배당을 검토할 수 있습니다.', '없습니다. 특별배당은 한 해 실적을 다 보고 정합니다.', '없습니다. 지금은 현금을 남겨 두는 편이 맞습니다.'],
+    };
+    const [x, hi, mid, lo] = ask[st.ret];
+    qa.push({ q: x, a: by3(hi, mid, lo), by: 'cfo' });
+  } else if (st.buyback)
     qa.push({
       q: rep.buyback ? `자사주 매입 한도를 ${amount(rep.buyback)} 늘리셨는데, 집행 속도는 어떻게 되나요?` : `자사주 매입과 투자 가운데 어디에 우선순위를 두고 계신가요?`,
       a: rep.buyback
