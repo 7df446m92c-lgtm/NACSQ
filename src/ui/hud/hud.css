@@ -2788,6 +2788,8 @@ body {
   color: #8e8e97;
 }
 .lg-list button,
+.lg-list select,
+.lg-bulk button,
 .lg-clear {
   font: inherit;
   font-size: 13px;
@@ -2798,6 +2800,43 @@ body {
   padding: 7px 11px;
   cursor: pointer;
   white-space: nowrap;
+}
+.lg-list select {
+  max-width: 150px;
+}
+.lg-bulk {
+  display: flex;
+  gap: 8px;
+  margin: 0 0 8px;
+}
+.lg-bulk button {
+  padding: 11px 16px;
+  font-size: 14px;
+}
+.lg-bulk .lg-main {
+  flex: 1;
+  font-weight: 700;
+  color: #ffffff;
+  background: #3182f6;
+}
+.lg-bulk .lg-main:disabled {
+  opacity: 0.6;
+}
+.lg-res {
+  font-size: 14px;
+  color: #f4f4f6;
+  background: rgba(158, 158, 168, 0.08);
+  border-radius: 12px;
+  padding: 12px 14px;
+  margin: 0 0 12px;
+}
+.lg-res p {
+  margin: 6px 0 0;
+  font-size: 13px;
+  color: #a3a3ab;
+}
+.lg-res .lg-list {
+  margin-top: 8px;
 }
 .lg-list .lg-reset {
   color: #a3a3ab;

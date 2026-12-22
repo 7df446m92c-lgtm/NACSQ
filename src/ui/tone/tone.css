@@ -1203,3 +1203,12 @@
   font-size: 14px;
   padding: 6px 12px;
 }
+
+/* 밝은 화면 자동 변환이 뒤집지 않게 고정: 직접 넣은 로고의 바탕과 파란 버튼 글씨는 늘 흰색 */
+:root[data-theme] .co-logo.co-img {
+  background: #ffffff;
+}
+:root[data-theme] .lg-bulk button.lg-main {
+  color: #ffffff;
+  background: #3182f6;
+}
