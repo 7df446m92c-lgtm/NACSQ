@@ -3,13 +3,14 @@
 
 import { shortName } from './data/nicknames';
 import { COMPANIES, N, TICKER_INDEX, idx } from './data/companies';
+import { SPOKES, fits, traitsOf } from './data/companyTraits';
 import { COMPANY_SPECIFIC, GENERIC_COMPANY, MACRO_NEWS, SECTOR_NEWS, type CompanyTemplate } from './data/newsTemplates';
 import type { Tag } from './data/world';
 import { BAR_MS, DAY, HOUR, MIN, etToUtc, etWall, ymdKey, type Session, type YMD } from './calendar';
 import { kernelFor, propagate } from './propagate';
 import { Rng, STREAM } from './rng';
 import { processScheduled } from './scheduled';
-import { stepPresident } from './president';
+import { josa, stepPresident } from './president';
 import { CM_TARGET, Y_TARGET, type CmKey } from './futures';
 import { processFuturesNews } from './futuresNews';
 import { bumpCmStress } from './commodityShock';
@@ -163,22 +164,26 @@ function mediaFor(home: string, certainty: NewsItem['certainty'], rng: Rng): str
   return '브리지스 카이랄 속보';
 }
 
-export const SPOKES: Record<string, string> = {
-  STRK: '페퍼 포츠 CEO', WYLT: '회사 대변인', KUAT: '오넨 쿠앗 3세 회장', ARSK: '하나코 아라사카', RDA: '파커 셀프리지',
-  BRAY: '엘리자베스 브레이', ANHM: '멜라니 휴 카바인 회장', MLTC: '도널드 런디', UMBR: '오즈웰 스펜서', SHRA: '루퍼스 신라 부사장',
-  CYDY: '마일스 다이슨 연구 책임자', WAYN: '루시우스 폭스 CEO', TYRL: '엘든 타이렐', LUCH: '회사 대변인', BIOT: '마르타 벨라스케스 CEO',
-  ARQB: '회사 대변인', ORCA: '이산 레예스 CEO', BALM: '회사 대변인', VISK: '시메트라', OMNC: '감독신탁 관리인',
-  BRGS: '다이하드맨 국장', KANG: '천웨이란 회장', DPHI: '토비아스 렌 CEO', VSKA: '카탸 볼스카야 CEO', OSCP: '노먼 오스본',
-  BLKM: '일라이 밴스 박사', TRAT: '아이린 오코너 CEO', APTS: '케이브 존슨', INGT: '존 해먼드', HELX: '회사 대변인',
-};
+export { SPOKES };
+
+const PAIR: Record<string, '이/가' | '을/를' | '와/과' | '은/는'> = { 이: '이/가', 가: '이/가', 을: '을/를', 를: '을/를', 와: '와/과', 과: '와/과', 은: '은/는', 는: '은/는' };
 
 function fill(tpl: string, i: number, rng: Rng): string {
   const c = COMPANIES[i];
+  const tr = traitsOf(c.ticker);
+  const v: Record<string, string> = { name: shortName(c.ticker, c.name), who: SPOKES[c.ticker] ?? '회사 대변인', item: tr.item, site: tr.site, client: tr.client, rival: tr.rival };
+  // 자리표 바로 뒤 조사는 받침에 맞게 ({who}는 → 회사 대변인은)
   return tpl
+    .replace(/\{(name|who|item|site|client|rival)\}(은|는|이|가|을|를|와|과)(?![가-힣])/g, (_, k: string, j: string) => josa(v[k], PAIR[j]))
     .replaceAll('{name}', shortName(c.ticker, c.name))
     .replaceAll('{t}', c.ticker)
     .replaceAll('{who}', SPOKES[c.ticker] ?? '회사 대변인')
     .replaceAll('{city}', c.home.split(',')[0])
+    .replaceAll('{item}', tr.item)
+    .replaceAll('{unit}', tr.unit)
+    .replaceAll('{site}', tr.site)
+    .replaceAll('{client}', tr.client)
+    .replaceAll('{rival}', tr.rival)
     .replaceAll('{n}', String(rng.int(2, 40) * (rng.chance(0.3) ? 10 : 1)));
 }
 
@@ -190,7 +195,7 @@ const poolCache = new Map<string, { pos: CompanyTemplate[]; neg: CompanyTemplate
 function poolOf(ticker: string) {
   let v = poolCache.get(ticker);
   if (!v) {
-    const all = [...GENERIC_COMPANY, ...(COMPANY_SPECIFIC[ticker] ?? []), ...(COMPANY_SPECIFIC[ticker] ?? [])];
+    const all = [...GENERIC_COMPANY.filter((t) => fits(ticker, t.need, t.avoid)), ...(COMPANY_SPECIFIC[ticker] ?? []), ...(COMPANY_SPECIFIC[ticker] ?? [])];
     const pos = all.filter((t) => t.sign > 0);
     const neg = all.filter((t) => t.sign < 0);
     const mean = (xs: CompanyTemplate[]) => xs.reduce((a, t) => a + (t.mag[0] + t.mag[1]) / 2, 0) / xs.length;

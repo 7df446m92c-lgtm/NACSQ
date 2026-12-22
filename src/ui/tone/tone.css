@@ -1074,12 +1074,11 @@
   }
   .dv-chart {
     margin-top: 16px;
-    border: 0;
-    padding: 12px 0 6px;
-    border-radius: 0;
+    padding: 18px 6px 6px;
+    border-radius: 20px;
   }
   .dv-chart-head {
-    padding: 0 6px;
+    padding: 0 12px;
   }
   .dv-chart-head h2 {
     font-size: 22px;
@@ -1091,7 +1090,7 @@
     font-size: 17px;
   }
   .dv-chart .rk-row {
-    padding: 10px 6px;
+    padding: 10px 10px;
   }
   :root[data-theme] .tm-panel,
   :root[data-theme] .hud-panel {

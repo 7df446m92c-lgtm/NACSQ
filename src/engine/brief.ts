@@ -251,7 +251,10 @@ export function buildBrief(pubDay: string, inp: BriefInput): Brief | null {
     { label: '금리·연합준비은행', items: uniq(names(weekEv.filter((e) => e.kind === 'rate' || e.kind === 'minutes'))) },
     { label: '대통령 일정', items: uniq(names(weekEv.filter((e) => e.kind === 'president'))) },
     { label: '정상회의', items: uniq(names(weekEv.filter((e) => e.kind === 'summit' && e.phase === 'open'))) },
-    { label: '원자재·기업 행사', items: uniq(names(weekEv.filter((e) => e.kind === 'commodity' || e.kind === 'company' || e.kind === 'conference'))) },
+    { label: '청문회·심사 결과', items: uniq(names(weekEv.filter((e) => e.kind === 'hearing' || e.kind === 'review'))) },
+    { label: '정부·의회', items: uniq(names(weekEv.filter((e) => e.kind === 'gov' && e.importance >= 2))) },
+    { label: '세계 일정', items: uniq(names(weekEv.filter((e) => e.kind === 'world'))) },
+    { label: '원자재·기업 행사', items: uniq(names(weekEv.filter((e) => e.kind === 'commodity' || e.kind === 'company' || e.kind === 'agm' || e.kind === 'conference'))) },
   ].filter((g) => g.items.length);
 
   // 요약 문단

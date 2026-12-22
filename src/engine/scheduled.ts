@@ -5,6 +5,8 @@
 import { shortName } from './data/nicknames';
 import { COMPANIES, N, TICKER_INDEX } from './data/companies';
 import { HOUR, DAY } from './calendar';
+import { CIVIC, FLAVOR, REVIEWS } from './data/calendarData';
+import { josa } from './president';
 import { MACRO, PREVIEW_LEAD, epsConsensus, eventRng, eventsBetween, macroConsensus, revenueConsensus, type CalEvent } from './events';
 import { addHeat, emit, type NewsContext } from './news';
 import { earningsPlan, guideWord, headLabel } from './earningsCall';
@@ -22,7 +24,16 @@ export function processScheduled(ctx: NewsContext, t0: number, t1: number): void
       if (p.guideAt >= t0 && p.guideAt < t1) earningsCallPart(ctx, ev, 'guide');
       if (p.qaAt >= t0 && p.qaAt < t1) earningsCallPart(ctx, ev, 'qa');
     }
-    const lead = ev.kind === 'earnings' ? PREVIEW_LEAD.earnings : ev.kind === 'rate' ? PREVIEW_LEAD.rate : ev.kind === 'macro' && ev.importance >= 2 ? PREVIEW_LEAD.macro : 0;
+    const lead =
+      ev.kind === 'earnings'
+        ? PREVIEW_LEAD.earnings
+        : ev.kind === 'rate'
+          ? PREVIEW_LEAD.rate
+          : ev.kind === 'macro' && ev.importance >= 2
+            ? PREVIEW_LEAD.macro
+            : ev.kind === 'hearing' || ev.kind === 'review' || (ev.kind === 'gov' && ev.importance >= 3) || (ev.kind === 'company' && ev.importance >= 3)
+              ? PREVIEW_LEAD.event
+              : 0;
     const pt = ev.time - lead;
     if (lead && pt >= t0 && pt < t1) preview(ctx, ev, pt);
     if (ev.time >= t0 && ev.time < t1) result(ctx, ev);
@@ -92,6 +103,30 @@ function preview(ctx: NewsContext, ev: CalEvent, time: number) {
       eventId: ev.id,
       eventPhase: 'preview',
     });
+    return;
+  }
+  if (ev.kind === 'hearing' || ev.kind === 'review' || ev.kind === 'company') {
+    const t = ev.tickers[0];
+    const c = COMPANIES[TICKER_INDEX[t]];
+    const nm = shortName(t, c.name);
+    const rv = REVIEWS[t];
+    const headline = ev.kind === 'hearing' ? `내일 ${ev.title.replace(' · ', '… ')}` : ev.kind === 'review' && rv ? `${rv.body}, 내일 ${nm} ${rv.what} 결정` : `내일 ${ev.title}`;
+    emit(ctx, {
+      time,
+      category: 'company',
+      source: 'NACSQ 일정',
+      headline,
+      body: ev.kind === 'hearing' ? `쟁점은 ${ev.detail}. 위원회는 증인 출석과 자료 제출을 함께 요구했다.` : ev.kind === 'review' ? `${josa(nm, '이/가')} 신청한 건으로, 결정 내용은 당국 발표 직후 공개된다.` : `${ev.detail}.`,
+      certainty: '공식',
+      importance: 1,
+      heat: { [t]: 0.6 },
+      eventId: ev.id,
+      eventPhase: 'preview',
+    });
+    return;
+  }
+  if (ev.kind === 'gov') {
+    emit(ctx, { time, category: 'macro', source: '연합 정책 캘린더', headline: `내일 ${ev.title}`, body: `${ev.detail}.`, certainty: '공식', importance: 1, eventId: ev.id, eventPhase: 'preview' });
   }
 }
 
@@ -309,26 +344,127 @@ function minutesResult(ctx: NewsContext, ev: CalEvent) {
   });
 }
 
+/** 결과 단계: z가 크면 좋은 결과, 작으면 나쁜 결과 */
+function band(z: number): 'good' | 'mid' | 'bad' {
+  return z > 0.45 ? 'good' : z < -0.45 ? 'bad' : 'mid';
+}
+
+/** 기업 행사·주주총회·청문회·심사 결과. 행사 성격(flavor)마다 결과 문구와 충격 크기가 다르다 */
 function companyEventResult(ctx: NewsContext, ev: CalEvent) {
   const t = ev.tickers[0];
   const i = TICKER_INDEX[t];
   const c = COMPANIES[i];
   const r = eventRng(ctx.state.seed, ev.id);
-  const z = r.t4();
-  const sig = 0.03 * Math.pow(c.idio / 0.25, 0.7);
+  const f = FLAVOR[ev.flavor ?? 'expo'];
+  const z = r.t4() + f.bias;
+  const sig = 0.03 * f.sigma * Math.pow(c.idio / 0.25, 0.7);
   const A = Math.max(-0.2, Math.min(0.22, z * sig)) - 0.5 * sig * sig;
-  const reaction = z > 1.5 ? '신제품·신사업 대거 공개' : z > 0.4 ? '신제품 공개' : z > -0.4 ? '기존 로드맵 재확인' : z > -1.5 ? '출시 일정 일부 연기' : '핵심 발표 빠져';
+  const b = band(z);
+  const phrases = b === 'good' ? (ev.good ?? f.good) : b === 'bad' ? (ev.bad ?? f.bad) : f.mid;
+  // 크게 벗어날수록 센 문구 (목록 뒤쪽)
+  const strong = Math.abs(z) > 1.6;
+  const phrase = phrases[strong ? phrases.length - 1 : Math.floor(r.next() * Math.max(1, phrases.length - (phrases.length > 1 ? 1 : 0)))];
+  const tail = r.pick(f.tail[b]);
+  const nm = shortName(t, c.name);
+  const rv = REVIEWS[t];
+  const [hearWho, hearCom] = ev.kind === 'hearing' ? [ev.title.split(' · ')[1].replace(' 출석', ''), ev.title.split(' · ')[0]] : ['', ''];
+  const opened = ev.flavor === 'expo' || ev.flavor === 'launch' || ev.flavor === 'investor' || ev.flavor === 'test';
+  const head =
+    ev.kind === 'hearing'
+      ? `${hearWho}, ${hearCom}… ${phrase}`
+      : ev.kind === 'review' && rv
+        ? `${rv.body}, ${nm} ${rv.what} ${phrase}`
+        : `${ev.title}${opened ? ' 개최' : ''}… ${phrase}`;
+  const lead = ev.kind === 'hearing' ? `쟁점은 ${ev.detail}.` : ev.kind === 'review' ? `${josa(nm, '이/가')} 신청한 건이다.` : `${ev.detail}.`;
+  const sym = ev.kind === 'review' || ev.kind === 'hearing' ? sympathy(r, i, A, 0.08) : {};
   emit(ctx, {
     time: ev.time,
     category: 'company',
-    source: 'NACSQ 공시',
-    headline: `${ev.title} 개최… ${reaction}`,
-    body: `${ev.detail}.`,
+    source: ev.kind === 'hearing' ? '연합의회' : ev.kind === 'review' && rv ? rv.body : 'NACSQ 공시',
+    headline: head,
+    body: `${lead} ${tail}`.trim(),
     certainty: '공식',
-    importance: Math.abs(A) > 0.06 ? 3 : 2,
-    direct: { [t]: A },
+    importance: Math.abs(A) > 0.06 || ev.importance >= 3 ? 3 : 2,
+    direct: { [t]: A, ...sym },
     fundamental: { [t]: A * 0.5 },
     heat: { [t]: 1.2 + 15 * Math.abs(A) },
+    eventId: ev.id,
+    eventPhase: 'result',
+  });
+}
+
+/** 정부·의회·연합준비은행·세계관 정례 일정 결과 */
+function civicResult(ctx: NewsContext, ev: CalEvent) {
+  const { state } = ctx;
+  const r = eventRng(state.seed, ev.id);
+  const key = ev.civic ?? '';
+  if (key === 'beige') {
+    const tone = r.t4();
+    const direct: Record<string, number> = {};
+    for (const c of COMPANIES) direct[c.ticker] = tone * 0.0015 * c.beta;
+    emit(ctx, {
+      time: ev.time,
+      category: 'macro',
+      source: '연합준비은행',
+      headline: `연합준비은행 도시 경기 보고서 "${tone > 0.6 ? '대부분 노트 시티에서 경기 확장' : tone < -0.6 ? '여러 노트 시티에서 경기 둔화 조짐' : '지역마다 경기 엇갈려'}"`,
+      body: '12개 지역 연합준비은행이 기업·가계 면담으로 모은 경기 동향이다. 다음 금리 결정 회의 자료로 쓰인다.',
+      certainty: '공식',
+      importance: 1,
+      direct,
+      eventId: ev.id,
+      eventPhase: 'result',
+    });
+    return;
+  }
+  if (key.startsWith('mars-')) {
+    const z = r.t4();
+    const b = band(z);
+    const open = key === 'mars-open';
+    const line = open
+      ? b === 'good' ? '첫 보급선 발사 성공… 이주선 예약 꽉 차' : b === 'bad' ? '첫 보급선 발사 연기… 기상 악화' : '보급선 첫 발사 예정대로'
+      : b === 'good' ? '보급선 전부 발사 성공' : b === 'bad' ? '보급선 일부 다음 창으로 밀려' : '보급선 대부분 발사';
+    const body = open
+      ? '지구와 화성의 거리가 가까워지는 시기다. 이번 창은 약 8주 열린다.'
+      : b === 'bad' ? '발사하지 못한 보급선은 약 26개월 뒤 다음 창을 기다린다. 화성 기지는 비축 물자로 버틴다.' : '이번 창에 뜬 보급선은 반년 뒤 화성에 닿는다.';
+    const w: Record<string, number> = { LUCH: 1, BRAY: 0.4, WYLT: 0.3, ORCA: 0.4 };
+    const direct: Record<string, number> = {};
+    for (const [t, k] of Object.entries(w)) direct[t] = z * 0.012 * k * r.range(0.8, 1.2);
+    emit(ctx, { time: ev.time, category: 'sector', source: '연합 우주청', headline: `화성 발사 창 ${open ? '열려' : '닫혀'}… ${line}`, body, certainty: '공식', importance: 2, direct, eventId: ev.id, eventPhase: 'result' });
+    return;
+  }
+  const def = CIVIC.find((c) => c.key === key);
+  if (!def) return;
+  const f = FLAVOR[def.f];
+  const z = r.t4() + f.bias;
+  const b = band(z);
+  const line = r.pick(def[b]);
+  const s = 0.012 * f.sigma;
+  const direct: Record<string, number> = {};
+  for (const c of COMPANIES) {
+    let k = 0;
+    if (def.market) k += def.market * c.beta * 0.35;
+    const sw = def.sectors?.[c.sector] ?? (c.sector2 ? def.sectors?.[c.sector2] : undefined);
+    if (sw) k += sw;
+    if (def.tickers?.[c.ticker]) k += def.tickers[c.ticker];
+    if (k) direct[c.ticker] = z * s * k * r.range(0.8, 1.2);
+  }
+  const heat: Record<string, number> = {};
+  for (const t of Object.keys(direct)) heat[t] = Math.min(2, 0.2 + 40 * Math.abs(direct[t]));
+  // 국채: 좋은 결과(완화·수요 탄탄)일수록 금리가 내린다
+  const y = def.yields ? -z * 0.03 * def.yields : undefined;
+  emit(ctx, {
+    time: ev.time,
+    category: def.market && !def.sectors && !def.tickers ? 'macro' : def.kind === 'gov' ? 'macro' : 'sector',
+    source: def.source,
+    headline: `${def.title.replace(/ 발표$/, '')}… ${line}`,
+    body: def.body[b],
+    certainty: '공식',
+    importance: def.importance >= 3 && b !== 'mid' ? 3 : def.importance >= 2 ? 2 : 1,
+    direct: Object.keys(direct).length ? direct : undefined,
+    heat,
+    kernel: def.market ? { J: 0.7, tau: 2 * HOUR, R: 0.3, tauR: 3 * DAY } : undefined,
+    y2: y !== undefined ? y * 0.8 : undefined,
+    y10: y,
     eventId: ev.id,
     eventPhase: 'result',
   });
@@ -365,7 +501,13 @@ function result(ctx: NewsContext, ev: CalEvent) {
     case 'minutes':
       return minutesResult(ctx, ev);
     case 'company':
+    case 'agm':
+    case 'hearing':
+    case 'review':
       return companyEventResult(ctx, ev);
+    case 'gov':
+    case 'world':
+      return civicResult(ctx, ev);
     case 'conference':
       return conferenceResult(ctx, ev);
     default:
