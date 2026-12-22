@@ -1,10 +1,11 @@
 // NUX Calendar: 실적 발표·경제 지표·금리 결정·기업 행사·업종 박람회·원자재 일정 (한국 시각)
 import { useMemo, useState } from 'react';
 import { SECTORS, TICKER_INDEX } from '../../engine/data/companies';
-import { MACRO, epsConsensus, eventsBetween, macroConsensus, revenueConsensus, type CalEvent, type EventKind } from '../../engine/events';
+import { amount } from '../../engine/earningsReport';
+import { MACRO, eventsBetween, macroConsensus, type CalEvent, type EventKind } from '../../engine/events';
 import type { NewsItem } from '../../engine/types';
 import type { EngineView } from '../useEngine';
-import { hm, int } from '../format';
+import { hm } from '../format';
 import { PageTop } from './Nav';
 import { useArchive } from './useArchive';
 import { useOpenNews } from './NewsDetail';
@@ -49,7 +50,7 @@ function mondayOf(t: number): number {
   return d - ((w + 6) % 7) * DAY;
 }
 
-type EvNews = { preview?: NewsItem; result?: NewsItem; call?: NewsItem; calls?: NewsItem[] };
+type EvNews = { preview?: NewsItem; result?: NewsItem; call?: NewsItem; calls?: NewsItem[]; transcript?: NewsItem };
 export function useEventNews(eng: EngineView): Map<string, EvNews> {
   const { news } = useArchive(eng, null, 3000);
   return useMemo(() => {
@@ -58,6 +59,7 @@ export function useEventNews(eng: EngineView): Map<string, EvNews> {
       if (!n.eventId) continue;
       const e = m.get(n.eventId) ?? {};
       if (n.eventPhase === 'preview') e.preview ??= n;
+      else if (n.eventPhase === 'transcript') e.transcript ??= n;
       else if (n.eventPhase === 'call') {
         e.call ??= n;
         (e.calls ??= []).push(n);
@@ -215,14 +217,14 @@ function EventRow({ e, eng, info, open }: { e: CalEvent; eng: EngineView; info?:
   let expect: string | null = null;
   if (e.kind === 'earnings') {
     const q = snap.quotes[TICKER_INDEX[e.tickers[0]]];
-    expect = `예상 EPS ${epsConsensus(e.tickers[0], q.prev).toFixed(2)} · 매출 ${int(revenueConsensus(e.tickers[0], q.prev))}억`;
+    expect = `예상 EPS ${q.cons.eps.toFixed(2)} NUD · 매출 ${amount(q.cons.rev)}`;
   } else if (e.kind === 'macro' && e.code) {
     const m = MACRO[e.code];
     expect = `예상 ${macroConsensus(eng.seed ?? 0, e).toFixed(1)}${m.unit}`;
   } else if (e.kind === 'rate' && info?.preview) {
     expect = info.preview.headline.replace(/^내일 연합준비은행 금리 결정… /, '');
   }
-  const call = info?.call;
+  const call = info?.transcript ?? info?.call;
   // 실적은 발표 반응과 어닝콜 반응을 더한 값
   const move = res && e.tickers.length === 1 ? (res.impact[e.tickers[0]] ?? 0) + (e.kind === 'earnings' ? sumCall(info, e.tickers[0]) : 0) : undefined;
   return (

@@ -3,6 +3,7 @@
 //  - 다시 켰을 때: 마지막 저장 바부터 지금까지 따라잡는다. 최근 7일은 초 단위 틱까지(지정가 체결 판정 동일),
 //    그보다 오래된 구간은 종가만 계산하는 가벼운 모드.
 
+import { consensusFor, nextReportQuarter } from './earningsReport';
 import { COMPANIES, N, TICKER_INDEX } from './data/companies';
 import { INDEX_NAME } from './data/world';
 import {
@@ -137,6 +138,8 @@ export interface Quote {
   heat: number;
   /** 적정가치 (실적이 쌓이며 움직인다. 투자 지표 계산용) */
   fair: number;
+  /** 다음 실적 시장 예상 (매출 억 NUD, EPS NUD) */
+  cons: { rev: number; eps: number };
 }
 
 export interface PositionView {
@@ -211,6 +214,10 @@ export interface TossChart {
   bars: ChartBar[];
   /** 점선 기준가: 장중 기간(pre·1d)은 전일(직전 정규장) 종가 */
   prevClose: number | null;
+  /** 등락 기준가: 기간 시작 전 거래일의 정규장 종가 (1일 = 1거래일 전, 1주 = 5거래일 전 …). 상장 기간이 더 짧으면 첫 시가 */
+  base: number | null;
+  /** 등락 기준가의 거래일. 첫 시가를 쓰면 null */
+  baseDay: string | null;
   /** 장중 기간: 가로축을 세션 전체 길이로 고정 (UTC 초) */
   window: [number, number] | null;
   /** 세션 경계 (예: 데이마켓 → 프리마켓) */
@@ -720,6 +727,7 @@ export class Engine {
         haltReason: halted ? s.haltReason || '정지' : '',
         heat: 1 + (s.volHeat ?? 0),
         fair: Math.exp(s.lnV),
+        cons: consensusFor(this.state, co.ticker, nextReportQuarter(this.state, co.ticker, now)),
       };
     });
     const level = c && c.indexTicks && k >= 0 ? c.indexTicks[k] : this.state.index.level;
@@ -971,13 +979,21 @@ export class Engine {
 
   /** 토스식 차트: 프리마켓과 정규장을 나누고 기간별로 알맞은 봉 간격을 고른다 */
   tossChart(target: string, range: TossRange, now: number): TossChart {
-    const empty: TossChart = { range, bars: [], prevClose: null, window: null, splits: [], day: null };
+    const empty: TossChart = { range, bars: [], prevClose: null, base: null, baseDay: null, window: null, splits: [], day: null };
+    // 정규장 종가만 남긴 일봉. 데이·프리마켓 중인 오늘 봉은 아직 정규장 시세가 아니라서 뺀다
+    const daily = this.dailyBars(target, now);
+    const cur = sessionAt(now);
+    if ((cur.session === 'day' || cur.session === 'pre') && daily.length && daily[daily.length - 1].time === dayTime(cur.tradingDay!)) daily.pop();
+    /** 마지막 정규장에서 n거래일 전 종가 */
+    const back = (n: number): Pick<TossChart, 'base' | 'baseDay'> => {
+      const b = daily[daily.length - 1 - n];
+      return b ? { base: b.close, baseDay: ymdKeyOf(b.time * 1000 + 12 * HOUR) } : { base: daily[0]?.open ?? null, baseDay: null };
+    };
     if (range === 'pre' || range === '1d' || range === '1w') {
       const tagged = this.intradayUtc(target, now).map((b) => ({ b, s: sessionAt(b.time * 1000) }));
-      const daily = range === '1w' ? [] : this.dailyBars(target, now);
       const closeBefore = (day: string) => {
         const t = dayTime(day);
-        for (let k = daily.length - 1; k >= 0; k--) if (daily[k].time < t) return daily[k].close;
+        for (let k = daily.length - 1; k >= 0; k--) if (daily[k].time < t) return { close: daily[k].close, day: ymdKeyOf(daily[k].time * 1000 + 12 * HOUR) };
         return null;
       };
       if (range === '1w') {
@@ -989,12 +1005,11 @@ export class Engine {
           30,
         );
         const splits = days.slice(-5).map((d) => ({ time: bars.find((b) => ymdKeyOf(b.time * 1000) === d)?.time ?? 0, label: d })).filter((x) => x.time);
-        return { ...empty, bars, splits, day: days[days.length - 1] ?? null };
+        return { ...empty, ...back(5), bars, splits, day: days[days.length - 1] ?? null };
       }
       const want = range === 'pre' ? (s: Session) => s === 'day' || s === 'pre' : (s: Session) => s === 'regular';
       let day: string | null = null;
       // 지금 그 세션이면 오늘, 아니면 가장 최근 것
-      const cur = sessionAt(now);
       if (want(cur.session)) day = cur.tradingDay;
       else for (let k = tagged.length - 1; k >= 0; k--) if (want(tagged[k].s.session)) {
         day = tagged[k].s.tradingDay;
@@ -1018,15 +1033,24 @@ export class Engine {
         const reg = sessionAt(preStart + 330 * 60_000);
         window = [reg.start / 1000, reg.end / 1000];
       }
-      return { range, bars, prevClose: closeBefore(day), window, splits, day };
+      const before = closeBefore(day);
+      return { range, bars, prevClose: before?.close ?? null, base: before?.close ?? null, baseDay: before?.day ?? null, window, splits, day };
     }
-    const daily = this.dailyBars(target, now);
     let bars: ChartBar[];
+    let base = back(63);
     if (range === '3m') bars = daily.slice(-63);
-    else if (range === '1y') bars = daily.slice(-250);
-    else if (range === '5y') bars = aggregateWeekly(daily).slice(-261);
-    else bars = aggregateMonthly(daily);
-    return { ...empty, bars, day: this.state.tradingDay };
+    else if (range === '1y') {
+      bars = daily.slice(-250);
+      base = back(250);
+    } else if (range === '5y') {
+      bars = aggregateWeekly(daily).slice(-261);
+      const from = bars[0]?.time ?? 0;
+      base = back(daily.filter((b) => b.time >= from).length);
+    } else {
+      bars = aggregateMonthly(daily);
+      base = back(daily.length);
+    }
+    return { ...empty, ...base, bars, day: this.state.tradingDay };
   }
 
   private historyMarkers(target: string, tf: Timeframe): ChartMarker[] {

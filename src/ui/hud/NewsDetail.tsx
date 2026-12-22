@@ -9,6 +9,7 @@ import type { NewsItem } from '../../engine/types';
 import type { EngineView } from '../useEngine';
 import { ago, hm, pp, price, tone } from '../format';
 import { CommentList } from './CommentList';
+import { CompanyLogo } from '../components/CompanyLogo';
 import { EarningsCall } from './EarningsCall';
 
 export const NewsOpen = createContext<(n: NewsItem) => void>(() => {});
@@ -53,6 +54,7 @@ export function NewsDetail({ n, eng, open, close }: { n: NewsItem; eng: EngineVi
     };
   }, [close]);
 
+  const earn = ev?.kind === 'earnings' && !!n.report;
   const go = (t: string) => close(() => open(t));
 
   return (
@@ -85,14 +87,35 @@ export function NewsDetail({ n, eng, open, close }: { n: NewsItem; eng: EngineVi
           </div>
         )}
 
-        <section className="nd-points">
+        {art.sections && (
+          <section className="nd-report">
+            <button className="nd-chip" onClick={() => go(n.report!.t)}>
+              <CompanyLogo ticker={n.report!.t} size={26} />
+              {COMPANIES[TICKER_INDEX[n.report!.t]].name} <i>{n.report!.t}</i>
+            </button>
+            {art.sections.map((s) => (
+              <div key={s.title}>
+                <h4>{s.title}</h4>
+                <ul>
+                  {s.lines.map((l) => (
+                    <li key={l}>{l}</li>
+                  ))}
+                </ul>
+              </div>
+            ))}
+          </section>
+        )}
+
+        {!art.sections && <section className="nd-points">
           <h4>한눈에 보기</h4>
           <ul>
             {art.points.map((p, k) => (
               <li key={k}>{p}</li>
             ))}
           </ul>
-        </section>
+        </section>}
+
+        {earn && <EarningsCall ev={ev} seed={seed} now={snap.now} report={n.report!} />}
 
         {imp.length > 0 && (
           <section className="nd-stocks">
@@ -118,7 +141,7 @@ export function NewsDetail({ n, eng, open, close }: { n: NewsItem; eng: EngineVi
           </section>
         )}
 
-        <section className="nd-body">
+        {!art.sections && <section className="nd-body">
           <h4>기사 원문</h4>
           {art.paragraphs.map((p, k) => (
             <p key={k}>{p}</p>
@@ -128,9 +151,7 @@ export function NewsDetail({ n, eng, open, close }: { n: NewsItem; eng: EngineVi
               “{art.quote.text}”<cite> {art.quote.who}</cite>
             </blockquote>
           )}
-        </section>
-
-        {ev?.kind === 'earnings' && n.eventPhase !== 'preview' && <EarningsCall ev={ev} seed={seed} now={snap.now} />}
+        </section>}
 
         {ev && (
           <section className="nd-event small">

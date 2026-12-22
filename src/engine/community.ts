@@ -345,7 +345,7 @@ export function generatePosts(inp: CommunityInput): Post[] {
     const i = ti && ti in TICKER_INDEX ? TICKER_INDEX[ti] : rng.int(0, N - 1);
     const fill = fillFor(i);
     const headline = shortHead(n.headline);
-    if (n.eventId?.startsWith('earn-')) {
+    if (n.eventId?.startsWith('earn-') && n.eventPhase !== 'transcript') {
       K('earnPre');
       if (n.eventPhase === 'preview') return make('잡담', fill(V(EARN_PREVIEW, GAL_EARN_PREVIEW)).replace('{when}', n.headline.includes('내일') ? '내일' : '오늘'), COMPANIES[i].ticker);
       const A = n.impact[COMPANIES[i].ticker] ?? 0;

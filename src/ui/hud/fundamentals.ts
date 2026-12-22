@@ -2,6 +2,7 @@
 // 엔진의 적정가치(fair)를 이익 수준으로 보고, 기업 성장률·변동성으로 배수를 잡는다.
 // 같은 기업이면 언제 열어도 같은 바탕값이 나오고, 실적이 쌓여 적정가치가 움직이면 숫자도 따라 움직인다.
 import { COMPANIES, TICKER_INDEX } from '../../engine/data/companies';
+import { EARN_STYLE, lossMargin } from '../../engine/data/earningsStyle';
 import { Rng, strKey } from '../../engine/rng';
 
 const STREAM = strKey('fundamentals');
@@ -34,8 +35,6 @@ export interface Fundamentals {
   analysts: { n: number; buy: number; hold: number; sell: number; target: number; high: number; low: number };
 }
 
-const DIV_BIAS: Record<string, number> = { SHRA: 0.045, WAYN: 0.022, BRGS: 0.025, BIOT: 0.03, UMBR: 0.018 };
-
 /** RE 분기 이름 (뉴욕 기준). k = 0 이 가장 최근 끝난 분기 */
 function quarterLabel(now: number, k: number): string {
   const d = new Date(now - 5 * 3600_000);
@@ -54,14 +53,18 @@ export function fundamentals(ticker: string, price: number, fair: number, shares
   const rng = Rng.of(0, STREAM, strKey(ticker));
   const per0 = 16 + c.growth * 140 + c.idio * 10;
   const ps0 = 3 + c.growth * 40;
-  const eps = fair / per0;
-  const net = eps * shares;
   const revenue = (fair * shares) / ps0;
+  // 적자 회사는 이익을 매출과 순이익률로 잡는다 (실적 발표와 같은 기준)
+  const lossOf = (k: number) => lossMargin(ticker, quarterLabel(now, k));
+  const lossTTM = lossOf(0) === null ? null : [0, 1, 2, 3].reduce((a, k) => a + lossOf(k)!, 0) / 4;
+  const eps = lossTTM === null ? fair / per0 : (revenue * lossTTM) / shares;
+  const net = eps * shares;
   const netMargin = net / revenue;
-  const opMargin = Math.min(0.6, netMargin * (1.25 + 0.15 * rng.next()));
-  const roe = Math.min(0.45, 0.07 + c.growth * 0.9 + 0.03 * rng.normal());
-  const bps = eps / Math.max(0.03, roe);
-  const divYield0 = DIV_BIAS[ticker] ?? Math.max(0, 0.026 - c.growth * 0.28 + 0.004 * rng.normal());
+  const opMargin = lossTTM === null ? Math.min(0.6, netMargin * (1.25 + 0.15 * rng.next())) : netMargin * 0.95;
+  const roe0 = Math.min(0.45, 0.07 + c.growth * 0.9 + 0.03 * rng.normal());
+  const bps = lossTTM === null ? eps / Math.max(0.03, roe0) : fair / 5;
+  const roe = lossTTM === null ? roe0 : eps / bps;
+  const divYield0 = EARN_STYLE[ticker]?.dividend ?? 0;
   const dps = Math.round(fair * divYield0 * 100) / 100;
   const debtRatio = Math.max(0.2, 0.6 + 0.5 * rng.normal() + (c.sector === 'NRG' || c.sector === 'CIV' ? 0.5 : 0));
 
@@ -71,6 +74,11 @@ export function fundamentals(ticker: string, price: number, fair: number, shares
   for (let k = 5; k >= 0; k--) {
     const qr = Rng.of(0, STREAM, strKey(ticker), k + 7);
     const rev = (revenue / 4) * Math.pow(qg, -k) * (1 + 0.05 * qr.normal());
+    const lm = lossOf(k);
+    if (lm !== null) {
+      quarters.push({ label: quarterLabel(now, k), revenue: rev, op: rev * lm * 0.95, net: rev * lm });
+      continue;
+    }
     const om = opMargin * (1 + 0.12 * qr.normal());
     quarters.push({ label: quarterLabel(now, k), revenue: rev, op: rev * om, net: rev * om * (netMargin / opMargin) * (1 + 0.05 * qr.normal()) });
   }

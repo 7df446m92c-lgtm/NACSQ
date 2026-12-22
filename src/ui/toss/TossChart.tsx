@@ -48,6 +48,23 @@ function hoverLabel(b: ChartBar, range: TossRange): string {
   return dateLabel(b.time, range);
 }
 
+/** 등락 앞에 붙는 말: 무엇보다 올랐나 (모두 정규장 종가 기준) */
+export const VS_LABEL: Record<TossRange, string> = {
+  pre: '지난 정규장보다',
+  '1d': '지난 정규장보다',
+  '1w': '1주 전보다',
+  '3m': '3달 전보다',
+  '1y': '1년 전보다',
+  '5y': '5년 전보다',
+  all: '처음보다',
+};
+
+export interface ChartBase {
+  ticker: string;
+  range: TossRange;
+  base: number | null;
+}
+
 export function defaultRange(session: Session): TossRange {
   return session === 'day' || session === 'pre' ? 'pre' : '1d';
 }
@@ -63,10 +80,12 @@ interface Props {
   kind: ChartKind;
   setKind: (k: ChartKind) => void;
   /** 누르고 있는 지점 (머리 가격을 바꾸는 데 쓴다) */
+  /** 고른 기간의 등락 기준가 (머리의 등락 표시에 쓴다) */
+  onBase?: (b: ChartBase) => void;
   onHover?: (h: { bar: ChartBar; base: number | null; label: string } | null) => void;
 }
 
-export function TossChart({ ticker, request, live, now, session, range, setRange, kind, setKind, onHover }: Props) {
+export function TossChart({ ticker, request, live, now, session, range, setRange, kind, setKind, onBase, onHover }: Props) {
   const [data, setData] = useState<TossData | null>(null);
   const [loading, setLoading] = useState(true);
   const box = useRef<HTMLDivElement>(null);
@@ -87,6 +106,7 @@ export function TossChart({ ticker, request, live, now, session, range, setRange
       request({ kind: 'tchart', target: ticker, range }).then((r) => {
         if (!alive || r.kind !== 'tchart') return;
         setData(r.chart);
+        onBase?.({ ticker, range, base: r.chart.base });
         setLoading(false);
       });
     void load();
@@ -95,11 +115,11 @@ export function TossChart({ ticker, request, live, now, session, range, setRange
       alive = false;
       clearInterval(id);
     };
-  }, [ticker, range, request]);
+  }, [ticker, range, request, onBase]);
 
   // 지금 보고 있는 세션이 진행 중이면 마지막 봉을 실시간 가격으로
   const liveNow =
-    (range === 'pre' && (session === 'day' || session === 'pre')) || ((range === '1d' || range === '1w') && session === 'regular') || ((range === '3m' || range === '1y') && session !== 'closed');
+    (range === 'pre' && (session === 'day' || session === 'pre')) || (range !== 'pre' && session === 'regular');
   const bars = useMemo(() => {
     if (!data) return [];
     const b = data.bars;
@@ -164,7 +184,7 @@ export function TossChart({ ticker, request, live, now, session, range, setRange
     return { hi, lo, hiI, loI, y, x, bw, vmax };
   }, [bars, data, kind, w, plotH]);
 
-  const base = data?.prevClose ?? (bars.length ? bars[0].open : null);
+  const base = data?.base ?? (bars.length ? bars[0].open : null);
   const lastClose = bars.length ? bars[bars.length - 1].close : null;
   const lineUp = lastClose != null && base != null ? lastClose >= base : true;
 
@@ -298,6 +318,11 @@ export function TossChart({ ticker, request, live, now, session, range, setRange
           <i className="tc-dash" /> 전일 종가 {price(data.prevClose)}
           {data.day && <span> · {range === 'pre' ? '데이·프리마켓' : '정규장'} {kstMd(Date.parse(data.day + 'T12:00:00Z') / 1000)}</span>}
           </>
+        )}
+        {data?.baseDay && range !== 'pre' && range !== '1d' && (
+          <span>
+            기준 {data.baseDay.replaceAll('-', '.')} 정규장 종가 {price(data.base!)}
+          </span>
         )}
         {hb && <span className="tc-vol-note"> · 거래량 {int(hb.volume)}주</span>}
       </div>

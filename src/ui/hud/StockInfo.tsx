@@ -2,13 +2,15 @@
 import { PROFILES } from '../../engine/data/profiles';
 import { useEffect, useMemo, useState } from 'react';
 import { COMPANIES, SECTORS, TICKER_INDEX } from '../../engine/data/companies';
+import { EARN_STYLE } from '../../engine/data/earningsStyle';
 import { RELATIONS, type RelType } from '../../engine/data/world';
-import { upcomingFor } from '../../engine/events';
+import { eventsBetween, upcomingFor } from '../../engine/events';
 import type { Quote } from '../../engine/engine';
-import type { NewsItem } from '../../engine/types';
+import type { EarnFig, NewsItem } from '../../engine/types';
 import type { EngineView } from '../useEngine';
 import { big, hm, pp, price, tone } from '../format';
 import { fundamentals } from './fundamentals';
+import { EarnLatest } from './EarnLatest';
 import { KIND_LABEL } from './NuxCalendar';
 import { useOpenNews } from './NewsDetail';
 
@@ -30,6 +32,8 @@ const TABS: { k: Tab; label: string }[] = [
   { k: 'about', label: '기업 개요' },
 ];
 
+const untilText = (ms: number) => (ms > 86400_000 ? `${Math.floor(ms / 86400_000)}일 뒤` : ms > 3600_000 ? `${Math.floor(ms / 3600_000)}시간 뒤` : `${Math.max(1, Math.ceil(ms / 60_000))}분 뒤`);
+const PROGRAM = { new: '첫 프로그램 승인', stop: '중단', off: '중단', resume: '재개', on: '' } as const;
 const pct = (v: number, d = 1) => (Number.isFinite(v) ? `${(v * 100).toFixed(d)}%` : '—');
 const x = (v: number) => (Number.isFinite(v) && v > 0 ? `${v.toFixed(1)}배` : '—');
 
@@ -59,13 +63,51 @@ export function StockInfo({ eng, q, news, open }: { eng: EngineView; q: Quote; n
   const capRank = [...snap.quotes].sort((a, b) => b.cap - a.cap).findIndex((o) => o.ticker === q.ticker) + 1;
   const upcoming = useMemo(() => upcomingFor(q.ticker, snap.now).slice(0, 4), [q.ticker, Math.floor(snap.now / 60_000)]);
   const pastEarn = news.filter((n) => n.eventPhase === 'result' && n.eventId?.startsWith(`earn-${q.ticker}-`)).slice(0, 4);
+  // 발표한 바로 그 순간부터 실적 탭이 새 분기로 바뀐다
+  const lastEv = pastEarn[0] ? eventsBetween(pastEarn[0].time - 60_000, pastEarn[0].time + 60_000).find((e) => e.id === pastEarn[0].eventId) : undefined;
+  const nextEarn = upcomingFor(q.ticker, snap.now).find((e) => e.kind === 'earnings');
   const rels = RELATIONS.filter((r) => r.from === q.ticker || r.to === q.ticker).map((r) => ({ other: r.from === q.ticker ? r.to : r.from, type: r.type }));
   const peers = snap.quotes.filter((o) => o.ticker !== q.ticker && COMPANIES[TICKER_INDEX[o.ticker]].sector === c.sector).sort((a, b) => b.cap - a.cap);
 
   const hi = w52 ? Math.max(w52.hi, q.high) : q.high;
   const lo = w52 ? Math.min(w52.lo, q.low) : q.low;
   const pos = hi > lo ? (q.price - lo) / (hi - lo) : 0.5;
-  const qs = f.quarters;
+  // 발표한 분기는 기사와 같은 숫자로, 아직 발표하지 않은 분기는 뺀다
+  const qs = useMemo(() => {
+    const known = new Map<string, EarnFig>();
+    for (const n of pastEarn) for (const g of n.report ? [n.report.cur, n.report.prev, n.report.yoy] : []) if (!known.has(g.q)) known.set(g.q, g);
+    const waiting = new Set(upcomingFor(q.ticker, snap.now).filter((e) => e.kind === 'earnings').map((e) => e.quarter));
+    // 기사에 없는 옛 분기는 발표한 숫자와 규모를 맞춘다 (안 맞추면 분기 사이가 크게 튄다)
+    const both = f.quarters.filter((v) => known.has(v.label));
+    const fit = (own: (v: (typeof both)[number]) => number, told: (g: EarnFig) => number) => {
+      const k = both.reduce((a, v) => a + told(known.get(v.label)!), 0) / both.reduce((a, v) => a + own(v), 0);
+      return Number.isFinite(k) && k > 0 ? k : 1;
+    };
+    const kr = fit((v) => v.revenue, (g) => g.rev * 1e8);
+    const ko = fit((v) => v.op, (g) => g.op * 1e8);
+    const kn = fit((v) => v.net, (g) => g.eps * shares);
+    return f.quarters
+      .filter((v) => !waiting.has(v.label))
+      .map((v) => {
+        const g = known.get(v.label);
+        return g ? { label: v.label, revenue: g.rev * 1e8, op: g.op * 1e8, net: g.eps * shares } : { label: v.label, revenue: v.revenue * kr, op: v.op * ko, net: v.net * kn };
+      });
+  }, [f, pastEarn, upcoming, shares]);
+  // 발표한 분기 배당이 있으면 그 금액으로
+  const paid = pastEarn[0]?.report?.dps;
+  const dps = paid ? paid[0] * (pastEarn[0].report!.half ? 2 : 4) : f.dps;
+  const special = pastEarn[0]?.report?.special;
+  const style = EARN_STYLE[q.ticker];
+  const program = pastEarn[0]?.report?.program;
+  const bought = pastEarn[0]?.report?.bought;
+  const ttm = (k: 'revenue' | 'op' | 'net') => qs.slice(-4).reduce((s, v) => s + v[k], 0);
+  // 실적을 한 번이라도 발표했으면 투자 지표도 그 숫자로
+  const told = pastEarn.some((n) => n.report);
+  const eps = told ? ttm('net') / shares : f.eps;
+  const roe = told ? eps / f.bps : f.roe;
+  const psr = told ? q.cap / ttm('revenue') : f.psr;
+  const opMargin = told ? ttm('op') / ttm('revenue') : f.opMargin;
+  const netMargin = told ? ttm('net') / ttm('revenue') : f.netMargin;
   const qmax = Math.max(...qs.map((v) => Math.abs(v[earnKey])));
   const a = f.analysts;
   const upside = a.target / q.price - 1;
@@ -114,23 +156,26 @@ export function StockInfo({ eng, q, news, open }: { eng: EngineView; q: Quote; n
         {tab === 'metric' && (
           <div className="si-metrics">
             <Group title="가치평가">
-              <Row k="PER" v={x(f.per)} hint="주가 ÷ 주당순이익" />
+              <Row k="PER" v={eps > 0 ? x(q.price / eps) : '적자'} hint="주가 ÷ 주당순이익" />
               <Row k="PBR" v={x(f.pbr)} hint="주가 ÷ 주당순자산" />
-              <Row k="PSR" v={x(f.psr)} hint="시가총액 ÷ 매출" />
+              <Row k="PSR" v={x(psr)} hint="시가총액 ÷ 매출" />
             </Group>
             <Group title="수익">
-              <Row k="EPS" v={`${price(f.eps)} NUD`} />
+              <Row k="EPS" v={`${price(eps)} NUD`} />
               <Row k="BPS" v={`${price(f.bps)} NUD`} />
-              <Row k="ROE" v={pct(f.roe, 1)} />
+              <Row k="ROE" v={pct(roe, 1)} />
             </Group>
-            <Group title="배당">
-              <Row k="배당수익률" v={f.dps > 0 ? pct(f.divYield, 2) : '배당 없음'} />
-              <Row k="주당 배당금" v={f.dps > 0 ? `${price(f.dps)} NUD` : '—'} />
-              <Row k="배당성향" v={f.dps > 0 ? pct(f.payout, 0) : '—'} />
+            <Group title="주주환원">
+              <Row k="배당수익률" v={dps > 0 ? pct(dps / q.price, 2) : '배당 없음'} />
+              <Row k="주당 배당금" v={dps > 0 ? `${price(dps)} NUD` : '—'} />
+              <Row k="배당성향" v={dps > 0 ? pct(dps / eps, dps / eps < 0.1 ? 1 : 0) : '—'} />
+              {dps > 0 && <Row k="배당 주기" v={style?.ret === 'semi' ? '반기' : '분기'} />}
+              {special ? <Row k="특별배당" v={`${price(special)} NUD`} hint="1회성" /> : null}
+              <Row k="자사주 매입" v={program && program !== 'on' ? PROGRAM[program] + (bought ? ` · ${big(bought * 1e8)}` : '') : !style?.buyback && !program ? '없음' : bought === undefined ? '실적 발표 때 공개' : bought ? big(bought * 1e8) : '최근 분기 없음'} />
             </Group>
             <Group title="재무 건전성">
-              <Row k="영업이익률" v={pct(f.opMargin, 1)} />
-              <Row k="순이익률" v={pct(f.netMargin, 1)} />
+              <Row k="영업이익률" v={pct(opMargin, 1)} />
+              <Row k="순이익률" v={pct(netMargin, 1)} />
               <Row k="부채비율" v={pct(f.debtRatio, 0)} />
             </Group>
           </div>
@@ -138,6 +183,12 @@ export function StockInfo({ eng, q, news, open }: { eng: EngineView; q: Quote; n
 
         {tab === 'earn' && (
           <div className="si-earn">
+            {nextEarn && (
+              <p className="si-next small">
+                <b>{nextEarn.quarter!.replace('Q', '분기')} 실적</b> {untilText(nextEarn.time - snap.now)} 발표 <span className="dim">예상 EPS {price(q.cons.eps)} · 매출 {big(q.cons.rev * 1e8)}</span>
+              </p>
+            )}
+            {pastEarn[0]?.report && lastEv && <EarnLatest n={pastEarn[0]} ev={lastEv} seed={eng.seed ?? 0} now={snap.now} open={() => openNews(pastEarn[0])} />}
             <div className="seg">
               {(['revenue', 'op', 'net'] as const).map((k) => (
                 <button key={k} className={earnKey === k ? 'on' : ''} onClick={() => setEarnKey(k)}>
@@ -162,9 +213,9 @@ export function StockInfo({ eng, q, news, open }: { eng: EngineView; q: Quote; n
               })}
             </div>
             <dl className="si-grid">
-              <Row k="최근 4분기 매출" v={big(f.revenueTTM)} />
-              <Row k="최근 4분기 영업이익" v={big(f.opTTM)} />
-              <Row k="최근 4분기 순이익" v={big(f.netTTM)} />
+              <Row k="최근 4분기 매출" v={big(ttm('revenue'))} />
+              <Row k="최근 4분기 영업이익" v={big(ttm('op'))} />
+              <Row k="최근 4분기 순이익" v={big(ttm('net'))} />
             </dl>
             {pastEarn.length > 0 && (
               <>

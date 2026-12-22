@@ -37,6 +37,8 @@ export interface StockState {
   lastHeadline: string;
   /** 거래량 열기: 뉴스·실적 같은 사건이 생기면 올라가고 장중에 식는다 (거래량 배수 = 1 + 열기) */
   volHeat?: number;
+  /** 실적 뒤 며칠 동안 커지는 고유 변동성 (노이즈 배수 = 1 + 값) */
+  earnVol?: number;
 }
 
 export interface CommodityState {
@@ -154,12 +156,79 @@ export interface MarketState {
   futures?: FutState;
   /** 원자재 스트레스·큰 원유 사건 후속 기사 */
   cmShock?: CmShockState;
+  /** 발표한 분기 실적 (최근 5분기), 다음 분기 가이던스 중간값, 가장 최근 발표 */
+  earnHist?: Record<string, EarnFig[]>;
+  earnGuide?: Record<string, { rev: number; eps: number }>;
+  earnLast?: Record<string, EarnReport>;
+  /** 예고 기사에 쓴 시장 예상. 발표 때 같은 숫자와 비교한다 */
+  earnCons?: Record<string, { rev: number; eps: number }>;
   newsSeq: number;
   postSeq: number;
   /** 최근 NUX Space 글 문장 해시 (같은 글이 또 올라오지 않게) */
   recentPostKeys?: number[];
   /** 최근 NUX Space 댓글 키 (다른 글에 같은 댓글이 겹치지 않게) */
   recentCommentKeys?: number[];
+}
+
+/** 한 분기 숫자. 금액은 억 NUD, 비율은 % */
+export interface EarnFig {
+  /** 분기 (예: 'RE26 4Q') */
+  q: string;
+  rev: number;
+  eps: number;
+  op: number;
+  opex: number;
+  gm: number;
+  /** 영업현금흐름 */
+  ocf: number;
+  /** 설비투자 */
+  capex: number;
+  /** 핵심 지표 (data/earningsStyle.ts kpis 순서) */
+  k: number[];
+}
+
+export interface EarnSeg {
+  name: string;
+  rev: number;
+  yoy: number;
+  cons: number;
+}
+
+/** 실적 발표 한 건 (src/engine/earningsReport.ts) */
+export interface EarnReport {
+  q: string;
+  t: string;
+  cur: EarnFig;
+  /** 전년 동기 */
+  yoy: EarnFig;
+  /** 직전 분기 */
+  prev: EarnFig;
+  /** 시장 예상 */
+  cons: EarnFig;
+  segs: EarnSeg[];
+  guide: { q: string; rev: [number, number]; eps: [number, number]; gm: number; consRev: number; consEps: number; consGm: number; /** 핵심 지표 시장 예상 */ k: number[] };
+  /** 자사주 매입 한도 확대 (0이면 없음) */
+  buyback: number;
+  /** 이번 분기 자사주 매입 */
+  bought: number;
+  /** 분기 배당 [이번, 직전] (NUD). 배당이 없는 회사는 없다 */
+  dps?: [number, number];
+  /** 반기 배당 회사: 이번 발표에서 배당을 정했으면 pay, 아니면 skip */
+  half?: 'pay' | 'skip';
+  /** 특별배당 (주당 NUD) */
+  special?: number;
+  /** 이번 가이던스를 어떻게 냈나: wide 범위 확대, tight 범위 축소, withdraw 이번에는 안 냄, first 원래 안 내던 회사가 냄, extra 항목을 더 냄 */
+  guideMode?: 'keep' | 'wide' | 'tight' | 'withdraw' | 'first' | 'extra';
+  /** 배당 결정 (바뀐 게 없으면 keep, 중단이 이어지면 off) */
+  div?: 'keep' | 'up' | 'cut' | 'stop' | 'off' | 'resume';
+  /** 자사주 프로그램 상태 */
+  program?: 'on' | 'new' | 'stop' | 'off' | 'resume';
+  /** 구조조정: 인력 감축 %, 연 절감액 (억 NUD) */
+  restructure?: { cut: number; save: number };
+  /** 연간 설비투자 계획 변경 % */
+  capexPlan?: number;
+  /** 적자 회사: 보유 현금, 이번 분기 조달액, 지금 속도로 버틸 수 있는 달 수 (현금이 늘고 있으면 0) */
+  cash?: { have: number; raised: number; months: number };
 }
 
 export interface NewsItem {
@@ -177,7 +246,9 @@ export interface NewsItem {
   arc?: string;
   /** NUX Calendar 일정과 연결 */
   eventId?: string;
-  eventPhase?: 'preview' | 'result' | 'call';
+  eventPhase?: 'preview' | 'result' | 'call' | 'transcript';
+  /** 실적 발표 숫자 (결과·어닝콜 기사) */
+  report?: EarnReport;
   /** 어닝콜 가이던스 뒤 첫 반응 방향이 뒤집혔나 (1 상승 전환, -1 하락 전환) */
   flip?: 1 | -1;
   /** 대통령 성명 원문 */

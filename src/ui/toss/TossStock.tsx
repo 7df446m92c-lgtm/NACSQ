@@ -10,7 +10,7 @@ import { ago, big, countdown, int, pp, price, signed, tone } from '../format';
 import { PostCard } from '../hud/PostCard';
 import { StockInfo } from '../hud/StockInfo';
 import { CAT, useOpenNews } from '../hud/NewsDetail';
-import { TossChart, defaultRange, type ChartKind } from './TossChart';
+import { TossChart, VS_LABEL, type ChartBase, type ChartKind } from './TossChart';
 import { useAlerts, useStored, useTheme, useWatchlist } from './prefs';
 import './toss.css';
 
@@ -30,7 +30,8 @@ export function TossStock({ eng, ticker, back, open }: { eng: EngineView; ticker
   const q = snap.quotes[i];
   const [theme] = useTheme();
   const [tab, setTab] = useState<Tab>('chart');
-  const [range, setRange] = useState<TossRange>(() => defaultRange(snap.session));
+  const [range, setRange] = useState<TossRange>('1d');
+  const [ref, setRef] = useState<ChartBase | null>(null);
   const [kind, setKind] = useStored<ChartKind>('nacsq.chartKind', 'candle');
   const [hover, setHover] = useState<{ bar: ChartBar; base: number | null; label: string } | null>(null);
   const [watch, setWatch] = useWatchlist();
@@ -77,11 +78,14 @@ export function TossStock({ eng, ticker, back, open }: { eng: EngineView; ticker
   const toggleLike = () => setWatch(liked ? watch.filter((t) => t !== ticker) : [ticker, ...watch]);
 
   // 머리 가격: 차트를 누르고 있으면 그 시점 값
-  const shown = hover ? hover.bar.close : q.price;
-  const base = hover ? (hover.base ?? q.prev) : q.prev;
-  const diff = shown - base;
-  const diffPct = base ? (diff / base) * 100 : 0;
-  const vsLabel = hover ? hover.label : snap.session === 'day' || snap.session === 'pre' ? '지난 정규장보다' : snap.session === 'regular' ? '어제보다' : '지난 정규장보다';
+  // 가격은 정규장 기준: 정규장 중에는 지금 가격, 그 밖에는 지난 정규장 종가. 데이·프리마켓 시세는 해 모양 탭에서만 보인다
+  const now = tab === 'chart' && range === 'pre' ? q.price : snap.session === 'regular' ? q.price : q.prev;
+  const shown = hover ? hover.bar.close : now;
+  // 등락은 고른 기간 시작 전 거래일의 정규장 종가와 비교한다. 기간을 바꿔 새 기준가를 받기 전에는 비워 둔다
+  const base = hover ? hover.base : ref?.ticker === ticker && ref.range === range ? ref.base : null;
+  const diff = base != null ? shown - base : NaN;
+  const diffPct = base ? (diff / base) * 100 : NaN;
+  const vsLabel = hover ? hover.label : VS_LABEL[range];
   const left = snap.sessionEnd - snap.now;
 
   return (
@@ -96,8 +100,8 @@ export function TossStock({ eng, ticker, back, open }: { eng: EngineView; ticker
           {compact && (
             <>
               <b>{c.name}</b>
-              <span className="ts-num">{price(q.price)}</span>
-              <span className={`ts-num ${tone(q.chg)}`}>{pp(q.chgPct, 1)}</span>
+              <span className="ts-num">{price(shown)}</span>
+              <span className={`ts-num ${tone(diff)}`}>{pp(diffPct, 1)}</span>
             </>
           )}
         </div>
@@ -161,7 +165,7 @@ export function TossStock({ eng, ticker, back, open }: { eng: EngineView; ticker
             <div className="ts-change">
               <span className="ts-sub">{vsLabel}</span>{' '}
               <span className={`ts-num ${tone(diff)}`}>
-                {signed(diff)} ({Math.abs(diffPct).toFixed(1)}%)
+                {signed(diff)} ({Number.isFinite(diffPct) ? Math.abs(diffPct).toFixed(1) : '—'}%)
               </span>
               {q.halted && <span className="ts-halt">거래 정지 · {q.haltReason}</span>}
             </div>
@@ -183,7 +187,7 @@ export function TossStock({ eng, ticker, back, open }: { eng: EngineView; ticker
 
           {tab === 'chart' && (
             <section className="ts-sec chart">
-              <TossChart ticker={ticker} request={eng.request} live={q.price} now={snap.now} session={snap.session} range={range} setRange={setRange} kind={kind} setKind={setKind} onHover={setHover} />
+              <TossChart ticker={ticker} request={eng.request} live={q.price} now={snap.now} session={snap.session} range={range} setRange={setRange} kind={kind} setKind={setKind} onBase={setRef} onHover={setHover} />
               <Quotes eng={eng} ticker={ticker} />
               <PreviewNews news={news} now={snap.now} more={() => setTab('news')} self={ticker} />
               <section className="ts-card">

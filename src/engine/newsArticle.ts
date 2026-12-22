@@ -3,6 +3,7 @@ import { PRESIDENT } from './data/president';
 import { ARTICLE_TOPICS, GENERIC } from './data/articleTopics';
 import { COMPANIES, TICKER_INDEX } from './data/companies';
 import { shortName } from './data/nicknames';
+import { reportSections, type ReportSection } from './earningsReport';
 import { Rng, strKey } from './rng';
 import type { NewsItem } from './types';
 
@@ -20,6 +21,8 @@ export interface Article {
   /** 본문 문단 (첫 문단은 기사 요약 그대로) */
   paragraphs: string[];
   quote?: { who: string; text: string };
+  /** 실적 발표 숫자 목록 */
+  sections?: ReportSection[];
   /** 한눈에 보기 */
   points: string[];
   /** 기자 */
@@ -43,16 +46,22 @@ export function newsArticle(seed: number, n: NewsItem): Article {
   const wide = n.tickers.length > 3;
   const main = wide ? undefined : (n.tickers.find((t) => t in TICKER_INDEX) ?? imp[0]?.[0]);
   const co = main ? COMPANIES[TICKER_INDEX[main]] : undefined;
-  const ps: string[] = [n.body];
+  // 실적 발표 기사는 숫자 목록이 본문이다 (다음 분기 가이던스 → 분기 실적 → 부문별 매출 → 주주환원)
+  const sections = n.report && n.eventPhase === 'result' ? reportSections(n.report) : undefined;
+  const ps: string[] = sections ? [] : [n.body];
 
   // 기사에는 사안 자체만 쓴다. 주가·증시 방향, 수혜·부담 종목 같은 시장 전망은 쓰지 않는다
-  if (n.eventId?.startsWith('earn-')) {
+  if (sections) {
+    // 문단 없이 숫자만
+  } else if (n.eventId?.startsWith('earn-') && n.eventPhase === 'transcript') {
+    ps.push('숫자는 회사가 밝힌 조정 기준이다. 발언은 콜에서 나온 순서대로 옮겼다.');
+  } else if (n.eventId?.startsWith('earn-')) {
     ps.push(
       n.eventPhase === 'preview'
-        ? '회사는 발표 직후 컨퍼런스콜을 열고 다음 분기 가이던스를 내놓을 예정이다. 이번 분기에는 원가와 신규 수주 규모가 주요 확인 항목으로 꼽힌다.'
+        ? '회사는 분기 숫자와 다음 분기 가이던스를 함께 내고, 이어서 컨퍼런스콜을 연다. 이번 분기에는 원가와 신규 수주 규모가 주요 확인 항목으로 꼽힌다.'
         : n.eventPhase === 'call'
-          ? '어닝콜은 보통 CEO 발표, CFO의 숫자와 가이던스 설명, 애널리스트 질의응답 순서로 한 시간쯤 이어진다. 이번 콜에서는 다음 분기 가이던스와 수주 잔고, 원가 전망에 질문이 몰렸다.'
-          : '다음 분기 가이던스는 이어지는 어닝콜에서 나온다. 회사는 사업부별 세부 실적을 분기 보고서로 함께 공개했다.',
+          ? '어닝콜은 보통 CEO 발표, CFO의 숫자와 전망 설명, 애널리스트 질의응답 순서로 한 시간쯤 이어진다. 이번 콜에서는 연간 전망과 수주 잔고, 원가에 질문이 몰렸다.'
+          : '연간 전망은 이어지는 어닝콜에서 나온다. 회사는 사업부별 세부 실적을 분기 보고서로 함께 공개했다.',
     );
   } else if (n.category === 'macro') {
     ps.push('이번 발표는 연합준비은행이 다음 회의에서 금리를 정할 때 참고하는 지표다.');
@@ -95,6 +104,6 @@ export function newsArticle(seed: number, n: NewsItem): Article {
   else points.push(n.certainty === '공식' ? '회사·기관이 직접 발표한 내용이에요' : n.certainty === '보도' ? '언론 보도예요. 공식 확인 전이에요' : '확인되지 않은 소문이에요. 사실이 아닐 수 있어요');
 
   const byline = `${n.source} ${rng.pick(SURN)}${rng.pick(GIVEN)} 기자`;
-  const chars = ps.join('').length + (quote?.text.length ?? 0);
-  return { paragraphs: ps, quote, points, byline, readMin: Math.max(1, Math.round(chars / 500)) };
+  const chars = ps.join('').length + (sections?.flatMap((x) => x.lines).join('').length ?? 0) + (quote?.text.length ?? 0);
+  return { paragraphs: ps, sections, quote, points, byline, readMin: Math.max(1, Math.round(chars / 500)) };
 }
