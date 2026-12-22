@@ -330,7 +330,7 @@ export function simulateBar(state: MarketState, ctx: StaticCtx, bar: number, opt
         ctx.beta[i] * M +
         sec +
         comm +
-        ctx.idio[i] * IDIO_NOISE * thin * Math.sqrt(varfrac) * irng.t4() +
+        ctx.idio[i] * IDIO_NOISE * (1 + (s.earnVol ?? 0)) * thin * Math.sqrt(varfrac) * irng.t4() +
         rN +
         ctx.kappa[i] * (s.lnV - s.lnP) * dt;
       s.lnV += (ctx.growth[i] + reg.eps) * dt;
@@ -383,10 +383,13 @@ export function simulateBar(state: MarketState, ctx: StaticCtx, bar: number, opt
     }
   }
   // 열기는 장이 열려 있을 때 빨리(약 1시간), 닫혀 있을 때는 천천히 식는다 (밤사이 실적은 다음 날 개장까지 뜨겁다)
+  // 실적 뒤 커진 변동성은 정규장 하루 반이 지나면 절반으로 준다
+  const calm = session === 'regular' ? Math.pow(0.5, 1 / (1.5 * 78)) : 1;
   const cool = Math.exp(-BAR_MS / (stocksOpen ? (session === 'regular' ? 70 : 120) * MIN : 14 * 60 * MIN));
   for (let i = 0; i < N; i++) {
     const s = state.stocks[i];
     if (s.volHeat) s.volHeat = s.volHeat * cool < 0.01 ? 0 : s.volHeat * cool;
+    if (s.earnVol) s.earnVol = s.earnVol * calm < 0.02 ? 0 : s.earnVol * calm;
   }
 
   if (stocksOpen && !light) {

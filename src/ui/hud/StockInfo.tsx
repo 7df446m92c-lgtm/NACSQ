@@ -4,12 +4,13 @@ import { useEffect, useMemo, useState } from 'react';
 import { COMPANIES, SECTORS, TICKER_INDEX } from '../../engine/data/companies';
 import { EARN_STYLE } from '../../engine/data/earningsStyle';
 import { RELATIONS, type RelType } from '../../engine/data/world';
-import { upcomingFor } from '../../engine/events';
+import { eventsBetween, upcomingFor } from '../../engine/events';
 import type { Quote } from '../../engine/engine';
 import type { EarnFig, NewsItem } from '../../engine/types';
 import type { EngineView } from '../useEngine';
 import { big, hm, pp, price, tone } from '../format';
 import { fundamentals } from './fundamentals';
+import { EarnLatest } from './EarnLatest';
 import { KIND_LABEL } from './NuxCalendar';
 import { useOpenNews } from './NewsDetail';
 
@@ -31,6 +32,8 @@ const TABS: { k: Tab; label: string }[] = [
   { k: 'about', label: '기업 개요' },
 ];
 
+const untilText = (ms: number) => (ms > 86400_000 ? `${Math.floor(ms / 86400_000)}일 뒤` : ms > 3600_000 ? `${Math.floor(ms / 3600_000)}시간 뒤` : `${Math.max(1, Math.ceil(ms / 60_000))}분 뒤`);
+const PROGRAM = { new: '첫 프로그램 승인', stop: '중단', off: '중단', resume: '재개', on: '' } as const;
 const pct = (v: number, d = 1) => (Number.isFinite(v) ? `${(v * 100).toFixed(d)}%` : '—');
 const x = (v: number) => (Number.isFinite(v) && v > 0 ? `${v.toFixed(1)}배` : '—');
 
@@ -60,6 +63,9 @@ export function StockInfo({ eng, q, news, open }: { eng: EngineView; q: Quote; n
   const capRank = [...snap.quotes].sort((a, b) => b.cap - a.cap).findIndex((o) => o.ticker === q.ticker) + 1;
   const upcoming = useMemo(() => upcomingFor(q.ticker, snap.now).slice(0, 4), [q.ticker, Math.floor(snap.now / 60_000)]);
   const pastEarn = news.filter((n) => n.eventPhase === 'result' && n.eventId?.startsWith(`earn-${q.ticker}-`)).slice(0, 4);
+  // 발표한 바로 그 순간부터 실적 탭이 새 분기로 바뀐다
+  const lastEv = pastEarn[0] ? eventsBetween(pastEarn[0].time - 60_000, pastEarn[0].time + 60_000).find((e) => e.id === pastEarn[0].eventId) : undefined;
+  const nextEarn = upcomingFor(q.ticker, snap.now).find((e) => e.kind === 'earnings');
   const rels = RELATIONS.filter((r) => r.from === q.ticker || r.to === q.ticker).map((r) => ({ other: r.from === q.ticker ? r.to : r.from, type: r.type }));
   const peers = snap.quotes.filter((o) => o.ticker !== q.ticker && COMPANIES[TICKER_INDEX[o.ticker]].sector === c.sector).sort((a, b) => b.cap - a.cap);
 
@@ -92,6 +98,7 @@ export function StockInfo({ eng, q, news, open }: { eng: EngineView; q: Quote; n
   const dps = paid ? paid[0] * (pastEarn[0].report!.half ? 2 : 4) : f.dps;
   const special = pastEarn[0]?.report?.special;
   const style = EARN_STYLE[q.ticker];
+  const program = pastEarn[0]?.report?.program;
   const bought = pastEarn[0]?.report?.bought;
   const ttm = (k: 'revenue' | 'op' | 'net') => qs.slice(-4).reduce((s, v) => s + v[k], 0);
   // 실적을 한 번이라도 발표했으면 투자 지표도 그 숫자로
@@ -164,7 +171,7 @@ export function StockInfo({ eng, q, news, open }: { eng: EngineView; q: Quote; n
               <Row k="배당성향" v={dps > 0 ? pct(dps / eps, dps / eps < 0.1 ? 1 : 0) : '—'} />
               {dps > 0 && <Row k="배당 주기" v={style?.ret === 'semi' ? '반기' : '분기'} />}
               {special ? <Row k="특별배당" v={`${price(special)} NUD`} hint="1회성" /> : null}
-              <Row k="자사주 매입" v={!style?.buyback ? '없음' : bought === undefined ? '실적 발표 때 공개' : bought ? big(bought * 1e8) : '최근 분기 없음'} />
+              <Row k="자사주 매입" v={program && program !== 'on' ? PROGRAM[program] + (bought ? ` · ${big(bought * 1e8)}` : '') : !style?.buyback && !program ? '없음' : bought === undefined ? '실적 발표 때 공개' : bought ? big(bought * 1e8) : '최근 분기 없음'} />
             </Group>
             <Group title="재무 건전성">
               <Row k="영업이익률" v={pct(opMargin, 1)} />
@@ -176,6 +183,12 @@ export function StockInfo({ eng, q, news, open }: { eng: EngineView; q: Quote; n
 
         {tab === 'earn' && (
           <div className="si-earn">
+            {nextEarn && (
+              <p className="si-next small">
+                <b>{nextEarn.quarter!.replace('Q', '분기')} 실적</b> {untilText(nextEarn.time - snap.now)} 발표 <span className="dim">예상 EPS {price(q.cons.eps)} · 매출 {big(q.cons.rev * 1e8)}</span>
+              </p>
+            )}
+            {pastEarn[0]?.report && lastEv && <EarnLatest n={pastEarn[0]} ev={lastEv} seed={eng.seed ?? 0} now={snap.now} open={() => openNews(pastEarn[0])} />}
             <div className="seg">
               {(['revenue', 'op', 'net'] as const).map((k) => (
                 <button key={k} className={earnKey === k ? 'on' : ''} onClick={() => setEarnKey(k)}>

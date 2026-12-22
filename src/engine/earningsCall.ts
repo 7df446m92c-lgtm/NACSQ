@@ -9,9 +9,10 @@
 //     그래서 숫자는 좋았는데 연간 전망이 약해 시간외 상승분을 다 토해 내거나(반전), 숫자는 아쉬웠는데 콜에서 반등하는 일이 흔하다.
 //
 // 이 파일은 (시드, 일정)만으로 정해지는 순수 함수다. 엔진은 같은 계획으로 가격을 움직이고, 화면은 같은 계획으로 콜 원문을 다시 그린다(earningsScript.ts).
-// 세 번의 가격 충격(발표·연간 전망·질의응답)을 더하면 이전과 같은 실적 충격 하나가 되도록 나눠서, 장기 보정(연 수익률·변동성)은 그대로다.
+// 세 번의 가격 충격(발표·연간 전망·질의응답)을 더하면 총 실적 충격 하나가 된다. 평균은 0에 맞춰서 장기 수익률은 그대로다.
 
 import { COMPANIES, TICKER_INDEX } from './data/companies';
+import { EARN_STYLE } from './data/earningsStyle';
 import { eventRng, type CalEvent } from './events';
 
 const MIN = 60_000;
@@ -23,6 +24,17 @@ export const SCENARIO_LABEL: Record<CallScenario, string> = {
   hold: '첫 반응 유지',
   fade: '콜에서 일부 반납',
   reverse: '콜에서 방향 반전',
+};
+
+/** 질의응답에서 처음 나온 소식. 내용이 주가 반응의 방향과 같다 */
+export type Reveal = 'contract' | 'early' | 'price' | 'customer' | 'delay' | 'probe';
+export const REVEAL_LABEL: Record<Reveal, string> = {
+  contract: '대형 장기 계약 공개',
+  early: '새 시설 가동 앞당겨',
+  price: '판매 단가 인상 완료',
+  customer: '주요 고객 계약 종료',
+  delay: '새 시설 가동 연기',
+  probe: '당국 자료 제출 요구 공개',
 };
 
 export interface EarnPlan {
@@ -37,10 +49,18 @@ export interface EarnPlan {
   scenario: CallScenario;
   /** 헤드라인 숫자 서프라이즈 (z 단위, 발표 반응 기준) */
   zHead: number;
+  /** 분기 숫자만의 서프라이즈. 가이던스와 갈릴 수 있다 (숫자는 좋은데 가이던스가 나쁜 분기) */
+  zNum: number;
+  /** 다음 분기 가이던스의 서프라이즈 */
+  zGuide: number;
   /** 다음 분기 매출 가이던스 중간값의 컨센서스 대비 % (숫자와 함께 발표) */
   guidePct: number;
   /** 콜에서 밝히는 연간 전망: 1 상향, 0 유지, -1 하향 */
   annual: 1 | 0 | -1;
+  /** 연간 매출 전망 변경 % (유지면 0) */
+  annualPct: number;
+  /** 질의응답에서 나온 새 소식 */
+  reveal?: Reveal;
   /** 질의응답 톤 -1(방어적) ~ 1(자신감) */
   tone: number;
   callStart: number;
@@ -50,12 +70,17 @@ export interface EarnPlan {
   sig: number;
 }
 
-/** 실적 반응 크기 (종목 변동성에 맞춰) */
+/** 실적 반응 크기 (종목 변동성에 맞춰). 결과에 따라 크게 움직이도록 0.07에서 올렸다 (사용자 요청 2026-12-22) */
 export function earnSigma(i: number): number {
-  return 0.07 * Math.pow(COMPANIES[i].idio / 0.25, 0.7);
+  return 0.095 * Math.pow(COMPANIES[i].idio / 0.25, 0.7);
 }
 
-const clampA = (a: number) => Math.max(-0.42, Math.min(0.48, a));
+const clampA = (a: number) => Math.max(-0.5, Math.min(0.55, a));
+/** 예상대로면 조용하고, 예상과 멀수록 반응이 더 커진다 */
+const amp = (z: number) => z * (0.75 + 0.45 * Math.min(1, Math.max(0, (Math.abs(z) - 0.4) / 1.2)));
+
+// 위 분포에서 E[exp(A)] = 1이 되게 하는 값 (모의 계산으로 구함)
+const CONVEX = 1.3;
 
 export function earningsPlan(seed: number, ev: CalEvent): EarnPlan {
   const i = TICKER_INDEX[ev.tickers[0]];
@@ -65,7 +90,7 @@ export function earningsPlan(seed: number, ev: CalEvent): EarnPlan {
   if (r.chance(0.05)) z *= 1.8;
   const sig = earnSigma(i);
   // 로그 충격의 볼록성 보정 (충격이 커져도 장기 평균 수익률은 그대로)
-  const A = clampA(z * sig) - 0.5 * sig * sig * 1.11;
+  const A = clampA(amp(z) * sig) - 0.5 * sig * sig * CONVEX;
   // 콜 시나리오. 현실에서 시간외 첫 방향이 콜 뒤에 뒤집히는 일은 다섯 번에 한 번꼴
   const scenario = r.weighted<CallScenario>(['extend', 'hold', 'fade', 'reverse'], [0.3, 0.26, 0.26, 0.18]);
   let A1: number;
@@ -81,14 +106,24 @@ export function earningsPlan(seed: number, ev: CalEvent): EarnPlan {
   const A2q = A2 - A2g;
   const zHead = A1 / sig;
   const zCall = A2 / sig;
-  const guidePct = Math.round(Math.max(-14, Math.min(14, zHead * 2 + r.normal() * 0.6)) * 10) / 10;
+  // 첫 반응은 분기 숫자와 가이던스를 합친 것이다. 둘이 엇갈리는 분기도 있다
+  const x = eventRng(seed, ev.id, 21);
+  const quiet = EARN_STYLE[ev.tickers[0]].guide === 'none';
+  const split = quiet ? 0 : x.normal() * 0.55;
+  const zNum = quiet ? zHead : (0.6 * zHead + split) * 1.2;
+  const zGuide = quiet ? zHead : (0.4 * zHead - split) * 1.5;
+  const guidePct = Math.round(Math.max(-14, Math.min(14, zGuide * 2 + r.normal() * 0.6)) * 10) / 10;
   const annual: 1 | 0 | -1 = zCall > 0.35 ? 1 : zCall < -0.35 ? -1 : 0;
   const tone = Math.max(-1, Math.min(1, (A2q / sig) * 2.2 + r.normal() * 0.15));
+  const annualPct = annual === 0 ? 0 : Math.sign(annual) * Math.max(1, Math.round(Math.min(15, Math.abs(zCall) * 3.5) * 2) / 2);
+  const zq = A2q / sig;
+  const bank = ev.tickers[0] === 'ARSK';
+  const reveal = Math.abs(zq) > 0.3 && x.chance(0.75) ? x.pick<Reveal>(zq > 0 ? (bank ? ['contract'] : ['contract', 'early', 'price']) : bank ? ['customer', 'probe'] : ['customer', 'delay', 'probe']) : undefined;
   const callStart = ev.callTime ?? ev.time + (ev.timing === 'BMO' ? 90 : 55) * MIN;
   const guideAt = callStart + r.int(12, 17) * MIN;
   const qaAt = callStart + r.int(27, 36) * MIN;
   const callEnd = callStart + r.int(52, 64) * MIN;
-  return { A, A1, A2g, A2q, scenario, zHead, guidePct, annual, tone, callStart, guideAt, qaAt, callEnd, sig };
+  return { A, A1, A2g, A2q, scenario, zHead, zNum, zGuide, guidePct, annual, annualPct, reveal, tone, callStart, guideAt, qaAt, callEnd, sig };
 }
 
 /** 헤드라인 숫자 라벨 */

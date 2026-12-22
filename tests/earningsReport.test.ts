@@ -4,7 +4,8 @@ import { COMPANIES } from '../src/engine/data/companies';
 import { EARN_INFO } from '../src/engine/data/earningsData';
 import { EARN_STYLE } from '../src/engine/data/earningsStyle';
 import { eventsBetween } from '../src/engine/events';
-import { amount, buildReport, consensusFor, recordReport, reportSections, shiftQuarter } from '../src/engine/earningsReport';
+import { earningsPlan } from '../src/engine/earningsCall';
+import { amount, buildReport, consensusFor, outcomeTags, recordReport, reportSections, shiftQuarter } from '../src/engine/earningsReport';
 import { earningsCallScript } from '../src/engine/earningsScript';
 import { newsArticle } from '../src/engine/newsArticle';
 import { simulateBar } from '../src/engine/sim';
@@ -67,32 +68,71 @@ describe('실적 발표 숫자', () => {
       const call = earningsCallScript(state.seed, ev, rep).map((l) => l.text).join('\n');
       expect(text).not.toMatch(/NaN|undefined|Infinity/);
       shapes.add(st.blocks.join() + st.items.join() + st.guide);
-      // 적자 회사와 전부 재투자하는 성장주에는 주주환원이 없다
-      if ((st.stage === 'growth' && !st.ret) || st.stage === 'loss') {
-        expect(secs.some((s) => s.title === '주주환원'), t).toBe(false);
-        expect(rep.dps ?? rep.bought + rep.buyback, t).toBe(0);
-        expect(call, t).not.toMatch(/자사주는 .*매입했습니다|분기 배당은/);
-      }
+      const ret = secs.find((s) => s.title === '주주환원')?.lines.join('\n') ?? '';
+      // 적자 회사는 주주환원이 없고, 방침이 없는 회사는 결과가 아주 좋아 새로 시작할 때만 나온다
+      if (st.stage === 'loss') expect(ret, t).toBe('');
+      else if (!st.dividend && !st.buyback && st.ret !== 'special') expect(ret !== '', t).toBe(rep.program === 'new');
       if (st.stage === 'loss') {
         expect(rep.cash!.have, t).toBeGreaterThan(0);
         expect(call, t).toMatch(/흑자/);
       }
       if (!st.dividend) expect(rep.dps, t).toBeUndefined();
-      // 흑자 성장주의 환원은 정한 방식대로만 나온다
-      const ret = secs.find((s) => s.title === '주주환원')?.lines.join('\n') ?? '';
       if (st.ret) expect(st.stage, t).toBe('growth');
-      if (st.ret === 'token' || st.ret === 'flex') expect(ret, t).toMatch(/분기 배당/);
-      if (st.ret === 'lumpy' || st.ret === 'offset') expect(ret, t).not.toMatch(/배당/);
-      if (st.ret === 'semi') expect(ret.includes('반기 배당'), t).toBe(rep.q.endsWith('4Q'));
-      if (st.ret === 'special') {
-        expect(ret.includes('특별배당'), t).toBe(!!rep.special);
-        if (rep.special) expect(rep.q.endsWith('4Q') && rep.cur.eps >= rep.cons.eps, t).toBe(true);
-      }
-      if (st.guide === 'none') expect(text + call, t).not.toMatch(/분기 가이던스\n|범위로 봅니다/);
+      if (st.ret === 'semi' && !rep.program && !rep.special) expect(ret.includes('반기 배당'), t).toBe(rep.q.endsWith('4Q'));
+      if (st.guide === 'none' && rep.guideMode !== 'first') expect(text + call, t).not.toMatch(/분기 가이던스\n|범위로 봅니다/);
     }
     expect(shapes.size).toBeGreaterThan(20);
     // 적자 회사는 실제로 적자다
     for (const t of ['LUCH', 'APTS']) expect(buildReport(state, season(2027, 1).find((e) => e.tickers[0] === t)!).cur.eps, t).toBeLessThan(0);
+  });
+
+  it('결과에 따라 가이던스·주주환원·투자 계획이 달라진다', () => {
+    const seen: Record<string, number[]> = {};
+    let same = 0;
+    let n = 0;
+    for (const seed of [1, 2, 3]) {
+      const state = createInitialState(seed, Date.parse('2026-12-14T21:00:00Z'), buildCtx());
+      const before: Record<string, string> = {};
+      for (let y = 2027; y < 2032; y++)
+        for (const m of [1, 4, 7, 10])
+          for (const ev of season(y, m)) {
+            const p = earningsPlan(seed, ev);
+            const rep = buildReport(state, ev);
+            const text = reportSections(rep).flatMap((x) => [x.title, ...x.lines]).join('\n') + earningsCallScript(seed, ev, rep).map((l) => l.text).join('\n');
+            expect(text, `${ev.id} ${seed}`).not.toMatch(/NaN|undefined|Infinity|-0 /);
+            if (rep.dps) expect(rep.dps[0]).toBeGreaterThanOrEqual(0);
+            const tags = outcomeTags(rep).map((x) => x.replace(/ ?\d+%/, ''));
+            for (const g of tags) (seen[g] ??= []).push(g === '분기 가이던스 미제시' ? p.zGuide : p.zHead); // 가이던스는 가이던스 쪽 결과로 본다
+            n++;
+            if (before[rep.t] === tags.join()) same++;
+            before[rep.t] = tags.join();
+            recordReport(state, rep);
+          }
+    }
+    const avg = (k: string) => seen[k].reduce((a, b) => a + b, 0) / seen[k].length;
+    // 좋은 결정은 좋은 결과 뒤에, 나쁜 결정은 나쁜 결과 뒤에 나온다
+    for (const k of ['배당 인상', '첫 자사주 매입 계획', '분기 가이던스 첫 제시', '설비투자 계획 확대']) expect(avg(k), k).toBeGreaterThan(0);
+    for (const k of ['배당 삭감', '배당 중단', '자사주 매입 중단', '분기 가이던스 미제시', '인력 감축', '설비투자 계획 축소']) expect(avg(k), k).toBeLessThan(-0.7);
+    expect(seen['배당 재개'].length).toBeGreaterThan(0);
+    expect(same / n).toBeLessThan(0.8);
+  });
+
+  it('실적 충격은 결과에 따라 크게 갈리고 장기 평균은 0이다', () => {
+    const A: number[] = [];
+    const calls: number[] = [];
+    for (let seed = 1; seed <= 150; seed++)
+      for (const ev of season(2027, 1)) {
+        const p = earningsPlan(seed, ev);
+        A.push(p.A);
+        calls.push(Math.abs(p.A2g + p.A2q));
+        if (p.annual) expect(Math.sign(p.annualPct)).toBe(p.annual);
+        if (p.reveal) expect(['contract', 'early', 'price'].includes(p.reveal)).toBe(p.A2q > 0);
+      }
+    const share = (xs: number[], k: number) => xs.filter((v) => Math.abs(v) > k).length / xs.length;
+    expect(share(A, 0.1)).toBeGreaterThan(0.18);
+    expect(share(A, 0.1)).toBeLessThan(0.4);
+    expect(share(calls, 0.03)).toBeGreaterThan(0.3);
+    expect(Math.abs(A.reduce((a, v) => a + Math.exp(v) - 1, 0) / A.length)).toBeLessThan(0.006);
   });
 
   it('금액과 분기 표기', () => {

@@ -37,6 +37,8 @@ export interface StockState {
   lastHeadline: string;
   /** 거래량 열기: 뉴스·실적 같은 사건이 생기면 올라가고 장중에 식는다 (거래량 배수 = 1 + 열기) */
   volHeat?: number;
+  /** 실적 뒤 며칠 동안 커지는 고유 변동성 (노이즈 배수 = 1 + 값) */
+  earnVol?: number;
 }
 
 export interface CommodityState {
@@ -215,6 +217,16 @@ export interface EarnReport {
   half?: 'pay' | 'skip';
   /** 특별배당 (주당 NUD) */
   special?: number;
+  /** 이번 가이던스를 어떻게 냈나: wide 범위 확대, tight 범위 축소, withdraw 이번에는 안 냄, first 원래 안 내던 회사가 냄, extra 항목을 더 냄 */
+  guideMode?: 'keep' | 'wide' | 'tight' | 'withdraw' | 'first' | 'extra';
+  /** 배당 결정 (바뀐 게 없으면 keep, 중단이 이어지면 off) */
+  div?: 'keep' | 'up' | 'cut' | 'stop' | 'off' | 'resume';
+  /** 자사주 프로그램 상태 */
+  program?: 'on' | 'new' | 'stop' | 'off' | 'resume';
+  /** 구조조정: 인력 감축 %, 연 절감액 (억 NUD) */
+  restructure?: { cut: number; save: number };
+  /** 연간 설비투자 계획 변경 % */
+  capexPlan?: number;
   /** 적자 회사: 보유 현금, 이번 분기 조달액, 지금 속도로 버틸 수 있는 달 수 (현금이 늘고 있으면 0) */
   cash?: { have: number; raised: number; months: number };
 }

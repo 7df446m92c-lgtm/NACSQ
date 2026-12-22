@@ -3,7 +3,7 @@
 
 import { COMPANIES, TICKER_INDEX, sharesOf, type SectorCode } from './data/companies';
 import { EARN_INFO } from './data/earningsData';
-import { EARN_STYLE, lossMargin, quarterIndex, type EarnItem, type EarnStage, type Kpi } from './data/earningsStyle';
+import { EARN_STYLE, type GuideKind, lossMargin, quarterIndex, type EarnItem, type EarnStage, type Kpi } from './data/earningsStyle';
 import { shortName } from './data/nicknames';
 import { earningsPlan, headLabel } from './earningsCall';
 import { epsConsensus, eventRng, revenueConsensus, type CalEvent } from './events';
@@ -102,8 +102,8 @@ export function buildReport(state: MarketState, ev: CalEvent): EarnReport {
 
   // 이번 분기. EPS는 대개 예상을 조금 넘고, 첫 반응(zHead)은 얼마나 넘었는지에 비례한다
   const r = eventRng(state.seed, ev.id, 11);
-  const epsSurp = 3 + p.zHead * 9 + r.normal() * 2;
-  const revSurp = 0.8 + p.zHead * 2.4 + r.normal() * 0.6;
+  const epsSurp = 3 + p.zNum * 9 + r.normal() * 2;
+  const revSurp = 0.8 + p.zNum * 2.4 + r.normal() * 0.6;
   const x = eventRng(state.seed, ev.id, 14);
   // 적자나 손익분기 근처에서도 서프라이즈 크기가 말이 되게 매출의 4%를 바닥으로 둔다
   const unit = loss ? Math.max(Math.abs(cons.eps), (cons.rev * 0.04 * 1e8) / shares) : cons.eps;
@@ -156,8 +156,27 @@ export function buildReport(state: MarketState, ev: CalEvent): EarnReport {
   const nEps = minEps((nm === null ? cons.eps * step : (nRev * 1e8 * nm) / shares) + (unit * epsSurp) / 300);
   const mid = nRev * (1 + p.guidePct / 100);
   const midEps = nEps + (unit * p.guidePct * 1.5) / 100;
-  const pm = Math.max(1, Math.round(mid * 0.022));
-  const pmEps = Math.max(0.01, r2(unit * 0.025));
+  // 가이던스를 내는 방식도 결과에 따라 달라진다: 앞이 안 보이면 범위를 넓히거나 아예 내지 않는다
+  const o = eventRng(state.seed, ev.id, 16);
+  const last = state.earnLast?.[t];
+  const gm0 = p.zGuide;
+  const guideMode: NonNullable<EarnReport['guideMode']> =
+    st.guide === 'none'
+      ? p.zHead > 1.4 && o.chance(0.4)
+        ? 'first'
+        : 'keep'
+      : (gm0 < -1.4 && p.annual <= 0 && o.chance(0.5)) || (last?.guideMode === 'withdraw' && p.annual <= 0 && gm0 < -0.3)
+        ? 'withdraw'
+        : gm0 < -0.7
+          ? 'wide'
+          : gm0 > 1.1 && st.guide === 'rev' && o.chance(0.5)
+            ? 'extra'
+            : gm0 > 1
+              ? 'tight'
+              : 'keep';
+  const spread = guideMode === 'wide' ? 2 : guideMode === 'tight' ? 0.5 : 1;
+  const pm = Math.max(1, Math.round(mid * 0.022 * spread));
+  const pmEps = Math.max(0.01, r2(unit * 0.025 * spread));
   const consGm = r1((consFig.gm + cur.gm) / 2);
   const guide = {
     q: nq,
@@ -170,26 +189,58 @@ export function buildReport(state: MarketState, ev: CalEvent): EarnReport {
     k: st.kpis.map((k) => kpiRound(k, kpiBase(k, t, nq, nRev))),
   };
 
-  // 주주환원: 자사주를 사는 회사만, 배당을 주는 회사만
-  const more = st.buyback && st.ret !== 'offset' && p.zHead > -0.5 && x.chance(0.45) ? Math.max(1, Math.round((cur.ocf * x.range(0.8, 2.2)) / 10) * 10) : 0;
-  // 성장주는 방식에 따라 다르다: flex는 투자가 계획보다 몰린 분기에 멈추고, lumpy는 사는 분기에 크게 산다
-  const buys =
-    st.ret === 'flex' ? cur.capex <= consFig.capex * 1.03 : st.ret === 'lumpy' ? x.chance(0.6) : st.ret === 'offset' ? true : p.zHead > -1.5 || x.chance(0.5);
-  const [lo, hi] = st.ret === 'lumpy' ? [0.45, 1] : st.ret === 'offset' ? [0.06, 0.14] : [0.12, 0.3];
-  const bought = st.buyback && buys ? Math.max(1, Math.round(cur.ocf * x.range(lo, hi))) : 0;
-  // 쉬는 분기에 한도만 늘리면 앞뒤가 안 맞는다
-  const buyback = st.ret && !bought ? 0 : more;
-  const last = state.earnLast?.[t];
-  const rep: EarnReport = { q, t, cur, yoy, prev, cons: consFig, segs, guide, buyback, bought };
-  const s = state.stocks[TICKER_INDEX[t]];
-  if (st.ret === 'special' && q.endsWith('4Q') && cur.eps >= consFig.eps && x.chance(0.5)) rep.special = Math.max(0.01, r2((s.prevClose || s.display) * x.range(0.01, 0.02)));
-  if (st.dividend) {
-    const before = last?.dps?.[0] ?? Math.max(0.01, r2(((s.prevClose || s.display) * st.dividend) / (st.ret === 'semi' ? 2 : 4)));
-    // 배당은 한 해에 한 번, 4분기 발표 때만 올린다
-    const raise = q.endsWith('4Q') && p.zHead > -0.5 ? Math.max(0.01, r2(before * (0.02 + c.growth * 0.5))) : 0;
-    rep.dps = [r2(before + raise), before];
-    if (st.ret === 'semi') rep.half = /[24]Q$/.test(q) ? 'pay' : 'skip';
+  // ── 주주환원·투자·비용: 회사 방침(EARN_STYLE)이 출발점이고, 이번 결과에 따라 늘리거나 줄이거나 멈춘다 ──
+  const H = p.zHead;
+  const free = cur.ocf - cur.capex;
+  const healthy = cur.eps > 0 && free > 0;
+  const rep: EarnReport = { q, t, cur, yoy, prev, cons: consFig, segs, guide, buyback: 0, bought: 0, guideMode };
+
+  // 자사주 프로그램
+  const was = last?.program ? last.program === 'on' || last.program === 'new' || last.program === 'resume' : st.buyback;
+  if (was) rep.program = (H < -1.5 && o.chance(st.ret === 'offset' ? 0.25 : 0.5)) || (!st.buyback && H < -0.8 && o.chance(0.6)) ? 'stop' : 'on';
+  else if (st.buyback) rep.program = H > 0 && healthy && o.chance(0.6) ? 'resume' : 'off';
+  else if (healthy && H > 1.7 && o.chance(0.35)) rep.program = 'new';
+  if (rep.program === 'on' || rep.program === 'resume' || rep.program === 'new') {
+    // 성장주는 방식에 따라 다르다: flex는 투자가 계획보다 몰린 분기에 쉬고, lumpy는 사는 분기에 크게 산다
+    const buys = rep.program !== 'on' ? rep.program === 'resume' : st.ret === 'flex' ? cur.capex <= consFig.capex * 1.03 : st.ret === 'lumpy' ? x.chance(H > 0 ? 0.75 : 0.45) : true;
+    const [lo, hi] = st.ret === 'lumpy' ? [0.45, 0.9] : st.ret === 'offset' ? [0.06, 0.14] : [0.12, 0.3];
+    // 결과가 좋을수록 많이 산다
+    const pace = Math.max(0.35, Math.min(2.2, 1 + 0.35 * H));
+    if (buys) rep.bought = Math.max(1, Math.round(cur.ocf * x.range(lo, hi) * pace));
+    // 한도 확대: 좋은 분기에, 또는 크게 부진한 분기에 주주를 달래려고
+    const add = st.ret !== 'offset' && rep.bought > 0 && ((H > 0.3 && o.chance(0.3 + 0.12 * H)) || (H < -1.2 && o.chance(0.25)));
+    if (rep.program === 'new' || add) rep.buyback = Math.max(10, Math.round((cur.ocf * x.range(0.8, 1.6) * Math.max(1, pace)) / 10) * 10);
   }
+
+  const s = state.stocks[TICKER_INDEX[t]];
+  const px = s.prevClose || s.display;
+  if (st.dividend) {
+    const usual = Math.max(0.01, r2((px * st.dividend) / (st.ret === 'semi' ? 2 : 4)));
+    const before = last?.dps?.[0] ?? usual;
+    if (st.ret === 'semi') rep.half = /[24]Q$/.test(q) ? 'pay' : 'skip';
+    let next = before;
+    const income = st.stage === 'income';
+    if (rep.half === 'skip') next = before;
+    else if (before > 0 && H < -2.4 && o.chance(income ? 0.3 : 0.5)) next = 0;
+    else if (before > 0.01 && H < -1.6 && o.chance(income ? 0.25 : 0.45)) next = Math.min(before - 0.01, r2(before * o.range(0.5, 0.75)));
+    else if (before < usual * 0.6 && H > 0.3) next = Math.max(before + 0.01, r2(usual * 0.6));
+    else if (before > 0 && q.endsWith('4Q') && H > -0.5) next = before + Math.max(0.01, r2(before * (0.02 + c.growth * 0.5 + Math.max(0, H) * 0.03)));
+    else if (before > 0 && H > 1.6 && o.chance(0.4)) next = before + Math.max(0.01, r2(before * o.range(0.05, 0.12)));
+    rep.dps = [r2(next), before];
+    rep.div = next === before ? (before === 0 ? 'off' : 'keep') : next === 0 ? 'stop' : next < before ? 'cut' : before === 0 ? 'resume' : 'up';
+  }
+  const extraPay = st.ret === 'special' ? q.endsWith('4Q') && H > 0 && o.chance(0.6) : healthy && (st.dividend > 0 || st.buyback) && H > 1.9 && o.chance(0.25);
+  if (extraPay) rep.special = Math.max(0.01, r2(Math.min(px * o.range(0.008, 0.018), cur.eps * 1.5)));
+
+  // 콜에서 연간 전망을 올리는 분기에는 감축·축소를 하지 않고, 내리는 분기에는 투자를 늘리지 않는다
+  if (p.annual <= 0 && ((H < -1.5 && o.chance(0.45)) || (loss && H < -0.7 && o.chance(0.4)))) {
+    if (rep.program !== 'new') rep.buyback = 0;
+    const cut = o.int(4, 12);
+    rep.restructure = { cut, save: Math.max(1, Math.round(cur.opex * 4 * (cut / 100) * 0.6)) };
+  }
+  // 투자 계획: 좋으면 늘리고 나쁘면 줄인다. 현금이 급한 적자 회사는 늘리지 않는다
+  if (H > 1.2 && p.annual >= 0 && !loss && o.chance(0.4)) rep.capexPlan = o.int(8, 25);
+  else if (H < -1.1 && p.annual <= 0 && o.chance(0.5)) rep.capexPlan = -o.int(8, 25);
   if (loss) {
     const flow = cur.ocf - cur.capex;
     const start = last?.cash?.have ?? cur.rev * 1.9;
@@ -271,11 +322,36 @@ export function guideKpi(r: EarnReport): [number, number] {
   return [Math.round(m * 0.98), Math.round(m * 1.02)];
 }
 
-function guideLines(rep: EarnReport): string[] {
+/** 이번에 실제로 낸 가이던스 종류 */
+export function guideKind(rep: EarnReport): GuideKind {
+  const base = EARN_STYLE[rep.t].guide;
+  return rep.guideMode === 'withdraw' ? 'none' : rep.guideMode === 'first' ? 'rev' : rep.guideMode === 'extra' ? 'op' : base;
+}
+
+/** 평소와 달라진 결정만 짧게 (목록 요약, 종목정보 실적 탭) */
+export function outcomeTags(rep: EarnReport): string[] {
+  const out: string[] = [];
+  if (rep.guideMode === 'withdraw') out.push('분기 가이던스 미제시');
+  if (rep.guideMode === 'first') out.push('분기 가이던스 첫 제시');
+  if (rep.guideMode === 'wide') out.push('가이던스 범위 확대');
+  const d = { up: '배당 인상', cut: '배당 삭감', stop: '배당 중단', resume: '배당 재개', off: '', keep: '' }[rep.div ?? 'keep'];
+  if (d) out.push(d);
+  if (rep.special) out.push('특별배당');
+  if (rep.program === 'new') out.push('첫 자사주 매입 계획');
+  if (rep.program === 'stop') out.push('자사주 매입 중단');
+  if (rep.program === 'resume') out.push('자사주 매입 재개');
+  if (rep.program === 'on' && rep.buyback) out.push('자사주 매입 한도 확대');
+  if (rep.restructure) out.push(`인력 ${rep.restructure.cut}% 감축`);
+  if (rep.capexPlan) out.push(`설비투자 계획 ${Math.abs(rep.capexPlan)}% ${rep.capexPlan > 0 ? '확대' : '축소'}`);
+  return out;
+}
+
+export function guideLines(rep: EarnReport): string[] {
   const { guide: g, t } = rep;
+  if (rep.guideMode === 'withdraw') return ['이번 발표에서는 분기 가이던스를 제시하지 않음 (수요와 원가를 예측하기 어렵다고 설명)'];
   const st = EARN_STYLE[t];
   const rev = `조정 매출: ${range(g.rev)} (예상: ${amount(g.consRev)})`;
-  switch (st.guide) {
+  switch (guideKind(rep)) {
     case 'full':
       return [`조정 EPS: ${nf(g.eps[0], 2)}~${epsText(g.eps[1])} (예상: ${epsText(g.consEps)})`, rev, `조정 매출총이익률: 약 ${pct(g.gm)} (예상: ${pct(g.consGm)})`];
     case 'op': {
@@ -294,15 +370,22 @@ function guideLines(rep: EarnReport): string[] {
   }
 }
 
-function returnLines(rep: EarnReport): string[] {
+export function returnLines(rep: EarnReport): string[] {
   const out: string[] = [];
   const st = EARN_STYLE[rep.t];
   const [every, last] = rep.half ? ['반기 배당', '직전 반기'] : ['분기 배당', '직전 분기'];
-  if (rep.dps && rep.half !== 'skip') out.push(rep.dps[0] > rep.dps[1] ? `${every}을 주당 ${epsText(rep.dps[1])}에서 ${epsText(rep.dps[0])}로 인상` : `${every} 주당 ${epsText(rep.dps[0])} (${last}와 동일)`);
+  if (rep.div === 'stop') out.push(`${every} 지급 중단 (${last} 주당 ${epsText(rep.dps![1])})`);
+  else if (rep.div === 'off') out.push(`${every} 없음 (중단 상태 유지)`);
+  else if (rep.div === 'cut') out.push(`${every}을 주당 ${epsText(rep.dps![1])}에서 ${epsText(rep.dps![0])}로 삭감`);
+  else if (rep.div === 'resume') out.push(`${every} 재개, 주당 ${epsText(rep.dps![0])}`);
+  else if (rep.dps && rep.half !== 'skip') out.push(rep.dps[0] > rep.dps[1] ? `${every}을 주당 ${epsText(rep.dps[1])}에서 ${epsText(rep.dps[0])}로 인상` : `${every} 주당 ${epsText(rep.dps[0])} (${last}와 동일)`);
   if (rep.special) out.push(`특별배당 주당 ${epsText(rep.special)} (1회성)`);
-  if (rep.buyback) out.push(`기존 자사주 매입 프로그램 규모를 ${amount(rep.buyback)} 추가 확대`);
+  if (rep.program === 'new') out.push(`첫 자사주 매입 프로그램 승인, 한도 ${amount(rep.buyback)}`);
+  else if (rep.buyback) out.push(`기존 자사주 매입 프로그램 규모를 ${amount(rep.buyback)} 추가 확대`);
   if (rep.bought) out.push(`이번 분기 자사주 ${amount(rep.bought)} 매입${st.ret === 'offset' ? ' (직원 주식 보상으로 늘어난 주식 상쇄)' : ''}`);
-  else if (st.ret === 'flex' || st.ret === 'lumpy') out.push('이번 분기 자사주 매입 없음');
+  if (rep.program === 'stop') out.push('자사주 매입 프로그램 중단');
+  else if (rep.program === 'off') out.push('자사주 매입 중단 상태 유지');
+  else if (rep.program === 'on' && !rep.bought) out.push('이번 분기 자사주 매입 없음');
   return out;
 }
 
@@ -328,10 +411,16 @@ export function reportSections(rep: EarnReport): ReportSection[] {
     kpi: () => ({ title: '핵심 지표', lines: st.kpis.map((k, n) => `${k.name}: ${kpiText(k, rep.cur.k[n])} (전년 동기: ${kpiText(k, rep.yoy.k[n])}, 예상: ${kpiText(k, rep.cons.k[n])})`) }),
     segs: () => ({ title: '부문별 매출', lines: rep.segs.map((s) => `${s.name}: ${amount(s.rev)} (전년 동기: ${amount(s.yoy)}, 예상: ${amount(s.cons)})`) }),
     return: () => ({ title: '주주환원', lines: returnLines(rep) }),
-    invest: () => ({ title: '투자', lines: [`설비투자: ${amount(rep.cur.capex)} (전년 동기: ${amount(rep.yoy.capex)})`] }),
+    invest: () => ({ title: '투자', lines: [`설비투자: ${amount(rep.cur.capex)} (전년 동기: ${amount(rep.yoy.capex)})`, ...(rep.capexPlan ? [`연간 설비투자 계획을 기존보다 ${Math.abs(rep.capexPlan)}% ${rep.capexPlan > 0 ? '확대' : '축소'}`] : [])] }),
     cash: () => ({ title: '현금', lines: cashLines(rep) }),
   };
-  return st.blocks.map((b) => make[b]()).filter((s) => s.lines.length > 0);
+  // 평소에 없던 결정이 나오면 그 묶음을 싣고, 큰 변화는 맨 앞에 둔다
+  const extra = [...(rep.guideMode === 'first' ? ['guide' as const] : []), 'return' as const, ...(rep.capexPlan ? ['invest' as const] : [])];
+  const blocks = [...st.blocks, ...extra.filter((b) => !st.blocks.includes(b))];
+  const top = blocks.filter((b) => (b === 'guide' && (rep.guideMode === 'withdraw' || rep.guideMode === 'first')) || (b === 'return' && (rep.div === 'stop' || rep.div === 'cut' || rep.program === 'new' || !!rep.special)));
+  const out = [...top, ...blocks.filter((b) => !top.includes(b))].map((b) => make[b]()).filter((s) => s.lines.length > 0);
+  if (rep.restructure) out.push({ title: '비용 절감', lines: [`전체 인력의 ${rep.restructure.cut}% 감축`, `연간 비용 ${amount(rep.restructure.save)} 절감 목표`] });
+  return out;
 }
 
 export function reportHeadline(rep: EarnReport): string {
@@ -340,6 +429,7 @@ export function reportHeadline(rep: EarnReport): string {
 }
 
 /** 목록에 보이는 한 줄 요약 */
-export function reportSummary(rep: EarnReport, zHead: number): string {
-  return `${headLabel(zHead)}. 조정 EPS ${epsText(rep.cur.eps)} (예상 ${epsText(rep.cons.eps)}), 조정 매출 ${amount(rep.cur.rev)} (예상 ${amount(rep.cons.rev)}).${EARN_STYLE[rep.t].guide === 'none' ? '' : ` ${quarterKo(rep.guide.q)} 매출 가이던스 ${range(rep.guide.rev)} (예상 ${amount(rep.guide.consRev)}).`}`;
+export function reportSummary(rep: EarnReport, zNum: number): string {
+  const tags = outcomeTags(rep);
+  return `${headLabel(zNum)}. 조정 EPS ${epsText(rep.cur.eps)} (예상 ${epsText(rep.cons.eps)}), 조정 매출 ${amount(rep.cur.rev)} (예상 ${amount(rep.cons.rev)}).${guideKind(rep) === 'none' ? '' : ` ${quarterKo(rep.guide.q)} 매출 가이던스 ${range(rep.guide.rev)} (예상 ${amount(rep.guide.consRev)}).`}${tags.length ? ` ${tags.join(', ')}.` : ''}`;
 }
