@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { buildCtx, createInitialState } from '../src/engine/model';
 import { COMPANIES } from '../src/engine/data/companies';
 import { EARN_INFO } from '../src/engine/data/earningsData';
+import { EARN_STYLE } from '../src/engine/data/earningsStyle';
 import { eventsBetween } from '../src/engine/events';
 import { amount, buildReport, consensusFor, recordReport, reportSections, shiftQuarter } from '../src/engine/earningsReport';
 import { earningsCallScript } from '../src/engine/earningsScript';
@@ -38,20 +39,50 @@ describe('실적 발표 숫자', () => {
     }
   });
 
-  it('사진과 같은 순서로 쓰고, 다음 해 전년 동기는 올해 발표한 숫자다', () => {
+  it('다음 해 전년 동기는 올해 발표한 숫자다', () => {
     const state = fresh();
     const ev = season(2027, 1)[0];
     const t = ev.tickers[0];
-    const cons = consensusFor(state, t);
+    const cons = consensusFor(state, t, ev.quarter!);
     const first = buildReport(state, ev);
     expect(first.cons.rev).toBe(cons.rev);
     recordReport(state, first);
-    expect(reportSections(first).map((s) => s.title)).toEqual(['RE27 1분기 가이던스', 'RE26 4분기 실적', '부문별 매출', '주주환원']);
     for (const m of [4, 7, 10]) recordReport(state, buildReport(state, season(2027, m).find((e) => e.tickers[0] === t)!));
     const next = buildReport(state, season(2028, 1).find((e) => e.tickers[0] === t)!);
     expect(next.yoy).toEqual(first.cur);
     // 시장 예상은 직전 가이던스 가까이에서 나온다
     expect(Math.abs(next.cons.rev / state.earnGuide![t].rev - 1)).toBeLessThan(0.1);
+  });
+
+  it('회사 성격에 따라 싣는 묶음이 다르다', () => {
+    const state = fresh();
+    const evs = [...season(2027, 1), ...season(2027, 4)];
+    const shapes = new Set<string>();
+    for (const ev of evs) {
+      const t = ev.tickers[0];
+      const st = EARN_STYLE[t];
+      const rep = buildReport(state, ev);
+      const secs = reportSections(rep);
+      const text = secs.flatMap((s) => [s.title, ...s.lines]).join('\n');
+      const call = earningsCallScript(state.seed, ev, rep).map((l) => l.text).join('\n');
+      expect(text).not.toMatch(/NaN|undefined|Infinity/);
+      shapes.add(st.blocks.join() + st.items.join() + st.guide);
+      // 성장주·적자 회사에는 주주환원이 없다
+      if (st.stage === 'growth' || st.stage === 'loss') {
+        expect(secs.some((s) => s.title === '주주환원'), t).toBe(false);
+        expect(rep.dps ?? rep.bought + rep.buyback, t).toBe(0);
+        expect(call, t).not.toMatch(/자사주는 .*매입했습니다|분기 배당은/);
+      }
+      if (st.stage === 'loss') {
+        expect(rep.cash!.have, t).toBeGreaterThan(0);
+        expect(call, t).toMatch(/흑자/);
+      }
+      if (!st.dividend) expect(rep.dps, t).toBeUndefined();
+      if (st.guide === 'none') expect(text + call, t).not.toMatch(/분기 가이던스\n|범위로 봅니다/);
+    }
+    expect(shapes.size).toBeGreaterThan(20);
+    // 적자 회사는 실제로 적자다
+    for (const t of ['LUCH', 'APTS']) expect(buildReport(state, season(2027, 1).find((e) => e.tickers[0] === t)!).cur.eps, t).toBeLessThan(0);
   });
 
   it('금액과 분기 표기', () => {
@@ -69,8 +100,8 @@ describe('어닝콜 전문', () => {
     const state = fresh();
     for (const ev of [...season(2027, 1), ...season(2027, 4)]) {
       const lines = earningsCallScript(state.seed, ev, buildReport(state, ev));
-      expect(lines.length).toBeGreaterThan(24);
-      expect(lines.filter((l) => l.kind === 'analyst').length).toBeGreaterThanOrEqual(6);
+      expect(lines.length).toBeGreaterThan(18);
+      expect(lines.filter((l) => l.kind === 'analyst').length).toBeGreaterThanOrEqual(3);
       const qa = lines.findIndex((l) => l.part === 'qa');
       expect(lines.slice(0, qa).every((l) => l.part === 'talk'), ev.id).toBe(true);
       expect(lines.slice(qa).every((l) => l.part === 'qa'), ev.id).toBe(true);
@@ -91,7 +122,7 @@ describe('어닝콜 전문', () => {
       const mine = news.filter((x) => x.eventId === n.eventId && x.time >= n.time).sort((a, b) => a.time - b.time);
       expect(mine.map((x) => x.eventPhase)).toEqual(['result', 'call', 'call', 'transcript']);
       expect(n.headline).toMatch(/ - RE26 4분기 실적발표$/);
-      expect(newsArticle(state.seed, n).sections!.length).toBe(4);
+      expect(newsArticle(state.seed, n).sections!.length).toBeGreaterThanOrEqual(2);
       for (const x of mine) expect(x.report).toEqual(n.report);
     }
   }, 120_000);

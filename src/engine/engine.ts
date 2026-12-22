@@ -3,7 +3,7 @@
 //  - 다시 켰을 때: 마지막 저장 바부터 지금까지 따라잡는다. 최근 7일은 초 단위 틱까지(지정가 체결 판정 동일),
 //    그보다 오래된 구간은 종가만 계산하는 가벼운 모드.
 
-import { consensusFor } from './earningsReport';
+import { consensusFor, nextReportQuarter } from './earningsReport';
 import { COMPANIES, N, TICKER_INDEX } from './data/companies';
 import { INDEX_NAME } from './data/world';
 import {
@@ -727,7 +727,7 @@ export class Engine {
         haltReason: halted ? s.haltReason || '정지' : '',
         heat: 1 + (s.volHeat ?? 0),
         fair: Math.exp(s.lnV),
-        cons: consensusFor(this.state, co.ticker),
+        cons: consensusFor(this.state, co.ticker, nextReportQuarter(this.state, co.ticker, now)),
       };
     });
     const level = c && c.indexTicks && k >= 0 ? c.indexTicks[k] : this.state.index.level;

@@ -179,6 +179,10 @@ export interface EarnFig {
   gm: number;
   /** 영업현금흐름 */
   ocf: number;
+  /** 설비투자 */
+  capex: number;
+  /** 핵심 지표 (data/earningsStyle.ts kpis 순서) */
+  k: number[];
 }
 
 export interface EarnSeg {
@@ -200,13 +204,15 @@ export interface EarnReport {
   /** 시장 예상 */
   cons: EarnFig;
   segs: EarnSeg[];
-  guide: { q: string; rev: [number, number]; eps: [number, number]; gm: number; consRev: number; consEps: number; consGm: number };
+  guide: { q: string; rev: [number, number]; eps: [number, number]; gm: number; consRev: number; consEps: number; consGm: number; /** 핵심 지표 시장 예상 */ k: number[] };
   /** 자사주 매입 한도 확대 (0이면 없음) */
   buyback: number;
   /** 이번 분기 자사주 매입 */
   bought: number;
-  /** 분기 배당을 주는 회사인가 */
-  dividend: boolean;
+  /** 분기 배당 [이번, 직전] (NUD). 배당이 없는 회사는 없다 */
+  dps?: [number, number];
+  /** 적자 회사: 보유 현금, 이번 분기 조달액, 지금 속도로 버틸 수 있는 달 수 (현금이 늘고 있으면 0) */
+  cash?: { have: number; raised: number; months: number };
 }
 
 export interface NewsItem {

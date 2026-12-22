@@ -70,14 +70,33 @@ export function StockInfo({ eng, q, news, open }: { eng: EngineView; q: Quote; n
     const known = new Map<string, EarnFig>();
     for (const n of pastEarn) for (const g of n.report ? [n.report.cur, n.report.prev, n.report.yoy] : []) if (!known.has(g.q)) known.set(g.q, g);
     const waiting = new Set(upcomingFor(q.ticker, snap.now).filter((e) => e.kind === 'earnings').map((e) => e.quarter));
+    // 기사에 없는 옛 분기는 발표한 숫자와 규모를 맞춘다 (안 맞추면 분기 사이가 크게 튄다)
+    const both = f.quarters.filter((v) => known.has(v.label));
+    const fit = (own: (v: (typeof both)[number]) => number, told: (g: EarnFig) => number) => {
+      const k = both.reduce((a, v) => a + told(known.get(v.label)!), 0) / both.reduce((a, v) => a + own(v), 0);
+      return Number.isFinite(k) && k > 0 ? k : 1;
+    };
+    const kr = fit((v) => v.revenue, (g) => g.rev * 1e8);
+    const ko = fit((v) => v.op, (g) => g.op * 1e8);
+    const kn = fit((v) => v.net, (g) => g.eps * shares);
     return f.quarters
       .filter((v) => !waiting.has(v.label))
       .map((v) => {
         const g = known.get(v.label);
-        return g ? { label: v.label, revenue: g.rev * 1e8, op: g.op * 1e8, net: g.eps * shares } : v;
+        return g ? { label: v.label, revenue: g.rev * 1e8, op: g.op * 1e8, net: g.eps * shares } : { label: v.label, revenue: v.revenue * kr, op: v.op * ko, net: v.net * kn };
       });
   }, [f, pastEarn, upcoming, shares]);
+  // 발표한 분기 배당이 있으면 그 금액으로
+  const paid = pastEarn[0]?.report?.dps;
+  const dps = paid ? paid[0] * 4 : f.dps;
   const ttm = (k: 'revenue' | 'op' | 'net') => qs.slice(-4).reduce((s, v) => s + v[k], 0);
+  // 실적을 한 번이라도 발표했으면 투자 지표도 그 숫자로
+  const told = pastEarn.some((n) => n.report);
+  const eps = told ? ttm('net') / shares : f.eps;
+  const roe = told ? eps / f.bps : f.roe;
+  const psr = told ? q.cap / ttm('revenue') : f.psr;
+  const opMargin = told ? ttm('op') / ttm('revenue') : f.opMargin;
+  const netMargin = told ? ttm('net') / ttm('revenue') : f.netMargin;
   const qmax = Math.max(...qs.map((v) => Math.abs(v[earnKey])));
   const a = f.analysts;
   const upside = a.target / q.price - 1;
@@ -126,23 +145,23 @@ export function StockInfo({ eng, q, news, open }: { eng: EngineView; q: Quote; n
         {tab === 'metric' && (
           <div className="si-metrics">
             <Group title="가치평가">
-              <Row k="PER" v={x(f.per)} hint="주가 ÷ 주당순이익" />
+              <Row k="PER" v={eps > 0 ? x(q.price / eps) : '적자'} hint="주가 ÷ 주당순이익" />
               <Row k="PBR" v={x(f.pbr)} hint="주가 ÷ 주당순자산" />
-              <Row k="PSR" v={x(f.psr)} hint="시가총액 ÷ 매출" />
+              <Row k="PSR" v={x(psr)} hint="시가총액 ÷ 매출" />
             </Group>
             <Group title="수익">
-              <Row k="EPS" v={`${price(f.eps)} NUD`} />
+              <Row k="EPS" v={`${price(eps)} NUD`} />
               <Row k="BPS" v={`${price(f.bps)} NUD`} />
-              <Row k="ROE" v={pct(f.roe, 1)} />
+              <Row k="ROE" v={pct(roe, 1)} />
             </Group>
             <Group title="배당">
-              <Row k="배당수익률" v={f.dps > 0 ? pct(f.divYield, 2) : '배당 없음'} />
-              <Row k="주당 배당금" v={f.dps > 0 ? `${price(f.dps)} NUD` : '—'} />
-              <Row k="배당성향" v={f.dps > 0 ? pct(f.payout, 0) : '—'} />
+              <Row k="배당수익률" v={dps > 0 ? pct(dps / q.price, 2) : '배당 없음'} />
+              <Row k="주당 배당금" v={dps > 0 ? `${price(dps)} NUD` : '—'} />
+              <Row k="배당성향" v={dps > 0 ? pct(dps / eps, 0) : '—'} />
             </Group>
             <Group title="재무 건전성">
-              <Row k="영업이익률" v={pct(f.opMargin, 1)} />
-              <Row k="순이익률" v={pct(f.netMargin, 1)} />
+              <Row k="영업이익률" v={pct(opMargin, 1)} />
+              <Row k="순이익률" v={pct(netMargin, 1)} />
               <Row k="부채비율" v={pct(f.debtRatio, 0)} />
             </Group>
           </div>

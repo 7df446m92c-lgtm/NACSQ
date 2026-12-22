@@ -2,6 +2,7 @@
 // 발표 전에는 예고 기사(거래량이 미리 몰리기 시작), 발표 때는 결과 기사와 가격 충격.
 // 충격 크기는 예상과의 차이(서프라이즈)에 비례하고, 꼬리가 두꺼워서 가끔 20~30% 급등락이 나온다.
 
+import { EARN_STYLE } from './data/earningsStyle';
 import { shortName } from './data/nicknames';
 import { COMPANIES, N, TICKER_INDEX } from './data/companies';
 import { HOUR, DAY } from './calendar';
@@ -53,14 +54,14 @@ function preview(ctx: NewsContext, ev: CalEvent, time: number) {
     const t = ev.tickers[0];
     const i = TICKER_INDEX[t];
     const c = COMPANIES[i];
-    const { rev, eps } = consensusFor(state, t);
+    const { rev, eps } = consensusFor(state, t, ev.quarter!);
     (state.earnCons ??= {})[t] = { rev, eps };
     emit(ctx, {
       time,
       category: 'company',
       source: 'NACSQ 실적 캘린더',
       headline: `${shortName(t, c.name)}(${t}) ${ev.quarter} 실적 ${ev.timing === 'BMO' ? '내일 장 시작 전' : '오늘 장 마감 뒤'} 발표… 예상 EPS ${fmtNum(eps)} NUD`,
-      body: `시장 예상 매출 ${amount(rev)}, 주당순이익 ${fmtNum(eps)} NUD. 어닝콜은 한국 시각 ${kstHm(earningsPlan(state.seed, ev).callStart)}에 시작한다.`,
+      body: `시장 예상 매출 ${amount(rev)}, 조정 EPS ${fmtNum(eps)} NUD. 어닝콜은 한국 시각 ${kstHm(earningsPlan(state.seed, ev).callStart)}에 시작한다.`,
       certainty: '공식',
       importance: 1,
       heat: { [t]: 0.6 },
@@ -250,7 +251,7 @@ function callTranscript(ctx: NewsContext, ev: CalEvent) {
     category: 'company',
     source: 'NACSQ 어닝콜 속보',
     headline: `[어닝콜 전문] ${shortName(t, c.name)} ${quarterKo(rep.q)} 컨퍼런스콜`,
-    body: `${quarterKo(rep.q)} 어닝콜이 끝났다. ${ANNUAL_WORD[p.annual]}, ${quarterKo(rep.guide.q)} 매출 가이던스 중간값 ${amount((rep.guide.rev[0] + rep.guide.rev[1]) / 2)}. 경영진 발표와 질의응답 전문을 싣는다.`,
+    body: `${quarterKo(rep.q)} 어닝콜이 끝났다. ${ANNUAL_WORD[p.annual]}, ${EARN_STYLE[t].guide === 'none' ? '분기 가이던스는 내지 않았다' : `${quarterKo(rep.guide.q)} 매출 가이던스 중간값 ${amount((rep.guide.rev[0] + rep.guide.rev[1]) / 2)}`}. 경영진 발표와 질의응답 전문을 싣는다.`,
     certainty: '공식',
     importance: 1,
     eventId: ev.id,
