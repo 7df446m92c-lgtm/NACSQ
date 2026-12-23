@@ -4,7 +4,8 @@
 // - 속보(중요도 3)·큰 충격 기사는 댓글이 훨씬 많이 달린다.
 // - 답글은 원 댓글의 편(오른다/내린다)에 맞춰 달리고, 화면에서는 원 댓글 아래에 묶인다.
 
-import { COMPANIES, TICKER_INDEX } from './data/companies';
+import { ALL_COMPANIES, ALL_INDEX, COMPANIES, TICKER_INDEX } from './data/companies';
+import { IPO_DEBATE, ipoTopic } from './data/ipoTalk';
 import { PERSONAS } from './data/community';
 import { galNick, tossNick } from './community';
 import { REPLY_ANY, REPLY_TO_BEAR, REPLY_TO_BULL, SENT_ANY, SENT_DOWN, SENT_RUMOR, SENT_UP, TAILS, baseText, withTail, callName, topicsOf, type Topic } from './data/reactions';
@@ -39,6 +40,8 @@ export function strongestImpact(n: NewsItem): number {
 
 /** 기사의 방향: 1 호재, -1 악재, 0 애매 */
 export function newsSign(n: NewsItem): 1 | -1 | 0 {
+  // 상장 절차 기사는 방향이 없다 (종목 자체에 충격이 있을 때만)
+  if (n.ipo && !n.impact[n.ipo]) return 0;
   // 종목 충격을 먼저 본다 (원자재 값이 오르는 뉴스가 종목엔 악재인 경우가 많다)
   const main = n.tickers.find((t) => t in TICKER_INDEX && n.impact[t] !== undefined);
   const stocks = Object.entries(n.impact).filter(([t]) => t in TICKER_INDEX);
@@ -63,7 +66,7 @@ export interface Reactor {
 
 /** 같은 업종의 다른 회사 (토론에서 비교 대상) */
 export function rivalOf(ticker: string | undefined, salt: number): string {
-  const co = ticker ? COMPANIES[TICKER_INDEX[ticker]] : undefined;
+  const co = ticker ? ALL_COMPANIES[ALL_INDEX[ticker]] : undefined;
   const pool = COMPANIES.filter((c) => c.ticker !== ticker && (!co || c.sector === co.sector || c.sector === co.sector2 || c.sector2 === co.sector));
   const list = pool.length ? pool : COMPANIES.filter((c) => c.ticker !== ticker);
   const c = list[Math.abs(Math.floor(salt * 7919)) % list.length];
@@ -79,11 +82,11 @@ export function ceoOf(ticker: string | undefined): string {
 
 /** 기사에 맞는 반응을 고르는 도구. 기사 댓글과 NUX Space 뉴스 글 댓글이 같이 쓴다 */
 export function reactorFor(n: NewsItem): Reactor {
-  const topics = topicsOf(n.headline, n.body);
+  const topics = n.ipo ? [ipoTopic(n)] : topicsOf(n.headline, n.body);
   // 종목이 여럿(시장 전체·업종 전체 기사)이면 특정 회사 얘기를 하지 않는다
   const wide = n.tickers.length > 4 || Object.keys(n.impact).filter((k) => k in TICKER_INDEX).length > 6;
-  const mainTicker = wide ? undefined : (n.tickers.find((t) => t in TICKER_INDEX) ?? Object.keys(n.impact).find((k) => k in TICKER_INDEX));
-  const co = mainTicker ? COMPANIES[TICKER_INDEX[mainTicker]] : undefined;
+  const mainTicker = n.ipo ? n.ipo : wide ? undefined : (n.tickers.find((t) => t in TICKER_INDEX) ?? Object.keys(n.impact).find((k) => k in TICKER_INDEX));
+  const co = mainTicker ? ALL_COMPANIES[ALL_INDEX[mainTicker]] : undefined;
   const rival = rivalOf(mainTicker, strKey(n.id) / 4294967296);
   const fill = (s: string) =>
     s
@@ -95,14 +98,14 @@ export function reactorFor(n: NewsItem): Reactor {
   const sign = newsSign(n);
   const dkey = topics.find((t) => DEBATE[t.key])?.key ?? 'any';
   const hooks = hooksOf(n);
-  const hasHooks = hooks.events.length > 0 || hooks.nums.length > 0 || !!hooks.quote || !!hooks.place;
+  const hasHooks = !n.ipo && (hooks.events.length > 0 || hooks.nums.length > 0 || !!hooks.quote || !!hooks.place);
   return {
     topics,
     fill,
     debate(rng, stance) {
-      const d = DEBATE[dkey];
+      const d = n.ipo ? IPO_DEBATE : DEBATE[dkey];
       // 회사가 없는 기사(거시·원자재·만기)는 회사 얘기가 든 일반 토론을 쓰지 않는다
-      const generic = co ? DEBATE.any : { up: [], down: [], any: [] };
+      const generic = co && !n.ipo ? DEBATE.any : { up: [], down: [], any: [] };
       const side = stance !== 0 && stance === sign ? (stance > 0 ? d.up : d.down) : [];
       const gside = stance !== 0 && stance === sign ? (stance > 0 ? generic.up : generic.down) : [];
       const r = rng.next();

@@ -58,6 +58,10 @@ export interface EmitSpec {
   eventPhase?: NewsItem['eventPhase'];
   report?: NewsItem['report'];
   flip?: 1 | -1;
+  /** 신규 상장 기사의 회사 (아직 상장 전일 수 있다) */
+  ipo?: string;
+  /** 관련 종목으로 표시하지 않고 넘기는 충격 (티커 → 로그수익률). 상장 소식에 경쟁·협력사가 반응할 때 */
+  ripple?: Record<string, number>;
 }
 
 /** 직접 충격 크기에 따른 거래량 열기 */
@@ -85,6 +89,11 @@ export function emit(ctx: NewsContext, spec: EmitSpec): NewsItem {
     sum[t] = (sum[t] ?? 0) + s.A;
   }
   for (const [t, A] of Object.entries(sum)) if (Math.abs(A) >= 0.004) impact[t] = Math.round(A * 1000) / 10;
+  for (const [t, A] of Object.entries(spec.ripple ?? {})) {
+    if (!(t in TICKER_INDEX)) continue;
+    state.impulses.push({ target: TICKER_INDEX[t], A, ...kernelFor('R', spec.certainty), t0: spec.time });
+    if (Math.abs(A) >= 0.004) impact[t] = Math.round(A * 1000) / 10;
+  }
   const cK = { J: 0.6, tau: 3 * HOUR, R: 0.1, tauR: 5 * DAY, ...spec.kernel };
   if (spec.vib) state.impulses.push({ target: VIB_TARGET, A: spec.vib, ...cK, t0: spec.time });
   if (spec.uno) state.impulses.push({ target: UNO_TARGET, A: spec.uno, ...cK, t0: spec.time });
@@ -127,6 +136,7 @@ export function emit(ctx: NewsContext, spec: EmitSpec): NewsItem {
     eventPhase: spec.eventPhase,
     ...(spec.report ? { report: spec.report } : {}),
     ...(spec.flip ? { flip: spec.flip } : {}),
+    ...(spec.ipo ? { ipo: spec.ipo } : {}),
   };
   ctx.items.push(item);
   return item;
@@ -231,11 +241,17 @@ function pruneRecentHeads(state: MarketState, now: number): void {
   for (const [k, at] of Object.entries(seen)) if (now - at >= FRESH_COMPANY) delete seen[k];
 }
 
+/** 막 상장한 회사는 공모로 자금을 모은 직후라 증자·자사주 기사를 쓰지 않는다 (보호예수가 풀릴 때까지) */
+function young(state: MarketState, ticker: string, list: CompanyTemplate[]): CompanyTemplate[] {
+  const rec = state.ipo?.[ticker];
+  return rec && !rec.unlocked ? list.filter((t) => !/유상증자|자사주|신용등급|분할/.test(t.h)) : list;
+}
+
 function companyNews(ctx: NewsContext, rng: Rng, time: number) {
   const i = rng.int(0, N - 1);
   const c = COMPANIES[i];
   const pool = poolOf(c.ticker);
-  const tpl = pickFresh(ctx.state, rng, rng.chance(pool.pPos) ? pool.pos : pool.neg, (t) => `${c.ticker}|${t.h}`, time, FRESH_COMPANY);
+  const tpl = pickFresh(ctx.state, rng, young(ctx.state, c.ticker, rng.chance(pool.pPos) ? pool.pos : pool.neg), (t) => `${c.ticker}|${t.h}`, time, FRESH_COMPANY);
   const certainty = rng.weighted<NewsItem['certainty']>(['공식', '보도', '루머'], [0.3, 0.45, 0.25]);
   // 종목 고유 변동성에 맞춰 크기를 조절한다 (대형주는 작게, 소형주는 크게)
   const scale = 0.5 * Math.min(1.6, Math.max(0.5, c.idio / 0.28));

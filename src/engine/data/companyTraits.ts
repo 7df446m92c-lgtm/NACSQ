@@ -1,6 +1,7 @@
 // 기업별 사업 성격표. 일반 기사 틀이 회사에 맞는지 가르는 데 쓴다.
 // 예: 리콜은 물건을 파는 회사만, 공장 가동률은 생산 시설이 있는 회사만, 행동주의 펀드는 정부 지배 회사 빼고.
 // 원작 설정 조사 메모는 각 줄 끝 주석.
+import { listingTable } from '../listings';
 
 /**
  * product  완제품을 만들어 판다 (리콜·신제품 출시가 말이 된다)
@@ -92,6 +93,8 @@ export const TRAITS: Record<string, Traits> = {
   INGT: { biz: ['research', 'service', 'pharma'], item: '복원 생물', unit: '개체', site: '이슬라 누블라 시설', client: '복원 생물 공원', rival: '바이오신' },
   // 오버워치: 헬릭스 시큐리티, 기자 고원 아누비스 시설 방호, 탈론의 공격, 파라(파리하 아마리) 소속
   HELX: { biz: ['security', 'service', 'defense'], item: '격리 시설 방호', unit: '곳', site: '기자 아누비스 시설', client: '이집트 정부', rival: '아라사카 보안' },
+  // 신규 상장사 (listings/)
+  ...listingTable((l) => l.traits),
 };
 
 export function traitsOf(ticker: string): Traits {
@@ -114,4 +117,5 @@ export const SPOKES: Record<string, string> = {
   ARQB: '회사 대변인', ORCA: '이산 레예스 CEO', BALM: '회사 대변인', VISK: '시메트라', OMNC: '감독신탁 관리인',
   BRGS: '다이하드맨 국장', KANG: '천웨이란 회장', DPHI: '토비아스 렌 CEO', VSKA: '카탸 볼스카야 CEO', OSCP: '노먼 오스본',
   BLKM: '일라이 밴스 박사', TRAT: '아이린 오코너 CEO', APTS: '케이브 존슨', INGT: '존 해먼드', HELX: '회사 대변인',
+  ...listingTable((l) => l.spoke),
 };

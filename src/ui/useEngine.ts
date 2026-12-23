@@ -1,6 +1,7 @@
 // 엔진 워커와 이어 주는 훅
 import { useCallback, useEffect, useRef, useState } from 'react';
 import type { AwaySummary, Snapshot } from '../engine/engine';
+import { setListedCount } from '../engine/data/companies';
 import type { NewsItem, Post } from '../engine/types';
 import type { Fill } from '../engine/account';
 import type { FromWorker, InitOptions, Request, Response, Stored } from '../worker/protocol';
@@ -75,6 +76,8 @@ export function useEngine(): EngineView {
     const w = new Worker(new URL('../worker/engine.worker.ts', import.meta.url), { type: 'module' });
     worker.current = w;
     const absorb = (s: Snapshot) => {
+      // 새로 상장한 종목이 있으면 종목 목록부터 맞춘다
+      setListedCount(s.quotes.length);
       setSnap(s);
       if (s.news.length) setNews((prev) => [...[...s.news].reverse(), ...prev].slice(0, MAX_NEWS));
       if (s.posts.length) setPosts((prev) => [...[...s.posts].reverse(), ...prev].slice(0, MAX_POSTS));

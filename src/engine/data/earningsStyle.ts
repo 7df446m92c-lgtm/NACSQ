@@ -1,5 +1,6 @@
 // 회사마다 다른 실적 발표 방식. 사업 단계(적자·성장·안정·배당·정부)와 사업 성격에 따라
 // 공개하는 항목, 순서, 가이던스 종류, 주주환원, 핵심 지표, 콜 말투가 달라진다 (사용자 요청 2026-12-22).
+import { listingTable } from '../listings';
 
 /**
  * steady 안정적으로 이익을 내고 주주환원을 한다
@@ -94,6 +95,8 @@ export const EARN_STYLE: Record<string, EarnStyle> = {
   APTS: { stage: 'loss', blocks: ['result', 'kpi', 'cash'], items: LOSS, guide: 'none', dividend: 0, buyback: false, loss: { margin: -0.29, perYear: 0.04 }, opex: 0.52, kpis: [{ name: '완료한 시험', unit: '건', base: 1870, grow: 14 }], open: '적자라고들 하시는데, 저희는 과학을 하고 있습니다. 과학에는 돈이 듭니다.' },
   INGT: { stage: 'growth', blocks: ['kpi', 'result', 'segs', 'guide', 'invest'], items: ['rev', 'gm', 'op', 'eps'], guide: 'rev', dividend: 0, buyback: false, kpis: [{ name: '시설 입장객', unit: '만 명', base: 34, grow: 10 }], open: '이슬라 누블라를 다녀간 분들의 표정을 보셨으면 합니다. 저희는 비용을 아끼지 않았습니다.' },
   HELX: { stage: 'growth', blocks: ['result', 'kpi', 'guide', 'return'], items: ['rev', 'op', 'opm', 'eps'], guide: 'rev', dividend: 0, buyback: false, ret: 'special', kpis: [{ name: '방호 계약 시설', unit: '곳', base: 58, grow: 9 }], voice: 'brief', open: '사고 없이 분기를 마쳤습니다. 저희에게는 그게 첫 번째 실적입니다.' },
+  // 신규 상장사 (listings/)
+  ...listingTable((l) => l.earnStyle),
 };
 
 /** 분기 번호 (RE26 4Q = 0) */

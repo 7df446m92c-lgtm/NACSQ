@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { buildCtx, createInitialState } from '../src/engine/model';
-import { COMPANIES } from '../src/engine/data/companies';
+import { ALL_COMPANIES } from '../src/engine/data/companies';
 import { EARN_INFO } from '../src/engine/data/earningsData';
 import { EARN_STYLE } from '../src/engine/data/earningsStyle';
 import { eventsBetween } from '../src/engine/events';
@@ -17,15 +17,15 @@ const ctx = buildCtx();
 const fresh = () => createInitialState(20261215, kst('2026-12-15T06:00:00'), ctx);
 const season = (y: number, m: number) => {
   const from = Date.UTC(y, m - 1, 5);
-  return eventsBetween(from, from + 45 * DAY).filter((e) => e.kind === 'earnings');
+  return eventsBetween(from, from + 55 * DAY).filter((e) => e.kind === 'earnings');
 };
 
 describe('실적 발표 숫자', () => {
   it('회사마다 부문 비중이 1이고, 부문 매출을 더하면 전체 매출이다', () => {
-    for (const c of COMPANIES) expect(EARN_INFO[c.ticker].segs.reduce((a, [, s]) => a + s, 0), c.ticker).toBeCloseTo(1, 6);
+    for (const c of ALL_COMPANIES) expect(EARN_INFO[c.ticker].segs.reduce((a, [, s]) => a + s, 0), c.ticker).toBeCloseTo(1, 6);
     const state = fresh();
     const evs = season(2027, 1);
-    expect(evs.length).toBe(COMPANIES.length);
+    expect(evs.length).toBe(ALL_COMPANIES.length);
     for (const ev of evs) {
       const r = buildReport(state, ev);
       expect(r.segs.reduce((a, s) => a + s.rev, 0)).toBeCloseTo(r.cur.rev, 4);

@@ -16,6 +16,7 @@ const TABS: { k: Exclude<Page, 'stock'>; label: string; hash: string }[] = [
   { k: 'map', label: '히트맵', hash: '#/map' },
   { k: 'chiral', label: '카이랄 네트워크', hash: '#/chiral' },
   { k: 'cal', label: '캘린더', hash: '#/cal' },
+  { k: 'ipo', label: '신규상장', hash: '#/ipo' },
   { k: 'macro', label: '매크로', hash: '#/macro' },
   { k: 'brief', label: '리포트', hash: '#/brief' },
 ];

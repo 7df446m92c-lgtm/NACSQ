@@ -4,7 +4,7 @@
 //    그보다 오래된 구간은 종가만 계산하는 가벼운 모드.
 
 import { consensusFor, nextReportQuarter } from './earningsReport';
-import { COMPANIES, N, TICKER_INDEX } from './data/companies';
+import { ALL_COMPANIES, COMPANIES, TICKER_INDEX, setListedCount } from './data/companies';
 import { INDEX_NAME } from './data/world';
 import {
   BAR_MS,
@@ -57,6 +57,9 @@ import { buildMacro, type MacroView } from './macro';
 import { isMajorNews, newsMagnitude } from './newsLevel';
 import { FUT_DEFS, FUT_KEYS, frontContract, futuresHistory, initFutures, isYield, opexToday, type FutKey } from './futures';
 
+import { ipoStale, ipoViews, syncListings, type IpoView } from './ipo';
+import { ipoTimes } from './listings/schedule';
+import { LISTINGS, listedAt } from './listings';
 import { buildOptionBoard, type OptionBoard } from './optionBoard';
 
 export interface Meta {
@@ -188,6 +191,8 @@ export interface Snapshot {
   regimeLabel: string;
   cb: { level: number; haltUntil: number; closed: boolean };
   account: AccountView;
+  /** 신규 상장 진행 상황 (첫 거래 순서) */
+  ipos: IpoView[];
   news: NewsItem[];
   posts: Post[];
   fills: Fill[];
@@ -382,6 +387,7 @@ export class Engine {
   ) {
     this.ctx = buildCtx();
     this.history = generateHistory(meta.seed, parseYmd(meta.lastHistDay));
+    syncListings(state, this.ctx, -Infinity);
   }
 
   static async open(kv: KV, opts: { now: number; seed?: number; onProgress?: (p: number) => void }): Promise<Engine> {
@@ -422,10 +428,27 @@ export class Engine {
           e.briefsDirty = true;
         }
     }
+    // 상장 목록이 바뀌어 저장된 시장과 어긋나면 같은 세계를 처음부터 다시 계산한다. 첫 상장 단계 전까지는 결과가 같다
+    let rebuilt = false;
+    if (!fresh && ipoStale(e.state)) {
+      e = e.rebuild();
+      rebuilt = true;
+    }
     e.advance(opts.now, opts.onProgress);
+    if (rebuilt) e.briefDays(opts.now).forEach((d) => e.briefs[d] || e.makeBrief(d));
+    if (rebuilt) e.away = null;
     // 처음 만든 세계는 '자리 비운 사이' 요약을 보여 주지 않는다
     if (fresh) e.away = null;
     await e.save();
+    return e;
+  }
+
+  /** 계좌와 첫 상장 단계 전에 나온 리포트만 남기고 시장을 시작 시각부터 다시 만든다 */
+  private rebuild(): Engine {
+    const e = new Engine(this.kv, this.meta, createInitialState(this.meta.seed, this.meta.startTime, buildCtx()), this.account, emptyBars5(), emptyDaily(), [], []);
+    const first = Math.min(...LISTINGS.map((l) => ipoTimes(l).draft));
+    e.briefs = Object.fromEntries(Object.entries(this.briefs).filter(([, b]) => b.publishedAt < first));
+    e.briefsDirty = true;
     return e;
   }
 
@@ -550,7 +573,7 @@ export class Engine {
     this.pendingPosts.push(...res.posts);
     if (res.dailyClose && (!this.daily.index.length || this.daily.index[this.daily.index.length - 1].day < res.dailyClose.day)) {
       const dc = res.dailyClose;
-      dc.stocks.forEach((b, i) => this.daily.stocks[i].push(b));
+      dc.stocks.forEach((b, i) => (this.daily.stocks[i] ??= []).push(b));
       this.daily.index.push(dc.index);
       this.daily.vib.push([dc.day, dc.vib]);
       this.daily.uno.push([dc.day, dc.uno]);
@@ -563,13 +586,13 @@ export class Engine {
   private finishBar(res: BarResult) {
     if (res.ticks) this.processTicks(res, TICKS_PER_BAR - 1);
     else if (res.stocksOpen) {
-      if (this.openOrders()) {
+      if (this.openOrders() && res.start >= this.account.processedUntil) {
         processBarSummary(this.account, res.session, res.tradingDay, res.start, res.start + BAR_MS, res.ohlc, (i, p) => bidAsk(this.ctx, i, p, res.session)).forEach((f) => this.outFills.push(f));
       }
-      this.account.processedUntil = res.start + BAR_MS;
+      this.account.processedUntil = Math.max(this.account.processedUntil, res.start + BAR_MS);
     } else this.account.processedUntil = Math.max(this.account.processedUntil, res.start + BAR_MS);
     if (res.stocksOpen) {
-      res.ohlc.forEach((b, i) => this.bars5.stocks[i].push(b));
+      res.ohlc.forEach((b, i) => (this.bars5.stocks[i] ??= []).push(b));
       this.bars5.index.push(res.indexBar);
       this.bars5.vib.push([res.start, res.vib]);
       this.bars5.uno.push([res.start, res.uno]);
@@ -682,6 +705,7 @@ export class Engine {
   }
 
   snapshot(now: number, drain = false): Snapshot {
+    setListedCount(this.state.stocks.length);
     const c = this.current;
     const k = this.tickIndex(now);
     const si = sessionAt(now);
@@ -762,6 +786,7 @@ export class Engine {
       regimeLabel: REGIMES[this.state.regime.kind].label,
       cb: { level: this.state.cb.level, haltUntil: this.state.cb.haltUntil, closed: this.state.cb.closedForDay },
       account: this.accountView(quotes, level),
+      ipos: ipoViews(this.state, now),
       news: drain ? this.outNews : [],
       posts: drain ? this.outPosts : [],
       fills: drain ? this.outFills : [],
@@ -1028,7 +1053,9 @@ export class Engine {
       const closeBefore = (day: string) => {
         const t = dayTime(day);
         for (let k = daily.length - 1; k >= 0; k--) if (daily[k].time < t) return { close: daily[k].close, day: ymdKeyOf(daily[k].time * 1000 + 12 * HOUR) };
-        return null;
+        // 상장 첫날은 공모가와 견준다
+        const offer = this.state.ipo?.[target]?.offer;
+        return offer !== undefined && listedAt(target, now) ? { close: offer, day: null } : null;
       };
       if (range === '1w') {
         const days: string[] = [];
@@ -1206,7 +1233,7 @@ export class Engine {
       vib: [b.vib, this.state.vib.display],
       uno: [b.uno, this.state.uno.display],
       news: newsSince.slice(0, 12),
-      holdings: Object.entries(this.account.positions).map(([t, p]) => ({ ticker: t, qty: p.qty, from: b.prices[TICKER_INDEX[t]], to: this.state.stocks[TICKER_INDEX[t]].display })),
+      holdings: Object.entries(this.account.positions).map(([t, p]) => ({ ticker: t, qty: p.qty, from: b.prices[TICKER_INDEX[t]] ?? this.state.ipo?.[t]?.open ?? 0, to: this.state.stocks[TICKER_INDEX[t]].display })),
       fills: fillsSince.slice(0, 20),
       lightDays: Math.round((lightBars * BAR_MS) / DAY),
     };
@@ -1310,11 +1337,11 @@ export class Engine {
 }
 
 function emptyBars5(): Bars5 {
-  return { stocks: Array.from({ length: N }, () => []), index: [], vib: [], uno: [], fut: [] };
+  return { stocks: ALL_COMPANIES.map(() => []), index: [], vib: [], uno: [], fut: [] };
 }
 
 function emptyDaily(): Daily {
-  return { stocks: Array.from({ length: N }, () => []), index: [], vib: [], uno: [], fut: [] };
+  return { stocks: ALL_COMPANIES.map(() => []), index: [], vib: [], uno: [], fut: [] };
 }
 
 function trimFront<T>(arr: T[], keep: (x: T) => boolean): T[] {

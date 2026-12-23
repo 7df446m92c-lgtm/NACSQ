@@ -11,7 +11,7 @@
 // 이 파일은 (시드, 일정)만으로 정해지는 순수 함수다. 엔진은 같은 계획으로 가격을 움직이고, 화면은 같은 계획으로 콜 원문을 다시 그린다(earningsScript.ts).
 // 세 번의 가격 충격(발표·연간 전망·질의응답)을 더하면 총 실적 충격 하나가 된다. 평균은 0에 맞춰서 장기 수익률은 그대로다.
 
-import { COMPANIES, TICKER_INDEX } from './data/companies';
+import { ALL_COMPANIES, ALL_INDEX } from './data/companies';
 import { EARN_STYLE } from './data/earningsStyle';
 import { eventRng, type CalEvent } from './events';
 
@@ -72,7 +72,7 @@ export interface EarnPlan {
 
 /** 실적 반응 크기 (종목 변동성에 맞춰). 결과에 따라 크게 움직이도록 0.07에서 올렸다 (사용자 요청 2026-12-22) */
 export function earnSigma(i: number): number {
-  return 0.095 * Math.pow(COMPANIES[i].idio / 0.25, 0.7);
+  return 0.095 * Math.pow(ALL_COMPANIES[i].idio / 0.25, 0.7);
 }
 
 const clampA = (a: number) => Math.max(-0.5, Math.min(0.55, a));
@@ -83,7 +83,7 @@ const amp = (z: number) => z * (0.75 + 0.45 * Math.min(1, Math.max(0, (Math.abs(
 const CONVEX = 1.3;
 
 export function earningsPlan(seed: number, ev: CalEvent): EarnPlan {
-  const i = TICKER_INDEX[ev.tickers[0]];
+  const i = ALL_INDEX[ev.tickers[0]];
   const r = eventRng(seed, ev.id);
   let z = r.t4();
   // 가끔 시장이 전혀 예상 못한 수치 (어닝 서프라이즈·쇼크)

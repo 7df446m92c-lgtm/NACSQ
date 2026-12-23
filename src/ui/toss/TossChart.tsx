@@ -315,7 +315,7 @@ export function TossChart({ ticker, request, live, now, session, range, setRange
       <div className="tc-note">
         {data?.prevClose != null && (range === 'pre' || range === '1d') && (
           <>
-          <i className="tc-dash" /> 전일 종가 {price(data.prevClose)}
+          <i className="tc-dash" /> {data.baseDay ? '전일 종가' : '공모가'} {price(data.prevClose)}
           {data.day && <span> · {range === 'pre' ? '데이·프리마켓' : '정규장'} {kstMd(Date.parse(data.day + 'T12:00:00Z') / 1000)}</span>}
           </>
         )}

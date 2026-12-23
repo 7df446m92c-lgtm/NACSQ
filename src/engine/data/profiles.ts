@@ -1,5 +1,6 @@
 // 기업 개요 탭: 영문 이름(30개사 보고서 법인명), 대표 인물(세계관 기획서 9장), 짧은 회사 소개.
 // 원작이 경영진을 정하지 않은 곳은 leader를 비워 둔다.
+import { listingTable } from '../listings';
 
 export interface Profile {
   en: string;
@@ -38,4 +39,6 @@ export const PROFILES: Record<string, Profile> = {
   APTS: { en: 'Aperture Science, Inc.', leader: '케이브 존슨 창업자', about: '포털 장치와 실험 시설을 운영하는 연구 기업. 변동성이 크고 사고 소식에 약하다.' },
   INGT: { en: 'International Genetic Technologies', leader: '존 해먼드 창업자', about: '멸종 생물 복원과 클론 배양 기술을 가진 생명공학 기업. 이슬라 누블라 시설 소식에 민감하다.' },
   HELX: { en: 'Helix Security International', about: '격리 시설 방호와 위험 통제를 맡는 보안 기업. 재난이 커질수록 수요가 는다.' },
+  // 신규 상장사 (listings/)
+  ...listingTable((l) => l.profile),
 };

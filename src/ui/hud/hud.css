@@ -975,6 +975,9 @@ body {
 .ev-kind.k-summit {
   color: #5bd0ff;
 }
+.ev-kind.k-ipo {
+  color: #14b8a6;
+}
 .ev-kind.k-opex {
   color: #ff9f43;
 }

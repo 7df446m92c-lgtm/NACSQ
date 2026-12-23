@@ -1,5 +1,5 @@
 // 지구본 위 기업 위치. 지구 밖(달·화성·궤도) 기업은 궤도 위성으로 그린다.
-import { COMPANIES, type Company } from '../../engine/data/companies';
+import { ALL_COMPANIES, type Company } from '../../engine/data/companies';
 
 export type Place = { kind: 'earth'; lat: number; lon: number; city: string } | { kind: 'orbit'; angle: number; ring: number; city: string };
 
@@ -12,6 +12,7 @@ const CITY: [string, number, number][] = [
   ['샌디에이고', 32.7, -117.2],
   ['애너하임', 33.8, -117.9],
   ['라쿤시티', 39.6, -89.6],
+  ['디트로이트', 42.3, -83.0],
   ['미시간', 44.3, -85.6],
   ['뉴멕시코', 34.5, -106],
   ['그레인 벨트', 40.5, -98.5],
@@ -53,4 +54,4 @@ function placeOf(c: Company): Place {
   return { kind: 'earth', lat: (hash(c.ticker) - 0.5) * 100, lon: (hash(c.ticker + 'x') - 0.5) * 360, city: first.trim() };
 }
 
-export const PLACES: Place[] = COMPANIES.map(placeOf);
+export const PLACES: Place[] = ALL_COMPANIES.map(placeOf);

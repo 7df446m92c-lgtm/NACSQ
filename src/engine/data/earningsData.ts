@@ -1,5 +1,6 @@
 // 실적 발표·어닝콜에 쓰는 회사별 자료: 사업 부문(매출 비중), 수요 설명, 분기마다 돌아가며 나오는 사업 소식, 애널리스트 단골 질문.
 // {a}는 두 자릿수 증가율(%), {b}는 작은 개수로 분기마다 바뀐다.
+import { listingTable } from '../listings';
 
 export interface EarnInfo {
   /** 사업 부문 [이름, 매출 비중] (비중 합 = 1) */
@@ -313,4 +314,6 @@ export const EARN_INFO: Record<string, EarnInfo> = {
     ],
     q: ['인력 확보가 계약 증가를 따라가고 있나요?', '교육 과정을 늘려 계획한 인원을 모두 채웠습니다. 새 계약도 받을 수 있습니다.', '숙련 인력을 구하기가 쉽지 않습니다. 일부 계약은 시작 시점을 조정하고 있습니다.'],
   },
+  // 신규 상장사 (listings/)
+  ...listingTable((l) => l.earnInfo),
 };

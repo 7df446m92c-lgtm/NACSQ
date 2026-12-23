@@ -9,6 +9,7 @@ import type { NewsItem } from '../../engine/types';
 import type { EngineView } from '../useEngine';
 import { ago, hm, pp, price, tone } from '../format';
 import { CommentList } from './CommentList';
+import { shortName } from '../../engine/data/nicknames';
 import { CompanyLogo } from '../components/CompanyLogo';
 import { EarningsCall } from './EarningsCall';
 
@@ -40,7 +41,7 @@ export function NewsDetail({ n, eng, open, close }: { n: NewsItem; eng: EngineVi
     // 같은 종목이 주인공인 기사, 경제 기사면 다른 경제 기사
     const main = n.tickers.find((t) => t in TICKER_INDEX) ?? imp[0]?.[0];
     return eng.news
-      .filter((x) => x.id !== n.id && x.category !== 'market' && (n.category === 'macro' ? x.category === 'macro' : !!main && x.category !== 'macro' && x.tickers[0] === main))
+      .filter((x) => x.id !== n.id && x.category !== 'market' && (n.ipo ? x.ipo === n.ipo : n.category === 'macro' ? x.category === 'macro' : !!main && x.category !== 'macro' && x.tickers[0] === main))
       .slice(0, 5);
   }, [eng.news, n]);
 
@@ -116,6 +117,20 @@ export function NewsDetail({ n, eng, open, close }: { n: NewsItem; eng: EngineVi
         </section>}
 
         {earn && <EarningsCall ev={ev} seed={seed} now={snap.now} report={n.report!} />}
+
+        {n.ipo && (
+          <section className="nd-stocks">
+            <h4>신규 상장</h4>
+            <button className="ipo-link" onClick={() => close(() => (location.hash = `#/ipo/${n.ipo}`))}>
+              <CompanyLogo ticker={n.ipo} size={34} />
+              <span>
+                <b>{shortName(n.ipo, '')}</b>
+                <i>상장 일정과 기업 상세정보</i>
+              </span>
+              ›
+            </button>
+          </section>
+        )}
 
         {imp.length > 0 && (
           <section className="nd-stocks">

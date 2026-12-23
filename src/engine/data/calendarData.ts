@@ -9,6 +9,7 @@
 //   베이지북(금리 결정 2주 전 수요일), 은행 스트레스 테스트(6월 말), 국방수권법(12월), 회계연도 시한(9월 말), 국채 입찰.
 // 결과 문구는 행사 성격(flavor)마다 따로 둔다. 기사에는 사안만 쓴다(주가·증시 전망 금지).
 
+import { LISTINGS, listingTable } from '../listings';
 import type { SectorCode } from './companies';
 
 export type Flavor = 'expo' | 'launch' | 'investor' | 'agm' | 'audit' | 'test' | 'report' | 'hearing' | 'review' | 'policy' | 'grade';
@@ -237,6 +238,8 @@ export const COMPANY_EVENTS: CompanyEventDef[] = [
   { t: 'KUAT', m: [1, 4, 7, 10], n: 1, w: 3, f: 'report', title: '쿠앗 분기 함선 인도량', detail: '지난 분기 인도한 함선 수와 수주 잔고' },
   { t: 'ANHM', m: [1, 4, 7, 10], n: 1, w: 4, f: 'report', title: '애너하임 분기 기체 인도량', detail: '진영별 기동 병기 인도 대수' },
   { t: 'DPHI', m: [1, 4, 7, 10], n: 1, w: 5, f: 'report', title: '델파이 분기 M4 워커 출하량', detail: '지난 분기 M4 워커 출하 대수' },
+  // 신규 상장사 (listings/)
+  ...LISTINGS.flatMap((l) => l.events.map((e) => ({ ...e, t: l.company.ticker }))),
 ];
 
 /** 정기 주주총회를 따로 정한 회사 (나머지는 4~6월 중 회사마다 정해진 날) */
@@ -280,6 +283,8 @@ export const HEARINGS: Record<string, HearingDef> = {
   APTS: { committee: '과학기술위원회', topic: '시험 참가자 실종과 관리 AI 통제', w: 1.1 },
   INGT: { committee: '생물안전위원회', topic: '복원 생물 탈출 사고', w: 1 },
   HELX: { committee: '안보위원회', topic: '아누비스 격리 시설 방호 체계', w: 0.8 },
+  // 신규 상장사 (listings/)
+  ...listingTable((l) => l.hearing),
 };
 
 // ── 인허가 심사 결과 (날짜가 미리 공개되는 결정) ──
@@ -311,6 +316,8 @@ export const REVIEWS: Record<string, ReviewDef> = {
   APTS: { body: '연합 안전청', what: '포털 장치 민간 사용 인증', w: 1 },
   INGT: { body: '연합 생물안전청', what: '복원 생물 공원 재개장 허가', w: 1 },
   HELX: { body: '연합 안보청', what: '격리 시설 운영 인증 갱신', w: 0.8 },
+  // 신규 상장사 (listings/)
+  ...listingTable((l) => l.review),
 };
 
 // ── 정부·의회·연합준비은행, 세계관 정례 일정 ──

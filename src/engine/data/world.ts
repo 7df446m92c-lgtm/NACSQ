@@ -1,5 +1,6 @@
 // 세계관 수치: 지수·원자재 키프레임, 과거 사건, 기업 관계, 사건 태그.
 // 출처: 세계관 기획서 V5 4·7장, 엔진 설계 기획서 V5 3·5·7장, 최종 기획서 12장(명칭).
+import { LISTINGS } from '../listings';
 
 export const INDEX_NAME = 'NACSQ Composite';
 export const INDEX_NAME_KO = '낙스큐 종합지수';
@@ -186,6 +187,8 @@ export const RELATIONS: Relation[] = [
   { from: 'UMBR', to: 'HELX', type: 'risk_demand', w: 1 },
   { from: 'BLKM', to: 'HELX', type: 'risk_demand', w: 0.7 },
   { from: 'APTS', to: 'HELX', type: 'risk_demand', w: 0.5 },
+  // 신규 상장사 (listings/)
+  ...LISTINGS.flatMap((l) => l.relations),
 ];
 
 // ── 사건 태그와 기업 민감도 ──
@@ -201,3 +204,5 @@ export const TAG_SENSITIVITY: Record<Tag, { plus: string[]; minus: string[] }> =
   실험사고: { plus: ['HELX'], minus: ['BLKM', 'APTS', 'BRAY', 'UMBR'] },
   도시재건: { plus: ['WAYN', 'VISK', 'BRGS'], minus: [] },
 };
+for (const l of LISTINGS)
+  for (const [tag, sign] of Object.entries(l.tags) as [Tag, 1 | -1][]) TAG_SENSITIVITY[tag][sign > 0 ? 'plus' : 'minus'].push(l.company.ticker);

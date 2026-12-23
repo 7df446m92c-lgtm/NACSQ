@@ -1,5 +1,6 @@
 // 로고 파일 이름으로 회사를 찾는다. 티커(STRK.png)가 가장 확실하고, 한글·영문 회사 이름도 알아본다.
-import { COMPANIES } from '../engine/data/companies';
+import { listingOf } from '../engine/listings';
+import { ALL_COMPANIES } from '../engine/data/companies';
 import { shortName } from '../engine/data/nicknames';
 import { PROFILES } from '../engine/data/profiles';
 
@@ -34,8 +35,8 @@ const EXTRA: Record<string, string[]> = {
 
 const squash = (s: string) => s.toLowerCase().replace(/[^a-z0-9가-힣]/g, '');
 
-const ALIASES: [string, string[]][] = COMPANIES.map((c) => {
-  const all = [c.name, shortName(c.ticker, c.name), PROFILES[c.ticker]?.en ?? '', ...(EXTRA[c.ticker] ?? [])].map(squash);
+const ALIASES: [string, string[]][] = ALL_COMPANIES.map((c) => {
+  const all = [c.name, shortName(c.ticker, c.name), PROFILES[c.ticker]?.en ?? '', ...(EXTRA[c.ticker] ?? listingOf(c.ticker)?.aliases ?? [])].map(squash);
   return [c.ticker, [...new Set(all)].filter((a) => a.length >= 2)];
 });
 
@@ -51,7 +52,7 @@ export function matchTicker(fileName: string): string | undefined {
     .pop()!
     .replace(/\.[^.]+$/, '');
   const words = base.toLowerCase().split(/[^a-z0-9]+/).filter(Boolean);
-  const byTicker = COMPANIES.filter((c) => words.includes(c.ticker.toLowerCase()));
+  const byTicker = ALL_COMPANIES.filter((c) => words.includes(c.ticker.toLowerCase()));
   if (byTicker.length === 1) return byTicker[0].ticker;
   if (byTicker.length > 1) return undefined;
   const flat = squash(base);

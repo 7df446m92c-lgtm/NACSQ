@@ -1,6 +1,8 @@
 // 30개사 기준 데이터 (최종 기획서 3장 = 세계관 6.1 · 엔진 4장 V5 종목표).
 // 기준가·시총·지수 비중은 확정값. 베타·변동성·성장률 등 엔진 계수는 [제안] 시작값이다.
 
+import { LISTINGS } from '../listings';
+
 export type SectorCode = 'SPC' | 'RES' | 'NRG' | 'DEF' | 'FIN' | 'TEC' | 'CIV' | 'BIO' | 'LAB';
 export type Exposure = '생산' | '높음' | '중간' | '낮음';
 
@@ -56,7 +58,8 @@ export interface Company {
 
 const RE5 = '2005-01-03';
 
-export const COMPANIES: Company[] = [
+/** 처음부터 상장돼 있던 30개사 */
+const BASE: Company[] = [
   { ticker: 'STRK', name: '스타크 인더스트리', sector: 'NRG', price: 688, capT: 17.2, weight: 10, vib: '높음', uno: '중간', beta: 1.15, idio: 0.22, growth: 0.1, halfLife: 1.0, listed: RE5, eraAlpha: [0.0, -0.02, 0.06], home: '뉴욕', role: '아크 원자로, 수트·자동화. 에너지 구독 매출이 방산을 넘었다' },
   { ticker: 'WYLT', name: '웨이랜드 유타니', sector: 'SPC', price: 316, capT: 15.8, weight: 10, vib: '중간', uno: '중간', beta: 0.85, idio: 0.16, growth: 0.07, halfLife: 0.8, listed: RE5, eraAlpha: [0.02, 0.0, 0.01], home: '런던·도쿄 계보, 뉴욕', role: '대기 정화기, 식민지 건설, 인조인간. LV-426 의혹' },
   { ticker: 'KUAT', name: '쿠앗 드라이브 야드', sector: 'SPC', price: 243.5, capT: 14.6, weight: 10, vib: '높음', uno: '높음', beta: 1.1, idio: 0.2, growth: 0.08, halfLife: 1.0, listed: RE5, eraAlpha: [0.03, -0.02, 0.03], home: '쿠앗 궤도 조선구', role: '연합 함대·하이퍼드라이브 선박. 클론 전쟁의 최대 수혜·위험' },
@@ -89,8 +92,30 @@ export const COMPANIES: Company[] = [
   { ticker: 'HELX', name: '헬릭스 시큐리티 인터내셔널', sector: 'LAB', price: 32, capT: 0.32, weight: 0.31, vib: '낮음', uno: '낮음', beta: 1.2, idio: 0.45, growth: 0.06, halfLife: 1.2, listed: RE5, eraAlpha: [0.0, 0.02, 0.0], home: '기자, 아누비스 시설', role: '격리 시설 방호, 위험 통제' },
 ];
 
-export const N = COMPANIES.length;
-export const TICKER_INDEX: Record<string, number> = Object.fromEntries(COMPANIES.map((c, i) => [c.ticker, i]));
+export const BASE_N = BASE.length;
+/** 앞으로 상장할 회사까지 모두 (번호 = 상장 순서). 일정·관계표처럼 시각과 상관없는 자료를 만들 때만 쓴다 */
+export const ALL_COMPANIES: readonly Company[] = [...BASE, ...LISTINGS.map((l) => l.company)];
+export const ALL_INDEX: Readonly<Record<string, number>> = Object.fromEntries(ALL_COMPANIES.map((c, i) => [c.ticker, i]));
+
+/**
+ * 지금 상장돼 있는 종목. 회사가 상장하면 늘어난다 (setListedCount).
+ * 아직 상장 전인 회사는 COMPANIES에도 TICKER_INDEX에도 없으므로 모듈을 불러올 때 이 값으로 표를 만들어 두면 안 된다.
+ */
+export const COMPANIES: Company[] = [...BASE];
+export let N = BASE_N;
+export const TICKER_INDEX: Record<string, number> = Object.fromEntries(BASE.map((c, i) => [c.ticker, i]));
+
+/** 상장 종목 수를 시장 상태(state.stocks 길이)에 맞춘다. 엔진은 바마다, 화면은 시세를 받을 때마다 부른다 */
+export function setListedCount(n: number): void {
+  if (n === N) return;
+  if (n < BASE_N || n > ALL_COMPANIES.length) throw new Error(`bad listed count ${n}`);
+  for (let i = COMPANIES.length; i < n; i++) {
+    COMPANIES.push(ALL_COMPANIES[i]);
+    TICKER_INDEX[ALL_COMPANIES[i].ticker] = i;
+  }
+  for (const c of COMPANIES.splice(n)) delete TICKER_INDEX[c.ticker];
+  N = n;
+}
 
 export function idx(ticker: string): number {
   const i = TICKER_INDEX[ticker];
@@ -104,13 +129,14 @@ export function sharesOf(c: Company): number {
 }
 
 /**
- * 유동주식 비율. V5 표의 지수 비중이 그대로 나오도록 역산한다.
+ * 유동주식 비율 (ALL_COMPANIES 순서). V5 표의 지수 비중이 그대로 나오도록 역산한다.
  * 상한(10%)에 걸린 세 종목은 상한을 넘을 만큼 넉넉히 둔다.
  */
 export function floatRatios(): number[] {
-  const ratio = COMPANIES.map((c) => c.weight / c.capT);
-  const maxR = Math.max(...COMPANIES.map((c, i) => (c.weight < 10 ? ratio[i] : 0)));
-  return COMPANIES.map((c, i) => (c.weight >= 10 ? 0.75 : Math.min(1, (ratio[i] / maxR) * 0.98)));
+  const ratio = BASE.map((c) => c.weight / c.capT);
+  const maxR = Math.max(...BASE.map((c, i) => (c.weight < 10 ? ratio[i] : 0)));
+  // 신규 상장사는 공모 물량만 돈다. 보호예수가 풀리면 늘어난다 (ipo.ts syncListings)
+  return [...BASE.map((c, i) => (c.weight >= 10 ? 0.75 : Math.min(1, (ratio[i] / maxR) * 0.98))), ...LISTINGS.map((l) => l.offered / sharesOf(l.company))];
 }
 
 /** 비브라늄·언옵테늄 즉시 계수 */

@@ -5,7 +5,7 @@
 //       → 지수·당일 통계 → 시황 뉴스 → NUX Space 글
 
 import { shortName } from './data/nicknames';
-import { COMPANIES, N } from './data/companies';
+import { ALL_COMPANIES, COMPANIES, N } from './data/companies';
 import {
   BAR_MS,
   COMMODITY_BARS_PER_YEAR,
@@ -31,6 +31,7 @@ import { COMMODITY_EPS, UNO_TARGET, VIB_TARGET, emit, generateBarNews, type News
 import { Rng, STREAM, strKey } from './rng';
 import { cmMarketVolMul, cmSectorVolMul, cmStressLevel, decayCmStress } from './commodityShock';
 import { CM_BY_TARGET, CM_KEYS, Y_BY_TARGET, cmExposure, cmMoveSinceOpen, ensureOpexPlan, futValues, indexWeighted, opexEffect, rateSens, stepFutures, unoCurve, yMoveSinceOpen, type CmKey, type FutKey, type YKey } from './futures';
+import { joinIndex, stepIpo, syncListings } from './ipo';
 import { ensureOptions, gammaVolMul, settleOptions, stepOptions } from './options';
 import type { Bar, CommodityState, DailyBar, Impulse, MarketState, NewsItem, Post } from './types';
 
@@ -97,8 +98,8 @@ export function commodityLn(c: CommodityState, eps: number): number {
 
 const round2 = (x: number) => Math.round(x * 100) / 100;
 
-const CM_EXPO = Array.from({ length: N }, (_, i) => cmExposure(i));
-const RATE_SENS = Array.from({ length: N }, (_, i) => rateSens(i));
+const CM_EXPO = ALL_COMPANIES.map((_, i) => cmExposure(i));
+const RATE_SENS = ALL_COMPANIES.map((_, i) => rateSens(i));
 void CM_KEYS;
 
 function isThirdFridayRebalance(day: string): boolean {
@@ -189,6 +190,9 @@ export function simulateBar(state: MarketState, ctx: StaticCtx, bar: number, opt
   const halts: HaltEvent[] = [];
   const light = !!opts.light;
 
+  // ── 신규 상장: 첫 거래 시각이 된 종목을 넣는다 ──
+  syncListings(state, ctx, t0);
+
   // ── A. 세션 전환 ──
   if (state.lastSession === 'regular' && rawSession !== 'regular') {
     dailyClose = finalizeRegular(state, ctx, t0, nctx);
@@ -220,6 +224,7 @@ export function simulateBar(state: MarketState, ctx: StaticCtx, bar: number, opt
   generateBarNews(nctx);
   stepPandora(nctx, opts.tenYearReturn ?? (() => null));
   stepSideArcs(nctx);
+  stepIpo(nctx, ctx);
 
   // ── D. 충격 커널 ──
   // N(t) = A[J + (1−J)(1−e^{−Δ/τ}) − R(1−e^{−Δ/τR})]
@@ -717,6 +722,7 @@ function finalizeRegular(state: MarketState, ctx: StaticCtx, t0: number, nctx: N
     certainty: '공식',
     importance: Math.abs(idxChg) > 0.02 ? 2 : 1,
   });
+  joinIndex(state, ctx);
   state.index.prevClose = state.index.level;
   state.cb.haltUntil = 0;
   // 분기 정기변경 (3·6·9·12월 셋째 금요일 장 마감 뒤)

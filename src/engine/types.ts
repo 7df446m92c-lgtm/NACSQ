@@ -4,6 +4,7 @@ import type { PresidentState } from './president';
 import type { SideArcKey, SideArcState } from './sideArcs';
 import type { FutState } from './futures';
 import type { OptState } from './options';
+import type { IpoRec } from './ipo';
 import type { CmShockState } from './commodityShock';
 
 export type RegimeKind = 'bull' | 'normal' | 'correction' | 'crisis';
@@ -165,6 +166,8 @@ export interface MarketState {
   earnLast?: Record<string, EarnReport>;
   /** 예고 기사에 쓴 시장 예상. 발표 때 같은 숫자와 비교한다 */
   earnCons?: Record<string, { rev: number; eps: number }>;
+  /** 신규 상장 진행 기록 (티커 → 기록) */
+  ipo?: Record<string, IpoRec>;
   newsSeq: number;
   postSeq: number;
   /** 최근 NUX Space 글 문장 해시 (같은 글이 또 올라오지 않게) */
@@ -247,6 +250,8 @@ export interface NewsItem {
   certainty: '공식' | '보도' | '루머';
   importance: 1 | 2 | 3;
   arc?: string;
+  /** 신규 상장 기사: 상장하는 회사 티커 (상장 전에는 tickers가 비어 있다) */
+  ipo?: string;
   /** NUX Calendar 일정과 연결 */
   eventId?: string;
   eventPhase?: 'preview' | 'result' | 'call' | 'transcript';

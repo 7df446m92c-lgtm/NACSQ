@@ -4,7 +4,7 @@
 //  3. 종목 = 베타 × 지수 + 섹터 + 원자재 노출 + 고유 노이즈 + 시대별 초과성장 + 사건 반응.
 //  4. 끝점을 V5 기준가에 고정하고, 공통 보정으로 지수가 키프레임을 정확히 지나게 한다.
 
-import { COMPANIES, N, SECTOR_LIST, exposureCoefs, floatRatios, sharesOf, sectorLoadings, type SectorCode } from './data/companies';
+import { ALL_COMPANIES, COMPANIES, N, SECTOR_LIST, exposureCoefs, floatRatios, setListedCount, sharesOf, sectorLoadings, type SectorCode } from './data/companies';
 import {
   HISTORY_EVENTS,
   HISTORY_VOL_WINDOWS,
@@ -17,6 +17,7 @@ import {
 } from './data/world';
 import { parseYmd, tradingDaysBetween, ymdKey, type YMD } from './calendar';
 import { Rng, STREAM, strKey } from './rng';
+import { listedBy } from './listings';
 import { cappedWeights } from './indexCalc';
 
 export interface DailySeries {
@@ -115,7 +116,20 @@ function eraOf(day: string): 0 | 1 | 2 {
   return 2;
 }
 
+/** 과거 차트. 그 뒤에 상장하는 회사는 빈 일봉으로 자리만 잡아 둔다 */
 export function generateHistory(seed: number, lastDay: YMD): HistoryData {
+  const now = N;
+  setListedCount(ALL_COMPANIES.filter((c) => listedBy(c.ticker, ymdKey(lastDay))).length);
+  try {
+    const h = buildHistory(seed, lastDay);
+    while (h.stocks.length < ALL_COMPANIES.length) h.stocks.push(emptySeries(h.days.length, h.days.length));
+    return h;
+  } finally {
+    setListedCount(now);
+  }
+}
+
+function buildHistory(seed: number, lastDay: YMD): HistoryData {
   const ymds = tradingDaysBetween(HIST_START, lastDay);
   const days = ymds.map(ymdKey);
   const n = days.length;

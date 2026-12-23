@@ -1,11 +1,12 @@
 // 가격 모델 계수와 초기 상태 (엔진 6장).
 // r = β·M + γ·S + Σ e·c + σ·ε(t4) + N(뉴스) + κ(lnV − lnP)Δt
 
-import { COMPANIES, N, SECTOR_LIST, exposureCoefs, floatRatios, sectorLoadings, sharesOf, type SectorCode } from './data/companies';
+import { ALL_COMPANIES, COMPANIES, SECTOR_LIST, exposureCoefs, floatRatios, sectorLoadings, setListedCount, sharesOf, type SectorCode } from './data/companies';
 import { DAY, barOf } from './calendar';
 import { initPandora } from './arcs';
 import { initSideArcs } from './sideArcs';
 import { initFutures } from './futures';
+import { initIpo, listedCountAt } from './ipo';
 import { rebalanceIndex } from './indexCalc';
 import { nextRdaGuidance, nextWakandaMeeting } from './news';
 import { Rng, STREAM } from './rng';
@@ -62,7 +63,9 @@ export interface StaticCtx {
   totalVol: Float64Array;
 }
 
+/** 앞으로 상장할 회사까지 모두 (ALL_COMPANIES 순서). 신규 상장사의 유동주식·회전율은 ipo.ts syncListings가 바마다 맞춘다 */
 export function buildCtx(): StaticCtx {
+  const N = ALL_COMPANIES.length;
   const fr = floatRatios();
   const ctx: StaticCtx = {
     beta: new Float64Array(N),
@@ -80,7 +83,7 @@ export function buildCtx(): StaticCtx {
     turnover: new Float64Array(N),
     totalVol: new Float64Array(N),
   };
-  COMPANIES.forEach((c, i) => {
+  ALL_COMPANIES.forEach((c, i) => {
     ctx.beta[i] = c.beta;
     ctx.idio[i] = c.idio;
     ctx.growth[i] = c.growth;
@@ -111,6 +114,7 @@ export function luldBand(ctx: StaticCtx, i: number, price: number): number {
  * startTime: 마지막 정규장 마감 시각.
  */
 export function createInitialState(seed: number, startTime: number, ctx: StaticCtx): MarketState {
+  setListedCount(listedCountAt(startTime));
   const rng = Rng.of(seed, STREAM.init);
   const stocks = COMPANIES.map((c) => {
     const lnP = Math.log(c.price);
@@ -142,7 +146,7 @@ export function createInitialState(seed: number, startTime: number, ctx: StaticC
   const firstRegime = rng.weighted<RegimeKind>(['normal', 'bull'], [0.7, 0.3]);
   const vib = { lnRef: Math.log(9000), lnD: 0, lnS: 0, x: 0, volMul: 1, display: 9000, prevClose: 9000, dayOpen: 9000 };
   const uno = { lnRef: Math.log(20000), lnD: 0, lnS: 0, x: 0, volMul: 1, display: 20000, prevClose: 20000, dayOpen: 20000 };
-  return {
+  const state: MarketState = {
     version: STATE_VERSION,
     seed,
     bar: startBar,
@@ -175,6 +179,8 @@ export function createInitialState(seed: number, startTime: number, ctx: StaticC
     newsSeq: 1,
     postSeq: 1,
   };
+  initIpo(state, startTime);
+  return state;
 }
 
 export { SECTOR_LIST };
