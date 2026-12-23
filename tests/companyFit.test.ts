@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { COMPANIES } from '../src/engine/data/companies';
+import { ALL_COMPANIES } from '../src/engine/data/companies';
 import { TRAITS, fits } from '../src/engine/data/companyTraits';
 import { COMPANY_SPECIFIC, GENERIC_COMPANY } from '../src/engine/data/newsTemplates';
 import { HEARINGS, REVIEWS } from '../src/engine/data/calendarData';
@@ -8,7 +8,7 @@ import { KIND_LABEL } from '../src/ui/hud/NuxCalendar';
 
 describe('기업에 맞는 기사', () => {
   it('모든 회사에 사업 성격표가 있고, 회사마다 원작 기사가 좋은 것·나쁜 것 각각 3개 이상이다', () => {
-    for (const c of COMPANIES) {
+    for (const c of ALL_COMPANIES) {
       expect(TRAITS[c.ticker], c.ticker).toBeDefined();
       const own = COMPANY_SPECIFIC[c.ticker] ?? [];
       expect(own.filter((t) => t.sign > 0).length, c.ticker).toBeGreaterThanOrEqual(3);
@@ -35,7 +35,7 @@ describe('늘어난 일정', () => {
     expect(months.size).toBe(11);
     expect(months.has(8)).toBe(false);
     const agm = year.filter((e) => e.kind === 'agm');
-    expect(new Set(agm.map((e) => e.tickers[0])).size).toBe(COMPANIES.length);
+    expect(new Set(agm.map((e) => e.tickers[0])).size).toBe(ALL_COMPANIES.length);
     expect(year.some((e) => e.title === '스타크 엑스포')).toBe(true);
   });
   it('정부·세계관 일정과 심사 결과가 있고, 모든 일정 종류에 이름표가 있다', () => {

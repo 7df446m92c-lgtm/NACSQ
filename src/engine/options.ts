@@ -20,6 +20,7 @@ import { COMPANIES, N } from './data/companies';
 import { BAR_MS, DAY, MIN, addDays, dow, etToUtc, etWall, isTradingDay, regularCloseMin, ymdKey, type SessionInfo, type YMD } from './calendar';
 import { upcomingFor } from './events';
 import { opexDayOf, type OpexPlan } from './futures';
+import { optionsReady } from './ipo';
 import { REGIMES, type StaticCtx } from './model';
 import { addHeat, emit, type NewsContext } from './news';
 import { Rng, strKey } from './rng';
@@ -113,6 +114,7 @@ export interface OptStock {
 }
 
 export interface OptState {
+  /** 종목 번호 순서. 막 상장한 종목은 며칠 뒤에 생기므로 종목 수보다 짧을 수 있다 */
   s: OptStock[];
   /** 미결제약정을 마지막으로 갱신한 거래일 */
   settled: string;
@@ -291,7 +293,15 @@ const nextEarn = (i: number, now: number) => upcomingFor(COMPANIES[i].ticker, no
 
 export function ensureOptions(state: MarketState, ctx: StaticCtx, now: number): OptState {
   if (state.options) return state.options;
-  const s: OptStock[] = COMPANIES.map((_, i) => {
+  state.options = { s: [], settled: '' };
+  listOptions(state, ctx, now);
+  return state.options;
+}
+
+/** 아직 옵션이 없는 종목 가운데 때가 된 종목에 옵션을 연다 */
+function listOptions(state: MarketState, ctx: StaticCtx, now: number): void {
+  const s = state.options!.s;
+  for (let i = s.length; i < N && optionsReady(i, now); i++) {
     const rng = Rng.of(state.seed, STREAM_OPT, 1, i);
     const S = state.stocks[i].display;
     const iv = baseIv(state, ctx, i, 0);
@@ -300,10 +310,8 @@ export function ensureOptions(state: MarketState, ctx: StaticCtx, now: number): 
     const chains = list.map((x) => newChain(ctx, i, S, iv, x.d, x.m, now, x.m ? 1 : clamp(1.1 - (x.t - now) / (30 * DAY), 0.15, 1), share, rng));
     const o: OptStock = { chains, sent: 0.2 * rng.normal(), ivx: 0, g: 0, burst: null, day: '', tape: { cv: [], pv: [], cp: [], pp: [] }, prints: [], hist: [], earn: nextEarn(i, now) };
     o.g = dealerGamma(o, S, iv, i, now, ctx);
-    return o;
-  });
-  state.options = { s, settled: '' };
-  return state.options;
+    s.push(o);
+  }
 }
 
 /** 딜러 감마 (주식 수 / 1% 움직임) ÷ 하루 거래량. */
@@ -332,7 +340,8 @@ export function settleOptions(state: MarketState, ctx: StaticCtx, now: number): 
   const day = state.tradingDay ?? '';
   if (op.settled === day) return;
   op.settled = day;
-  for (let i = 0; i < N; i++) {
+  listOptions(state, ctx, now);
+  for (let i = 0; i < op.s.length; i++) {
     const o = op.s[i];
     const S = state.stocks[i].display;
     const rng = Rng.of(state.seed, STREAM_OPT, strKey(day), i);
@@ -390,6 +399,7 @@ export function marketGamma(state: MarketState): number {
   let w = 0;
   let sum = 0;
   COMPANIES.forEach((c, i) => {
+    if (!state.options!.s[i]) return;
     w += c.capT;
     sum += c.capT * clamp(state.options!.s[i].g / G_SCALE, -2.5, 2.5);
   });
@@ -417,7 +427,7 @@ export function stepOptions(nctx: NewsContext, ctx: StaticCtx, si: SessionInfo, 
   const bars = Math.round((si.end - si.start) / BAR_MS);
   const k = Math.round((t0 - si.start) / BAR_MS);
   const u = optionShape(k, bars);
-  for (let i = 0; i < N; i++) {
+  for (let i = 0; i < op.s.length; i++) {
     const o = op.s[i];
     const st = state.stocks[i];
     if (o.day !== si.tradingDay) {
@@ -592,7 +602,7 @@ function crowdNews(nctx: NewsContext, o: OptStock, b: OptBurst, i: number, S: nu
   const recent = v.slice(b.from - nctx.bar - 1).reduce((x, y) => x + y, 0);
   const usual = (daily / bars) * u * (b.call ? 0.58 : 0.42) * (nctx.bar - b.from + 1);
   const x = Math.max(2, Math.round(recent / usual));
-  const q = `${Math.round(b.q / 100).toLocaleString('ko-KR')}00`;
+  const q = (Math.round(b.q / 100) * 100).toLocaleString('ko-KR');
   const K = strikeText(b.k);
   const chain = o.chains.find((h) => h.d === b.d);
   const oi = chain ? (b.call ? chain.co : chain.po)[Math.round(b.k / chain.step) - chain.k0] : 0;

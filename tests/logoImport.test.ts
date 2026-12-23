@@ -1,12 +1,12 @@
 import { describe, expect, it } from 'vitest';
-import { COMPANIES } from '../src/engine/data/companies';
+import { ALL_COMPANIES } from '../src/engine/data/companies';
 import { PROFILES } from '../src/engine/data/profiles';
 import { matchTicker } from '../src/ui/logoMatch';
 import { readZip, writeZip } from '../src/ui/zip';
 
 describe('로고 한 번에 불러오기', () => {
   it('모든 회사를 티커·한글 이름·영문 이름 파일로 알아본다', () => {
-    for (const c of COMPANIES) {
+    for (const c of ALL_COMPANIES) {
       for (const n of [`${c.ticker}.png`, `${c.ticker.toLowerCase()}_logo.PNG`, `${c.name}.jpg`, `${c.name.normalize('NFD')} 로고.png`, `${PROFILES[c.ticker].en}.svg`, `${PROFILES[c.ticker].en.replace(/\W+/g, '-')}-logo.webp`]) {
         expect(matchTicker(n), n).toBe(c.ticker);
       }

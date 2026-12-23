@@ -2,6 +2,7 @@
 // 둥근 사각 타일 위에 회사 성격을 담은 기호 하나 (토스 앱 종목 아이콘 크기·모양 참고).
 // 사용자가 앱에서 직접 고른 그림(로고 바꾸기)이 있으면 그걸 쓴다. 그 그림은 이 기기 안에만 저장된다 (logoStore.ts).
 import { useEffect, useState } from 'react';
+import { listingOf } from '../../engine/listings';
 import { customLogo, onLogosChanged } from '../logoStore';
 
 type Glyph = (fg: string, ac: string) => React.ReactNode;
@@ -72,10 +73,12 @@ export function CompanyLogo({ ticker, size = 44, className }: { ticker: string; 
   }, [ticker]);
   if (img) return <img className={`co-logo co-img ${className ?? ''}`} src={img} width={size} height={size} alt={ticker} />;
   const d = LOGOS[ticker];
+  // 신규 상장사 로고는 상장 자료(listings/)에 함께 적는다
+  const own = d ? undefined : listingOf(ticker)?.logo;
   return (
     <svg className={`co-logo ${className ?? ''}`} width={size} height={size} viewBox="0 0 64 64" role="img" aria-label={ticker}>
-      <rect x="0.5" y="0.5" width="63" height="63" rx="16" fill={d?.bg ?? '#3a3f4b'} stroke="rgba(128,128,140,0.22)" />
-      {d ? d.g(d.fg, d.ac) : T(ticker.slice(0, 2), 22)('#fff')}
+      <rect x="0.5" y="0.5" width="63" height="63" rx="16" fill={d?.bg ?? own?.bg ?? '#3a3f4b'} stroke="rgba(128,128,140,0.22)" />
+      {d ? d.g(d.fg, d.ac) : own ? <g dangerouslySetInnerHTML={{ __html: own.svg }} /> : T(ticker.slice(0, 2), 22)('#fff')}
     </svg>
   );
 }

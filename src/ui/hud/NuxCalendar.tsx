@@ -29,6 +29,7 @@ export const KIND_LABEL: Record<EventKind, string> = {
   summit: '정상회의',
   gov: '정부·의회',
   world: '세계',
+  ipo: '신규상장',
   opex: '옵션만기',
   futexp: '선물만기',
 };
@@ -217,7 +218,8 @@ function EventRow({ e, eng, info, open }: { e: CalEvent; eng: EngineView; info?:
   let expect: string | null = null;
   if (e.kind === 'earnings') {
     const q = snap.quotes[TICKER_INDEX[e.tickers[0]]];
-    expect = `예상 EPS ${q.cons.eps.toFixed(2)} NUD · 매출 ${amount(q.cons.rev)}`;
+    // 아직 상장 전인 회사는 시세가 없다
+    if (q) expect = `예상 EPS ${q.cons.eps.toFixed(2)} NUD · 매출 ${amount(q.cons.rev)}`;
   } else if (e.kind === 'macro' && e.code) {
     const m = MACRO[e.code];
     expect = `예상 ${macroConsensus(eng.seed ?? 0, e).toFixed(1)}${m.unit}`;
@@ -250,6 +252,13 @@ function EventRow({ e, eng, info, open }: { e: CalEvent; eng: EngineView; info?:
           <div className="small dim">
             <button className="ev-news" onClick={() => openNews(call)}>
               {call.headline} ›
+            </button>
+          </div>
+        )}
+        {e.ipo && !e.tickers.length && (
+          <div className="ev-tk">
+            <button className="chip" onClick={() => open(e.ipo!)}>
+              {e.ipo}
             </button>
           </div>
         )}

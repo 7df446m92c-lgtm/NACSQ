@@ -2,7 +2,7 @@
 //  직접(D) · 원자재(C, 가격 모델의 노출 행렬로 자동) · 공급망(S) · 경쟁(R) · 대체(X) · 수혜·피해 태그(B)
 // 공급망·경쟁·대체는 2단계까지만 번지고 단계마다 절반으로 줄인다. 태그는 한 번만. 직접 반응이 우선.
 
-import { N, TICKER_INDEX } from './data/companies';
+import { ALL_COMPANIES, ALL_INDEX, N, TICKER_INDEX } from './data/companies';
 import { RELATIONS, TAG_SENSITIVITY, type Tag } from './data/world';
 
 export type Channel = 'D' | 'S' | 'R' | 'X' | 'B';
@@ -29,10 +29,11 @@ interface Edge {
   srcIsFrom: boolean;
 }
 
-const adjacency: Edge[][] = Array.from({ length: N }, () => []);
+// 앞으로 상장할 회사까지 넣어 두고, 퍼뜨릴 때 아직 상장 전인 회사(번호 ≥ N)는 건너뛴다
+const adjacency: Edge[][] = ALL_COMPANIES.map(() => []);
 for (const r of RELATIONS) {
-  const a = TICKER_INDEX[r.from];
-  const b = TICKER_INDEX[r.to];
+  const a = ALL_INDEX[r.from];
+  const b = ALL_INDEX[r.to];
   adjacency[a].push({ to: b, type: r.type, w: r.w, srcIsFrom: true });
   adjacency[b].push({ to: a, type: r.type, w: r.w, srcIsFrom: false });
 }
@@ -88,7 +89,7 @@ export function propagate(direct: Map<number, number>, opts: PropagateOptions = 
     const next = new Map<number, number>();
     for (const [src, A] of frontier) {
       for (const e of adjacency[src]) {
-        if (direct.has(e.to)) continue;
+        if (e.to >= N || direct.has(e.to)) continue;
         const { k, ch } = edgeFactor(e, A, opts);
         if (k === 0) continue;
         const v = A * k * e.w * decay;

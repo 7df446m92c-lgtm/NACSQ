@@ -7,10 +7,13 @@
 // - 금융·산업재·에너지는 장 시작 전(BMO), 기술·바이오는 장 마감 뒤(AMC) 발표가 많다.
 // - 고용보고서는 매달 첫 금요일 08:30, 소비자물가는 둘째 주 중반 08:30, 금리 결정은 연 8회 수요일 14:00(뉴욕).
 
-import { COMPANIES, N, TICKER_INDEX, type SectorCode } from './data/companies';
+import { ALL_COMPANIES, ALL_INDEX, type SectorCode } from './data/companies';
 import { AGM_CUSTOM, CIVIC, COMPANY_EVENTS, HEARINGS, MARS_WINDOWS, REVIEWS, type Flavor } from './data/calendarData';
 import { SPOKES } from './data/companyTraits';
 import { shortName } from './data/nicknames';
+import { LISTINGS, listedAt, listingOf } from './listings';
+import { EARN_GRACE, STAGES, STAGE_INFO, firstEarningsDay, ipoTimes } from './listings/schedule';
+import type { IpoStage } from './listings/types';
 import { DAY, HOUR, addDays, dow, etToUtc, etWall, isTradingDay, ymdKey, type YMD } from './calendar';
 import { Rng, strKey } from './rng';
 import { LEADERS, SUMMITS, SUMMIT_HOSTS } from './data/president';
@@ -31,6 +34,7 @@ export type EventKind =
   | 'summit'
   | 'gov'
   | 'world'
+  | 'ipo'
   | 'opex'
   | 'futexp';
 
@@ -63,6 +67,9 @@ export interface CalEvent {
   bad?: string[];
   /** 정부·세계관 일정 key (data/calendarData.ts CIVIC, 화성 발사 창은 'mars-open'·'mars-close') */
   civic?: string;
+  /** 신규 상장: 회사 티커와 단계 */
+  ipo?: string;
+  stage?: IpoStage;
 }
 
 export type MacroCode = 'jobs' | 'cpi' | 'ppi' | 'retail' | 'gdp' | 'sentiment' | 'claims' | 'pmi' | 'pce';
@@ -102,7 +109,7 @@ function pick01(s: string): number {
 }
 
 function earningsSector(i: number): SectorCode {
-  const c = COMPANIES[i];
+  const c = ALL_COMPANIES[i];
   return c.sector2 === 'FIN' ? 'FIN' : c.sector;
 }
 
@@ -128,44 +135,59 @@ function lastWeekdayOf(y: number, m: number, weekday: number): YMD {
   return { y, m, d: last - ((w - weekday + 7) % 7) };
 }
 
-function earningsFor(y: number, m: number): CalEvent[] {
-  if (m % 3 !== 1) return [];
-  // 시즌 첫 주 = 13일이 든 주의 월요일
-  const week0 = mondayOfWeek({ y, m, d: 13 });
+/** 한 회사의 실적 발표 일정. (y, m)은 시즌 첫 달, on을 주면 그날 발표한다 (신규 상장사의 첫 실적) */
+function earningsEvent(i: number, y: number, m: number, on?: YMD): CalEvent {
+  const c = ALL_COMPANIES[i];
   const q = m === 1 ? 4 : (m - 1) / 3;
   const qy = m === 1 ? y - 1 : y;
   const quarter = `RE${qy - 2000} ${q}Q`;
+  const sec = earningsSector(i);
+  const slot = SECTOR_SLOT[sec];
+  // 시즌 첫 주 = 13일이 든 주의 월요일
+  const week0 = mondayOfWeek({ y, m, d: 13 });
+  const h = hash01(`earn-${c.ticker}`);
+  const weekday = slot.days[Math.floor(h * slot.days.length)];
+  // 대형주는 시즌 앞쪽, 소형주는 같은 주 뒤쪽이나 다음 주로 밀리기도 한다
+  const extraWeek = c.capT < 1.5 && hash01(`earn2-${c.ticker}`) < 0.4 ? 1 : 0;
+  const day = on ?? nextTradingDay(addDays(week0, (slot.week + extraWeek) * 7 + (weekday - 1)));
+  const timing = slot.timing;
+  const time = etToUtc(day, timing === 'BMO' ? 7 * 60 : 16 * 60 + 5);
+  // 컨퍼런스콜: 장 전 발표는 08:00·08:30, 장 후 발표는 16:30·17:00 (뉴욕). 회사마다 고정
+  const late = hash01(`call-${c.ticker}`) < 0.6;
+  const callMin = timing === 'BMO' ? (late ? 8 * 60 + 30 : 8 * 60) : late ? 17 * 60 : 16 * 60 + 30;
+  const callTime = etToUtc(day, callMin);
+  const kc = new Date(callTime + 9 * HOUR);
+  const callKst = `${String(kc.getUTCHours()).padStart(2, '0')}:${String(kc.getUTCMinutes()).padStart(2, '0')}`;
+  return {
+    id: `earn-${c.ticker}-${qy}Q${q}`,
+    time,
+    kind: 'earnings',
+    title: `${c.name} ${quarter} ${on ? '첫 실적 발표' : '실적 발표'}`,
+    detail: `${timing === 'BMO' ? '장 시작 전' : '장 마감 뒤'} 발표 · 어닝콜 ${callKst}`,
+    tickers: [c.ticker],
+    sector: sec,
+    timing,
+    importance: c.capT >= 5 ? 3 : 2,
+    quarter,
+    callTime,
+  };
+}
+
+function earningsFor(y: number, m: number): CalEvent[] {
   const out: CalEvent[] = [];
-  for (let i = 0; i < N; i++) {
-    const c = COMPANIES[i];
-    const sec = earningsSector(i);
-    const slot = SECTOR_SLOT[sec];
-    const h = hash01(`earn-${c.ticker}`);
-    const weekday = slot.days[Math.floor(h * slot.days.length)];
-    // 대형주는 시즌 앞쪽, 소형주는 같은 주 뒤쪽이나 다음 주로 밀리기도 한다
-    const extraWeek = c.capT < 1.5 && hash01(`earn2-${c.ticker}`) < 0.4 ? 1 : 0;
-    const day = nextTradingDay(addDays(week0, (slot.week + extraWeek) * 7 + (weekday - 1)));
-    const timing = slot.timing;
-    const time = etToUtc(day, timing === 'BMO' ? 7 * 60 : 16 * 60 + 5);
-    // 컨퍼런스콜: 장 전 발표는 08:00·08:30, 장 후 발표는 16:30·17:00 (뉴욕). 회사마다 고정
-    const late = hash01(`call-${c.ticker}`) < 0.6;
-    const callMin = timing === 'BMO' ? (late ? 8 * 60 + 30 : 8 * 60) : late ? 17 * 60 : 16 * 60 + 30;
-    const callTime = etToUtc(day, callMin);
-    const kc = new Date(callTime + 9 * HOUR);
-    const callKst = `${String(kc.getUTCHours()).padStart(2, '0')}:${String(kc.getUTCMinutes()).padStart(2, '0')}`;
-    out.push({
-      id: `earn-${c.ticker}-${qy}Q${q}`,
-      time,
-      kind: 'earnings',
-      title: `${c.name} ${quarter} 실적 발표`,
-      detail: `${timing === 'BMO' ? '장 시작 전' : '장 마감 뒤'} 발표 · 어닝콜 ${callKst}`,
-      tickers: [c.ticker],
-      sector: sec,
-      timing,
-      importance: c.capT >= 5 ? 3 : 2,
-      quarter,
-      callTime,
+  if (m % 3 === 1)
+    ALL_COMPANIES.forEach((c, i) => {
+      const e = earningsEvent(i, y, m);
+      const l = listingOf(c.ticker);
+      if (!l || e.time > ipoTimes(l).cross + EARN_GRACE) out.push(e);
     });
+  // 신규 상장사의 첫 실적: 상장 약 5주 뒤. 막 끝난 분기의 정규 시즌 일정이 남아 있으면 그때 함께 낸다
+  for (const l of LISTINGS) {
+    const day = firstEarningsDay(l);
+    if (day.y !== y || day.m !== m) continue;
+    const season = Math.floor((m - 1) / 3) * 3 + 1;
+    const i = ALL_INDEX[l.company.ticker];
+    if (earningsEvent(i, y, season).time <= ipoTimes(l).cross + EARN_GRACE) out.push(earningsEvent(i, y, season, day));
   }
   return out;
 }
@@ -195,7 +217,7 @@ function companyEventsFor(y: number, m: number): CalEvent[] {
   for (const c of CONFERENCES) {
     if (c.m !== m) continue;
     const day = nextTradingDay(nthWeekdayOf(y, m, c.w, c.n));
-    const tickers = COMPANIES.filter((x) => x.sector === c.sector || x.sector2 === c.sector).map((x) => x.ticker);
+    const tickers = ALL_COMPANIES.filter((x) => (x.sector === c.sector || x.sector2 === c.sector) && listedAt(x.ticker, etToUtc(day, 9 * 60))).map((x) => x.ticker);
     out.push({ id: `conf-${c.sector}-${y}`, time: etToUtc(day, 9 * 60), kind: 'conference', title: c.title, detail: c.detail, tickers, sector: c.sector, importance: 2 });
   }
   return out;
@@ -205,7 +227,7 @@ function companyEventsFor(y: number, m: number): CalEvent[] {
 function agmFor(y: number, m: number): CalEvent[] {
   if (m < 4 || m > 6) return [];
   const out: CalEvent[] = [];
-  for (const c of COMPANIES) {
+  for (const c of ALL_COMPANIES) {
     if (AGM_CUSTOM.has(c.ticker)) continue;
     const mm = 4 + Math.floor(pick01(`agm-m-${c.ticker}`) * 3);
     if (mm !== m) continue;
@@ -240,10 +262,10 @@ const witness = (t: string) => {
 function hearingsFor(y: number, m: number): CalEvent[] {
   if (m === 8) return [];
   const k = 1 + (pick01(`hear-k1-${y}-${m}`) < 0.55 ? 1 : 0) + (pick01(`hear-k2-${y}-${m}`) < 0.2 ? 1 : 0);
-  const who = pickWeighted(`hear-${y}-${m}`, Object.entries(HEARINGS).map(([t, h]) => [t, h.w]), k);
+  const who = pickWeighted(`hear-${y}-${m}`, Object.entries(HEARINGS).filter(([t]) => listedAt(t, etToUtc({ y, m, d: 1 }, 0))).map(([t, h]) => [t, h.w]), k);
   return who.map((t, j) => {
     const h = HEARINGS[t];
-    const c = COMPANIES[TICKER_INDEX[t]];
+    const c = ALL_COMPANIES[ALL_INDEX[t]];
     const nm = shortName(t, c.name);
     const day = nextTradingDay(nthWeekdayOf(y, m, 2 + Math.floor(pick01(`hear-w-${y}-${m}-${j}`) * 3), 2 + ((j + Math.floor(pick01(`hear-n-${y}-${m}`) * 3)) % 3)));
     return { id: `hear-${t}-${ymdKey(day)}`, time: etToUtc(day, 10 * 60), kind: 'hearing' as const, title: `연합의회 ${h.committee} 청문회 · ${nm} ${witness(t)} 출석`, detail: h.topic, tickers: [t], importance: c.capT >= 2 ? 3 : 2, flavor: 'hearing' as const };
@@ -253,12 +275,12 @@ function hearingsFor(y: number, m: number): CalEvent[] {
 // ── 인허가 심사 결과: 달마다 1~2건, 결정일이 미리 공개된다 ──
 function reviewsFor(y: number, m: number): CalEvent[] {
   const k = 1 + (pick01(`rev-k-${y}-${m}`) < 0.5 ? 1 : 0);
-  const who = pickWeighted(`rev-${y}-${m}`, Object.entries(REVIEWS).map(([t, r]) => [t, r.w]), k);
+  const who = pickWeighted(`rev-${y}-${m}`, Object.entries(REVIEWS).filter(([t]) => listedAt(t, etToUtc({ y, m, d: 1 }, 0))).map(([t, r]) => [t, r.w]), k);
   return who.map((t, j) => {
     const r = REVIEWS[t];
     const day = nextTradingDay(nthWeekdayOf(y, m, 1 + Math.floor(pick01(`rev-w-${y}-${m}-${j}`) * 5), 1 + Math.floor(pick01(`rev-n-${y}-${m}-${j}`) * 4)));
     const after = pick01(`rev-t-${y}-${m}-${j}`) < 0.6;
-    return { id: `rev-${t}-${ymdKey(day)}`, time: etToUtc(day, after ? 16 * 60 + 30 : 8 * 60), kind: 'review' as const, title: `${shortName(t, COMPANIES[TICKER_INDEX[t]].name)} ${r.what} 결정 · ${r.body}`, detail: `${after ? '장 마감 뒤' : '장 시작 전'} 발표`, tickers: [t], importance: 2 as const, flavor: 'review' as const };
+    return { id: `rev-${t}-${ymdKey(day)}`, time: etToUtc(day, after ? 16 * 60 + 30 : 8 * 60), kind: 'review' as const, title: `${shortName(t, ALL_COMPANIES[ALL_INDEX[t]].name)} ${r.what} 결정 · ${r.body}`, detail: `${after ? '장 마감 뒤' : '장 시작 전'} 발표`, tickers: [t], importance: 2 as const, flavor: 'review' as const };
   });
 }
 
@@ -271,7 +293,7 @@ function civicFor(y: number, m: number): CalEvent[] {
     if (raw.d > new Date(Date.UTC(y, m, 0)).getUTCDate()) continue;
     // 주말 일정(점검 등)은 그대로, 평일 일정은 휴장이면 다음 거래일
     const day = c.w >= 6 ? raw : nextTradingDay(raw);
-    const tickers = [...Object.keys(c.tickers ?? {}), ...COMPANIES.filter((x) => c.sectors?.[x.sector] !== undefined).map((x) => x.ticker)];
+    const tickers = [...Object.keys(c.tickers ?? {}), ...ALL_COMPANIES.filter((x) => c.sectors?.[x.sector] !== undefined && listedAt(x.ticker, etToUtc(day, c.min))).map((x) => x.ticker)];
     out.push({ id: `civ-${c.key}-${ymdKey(day)}`, time: etToUtc(day, c.min), kind: c.kind, title: c.title, detail: c.detail, tickers: [...new Set(tickers)], importance: c.importance, flavor: c.f, civic: c.key });
   }
   // 베이지북에 해당하는 도시 경기 보고서: 금리 결정 2주 전 수요일
@@ -486,13 +508,41 @@ function summitsFor(y: number, m: number): CalEvent[] {
   return out;
 }
 
+// ── 신규 상장 (엔진 ipo.ts가 진행한다) ──
+function listingsFor(y: number, m: number): CalEvent[] {
+  const out: CalEvent[] = [];
+  for (const l of LISTINGS) {
+    const t = l.company.ticker;
+    const times = ipoTimes(l);
+    for (const stage of STAGES) {
+      const et = etWall(times[stage]);
+      if (et.y !== y || et.m !== m) continue;
+      out.push({
+        id: `ipo-${t}-${stage}`,
+        time: times[stage],
+        kind: 'ipo',
+        title: stage === 'cross' ? `${l.nick}(${t}) NACSQ 첫 거래` : `${l.nick} ${STAGE_INFO[stage].name}`,
+        detail: stage === 'cross' ? '모인 주문을 한 가격에 체결해 시초가를 정한다' : l.company.role,
+        tickers: times[stage] >= times.cross ? [t] : [],
+        importance: stage === 'cross' || stage === 'price' || stage === 's1' ? 3 : stage === 'review' || stage === 'close' || stage === 'quiet' ? 1 : 2,
+        ipo: t,
+        stage,
+      });
+    }
+  }
+  return out;
+}
+
+/** 한 회사의 일정. 상장하기 전 날짜면 뺀다 */
+const ONE_COMPANY = new Set<EventKind>(['earnings', 'company', 'agm', 'hearing', 'review']);
+
 const monthCache = new Map<string, CalEvent[]>();
 
 export function eventsOfMonth(y: number, m: number): CalEvent[] {
   const key = `${y}-${m}`;
   let v = monthCache.get(key);
   if (!v) {
-    v = [...earningsFor(y, m), ...companyEventsFor(y, m), ...agmFor(y, m), ...hearingsFor(y, m), ...reviewsFor(y, m), ...civicFor(y, m), ...macroFor(y, m), ...commodityFor(y, m), ...opexFor(y, m), ...oilFor(y, m), ...presidentFor(y, m), ...summitsFor(y, m)].sort((a, b) => a.time - b.time);
+    v = [...earningsFor(y, m), ...companyEventsFor(y, m), ...agmFor(y, m), ...hearingsFor(y, m), ...reviewsFor(y, m), ...civicFor(y, m), ...macroFor(y, m), ...commodityFor(y, m), ...opexFor(y, m), ...oilFor(y, m), ...presidentFor(y, m), ...summitsFor(y, m), ...listingsFor(y, m)].filter((e) => e.kind === 'ipo' || !ONE_COMPANY.has(e.kind) || listedAt(e.tickers[0], e.time)).sort((a, b) => a.time - b.time);
     // 이 달에 속하는 것만 (공휴일로 밀린 일정은 그대로 둔다)
     monthCache.set(key, v);
     if (monthCache.size > 48) monthCache.delete(monthCache.keys().next().value!);
@@ -540,14 +590,14 @@ export function macroConsensus(seed: number, ev: CalEvent): number {
 
 /** 실적 컨센서스 EPS (분기). PER과 성장률로 대략 잡는다 */
 export function epsConsensus(ticker: string, price: number): number {
-  const c = COMPANIES.find((x) => x.ticker === ticker)!;
+  const c = ALL_COMPANIES[ALL_INDEX[ticker]];
   const per = 16 + c.growth * 140 + c.idio * 10;
   return Math.max(0.01, Math.round((price / per / 4) * 100) / 100);
 }
 
 /** 매출 컨센서스 (억 NUD, 분기) */
 export function revenueConsensus(ticker: string, price: number): number {
-  const c = COMPANIES.find((x) => x.ticker === ticker)!;
+  const c = ALL_COMPANIES[ALL_INDEX[ticker]];
   const cap = c.capT * 1e12 * (price / c.price);
   const ps = 3 + c.growth * 40;
   return Math.round(cap / ps / 4 / 1e8);

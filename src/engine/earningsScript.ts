@@ -2,8 +2,9 @@
 // 운영자 → IR 면책 문구 → CEO(실적 요약, 수요, 사업 소식, 부문별 이야기) → CFO(매출·부문·마진·비용·현금·연간 전망·주주환원) → CEO 마무리 → 애널리스트 질의응답.
 // 숫자는 전부 발표한 실적(EarnReport)에서 가져와 기사와 어긋나지 않는다. (시드, 일정, 발표 숫자)로 정해지는 순수 함수.
 
+import { listingTable } from './listings';
 import { CEOS } from './data/communityTalk';
-import { COMPANIES, TICKER_INDEX } from './data/companies';
+import { ALL_COMPANIES, ALL_INDEX } from './data/companies';
 import { EARN_INFO } from './data/earningsData';
 import { EARN_STYLE, type GrowthReturn } from './data/earningsStyle';
 import { shortName } from './data/nicknames';
@@ -30,7 +31,7 @@ const FIRMS = ['고담 캐피털 리서치', '나이트시티 증권', '쿠앗 �
 const SURN = ['김', '이', '박', '최', '정', '한', '윤', '로웰', '카터', '나카무라', '오코예', '레예스', '모로', '하퍼'];
 const GIVEN = ['서연', '민준', '도윤', '하은', '지호', '유나', '마커스', '에밀리', '켄지', '아마라', '다니엘', '소피아', '이안', '레아'];
 /** 세계관에 이름이 나온 대표 (data/profiles.ts). CEOS에 없는 곳만 */
-const HEADS: Record<string, [string, string]> = { BRGS: ['다이하드맨', '국장'], OSCP: ['노먼 오스본', '대표'], APTS: ['케이브 존슨', '창업자'], INGT: ['존 해먼드', '회장'], TYRL: ['엘든 타이렐', '회장'], SHRA: ['루퍼스 신라', '부사장'], BLKM: ['일라이 밴스', '박사'] };
+const HEADS: Record<string, [string, string]> = { BRGS: ['다이하드맨', '국장'], OSCP: ['노먼 오스본', '대표'], APTS: ['케이브 존슨', '창업자'], INGT: ['존 해먼드', '회장'], TYRL: ['엘든 타이렐', '회장'], SHRA: ['루퍼스 신라', '부사장'], BLKM: ['일라이 밴스', '박사'], ...listingTable((l) => l.head) };
 
 function nameFrom(r: Rng): string {
   const s = r.pick(SURN);
@@ -61,7 +62,7 @@ function j(word: string, pair: '이/가' | '은/는' | '을/를'): string {
 }
 
 function costOf(ticker: string): string {
-  const c = COMPANIES[TICKER_INDEX[ticker]];
+  const c = ALL_COMPANIES[ALL_INDEX[ticker]];
   if (c.vib === '높음') return '비브라늄 조달 단가';
   if (c.uno === '높음') return '언옵테늄 조달 단가';
   return '인건비와 물류비';
@@ -100,7 +101,7 @@ export const ANNUAL_WORD = { 1: '연간 전망 상향', 0: '연간 전망 유지
 /** 콜 원문 전체. 화면은 지금 시각까지의 줄만 보여 줘서 실시간으로 진행되는 것처럼 보인다 */
 export function earningsCallScript(seed: number, ev: CalEvent, rep: EarnReport): CallLine[] {
   const t = rep.t;
-  const c = COMPANIES[TICKER_INDEX[t]];
+  const c = ALL_COMPANIES[ALL_INDEX[t]];
   const info = EARN_INFO[t];
   const st = EARN_STYLE[t];
   const brief = st.voice === 'brief';

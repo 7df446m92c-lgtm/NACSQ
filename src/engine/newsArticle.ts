@@ -1,7 +1,10 @@
 // 기사 원문과 한눈에 보기. 저장하지 않고 (시드, 기사)로 정해지는 함수라 다시 열어도 같은 글이 나온다.
 import { PRESIDENT } from './data/president';
 import { ARTICLE_TOPICS, GENERIC } from './data/articleTopics';
-import { COMPANIES, TICKER_INDEX } from './data/companies';
+import { ALL_COMPANIES, ALL_INDEX, COMPANIES, TICKER_INDEX } from './data/companies';
+import { IPO_CONTEXT } from './data/ipoTalk';
+import { listingOf } from './listings';
+import type { IpoStage } from './listings/types';
 import { shortName } from './data/nicknames';
 import { reportSections, type ReportSection } from './earningsReport';
 import { Rng, strKey } from './rng';
@@ -44,8 +47,8 @@ export function newsArticle(seed: number, n: NewsItem): Article {
     .filter(([t]) => t in TICKER_INDEX)
     .sort((a, b) => Math.abs(b[1]) - Math.abs(a[1]));
   const wide = n.tickers.length > 3;
-  const main = wide ? undefined : (n.tickers.find((t) => t in TICKER_INDEX) ?? imp[0]?.[0]);
-  const co = main ? COMPANIES[TICKER_INDEX[main]] : undefined;
+  const main = n.ipo ? n.ipo : wide ? undefined : (n.tickers.find((t) => t in TICKER_INDEX) ?? imp[0]?.[0]);
+  const co = main ? ALL_COMPANIES[ALL_INDEX[main]] : undefined;
   // 실적 발표 기사는 숫자 목록이 본문이다 (다음 분기 가이던스 → 분기 실적 → 부문별 매출 → 주주환원)
   const sections = n.report && n.eventPhase === 'result' ? reportSections(n.report) : undefined;
   const ps: string[] = sections ? [] : [n.body];
@@ -53,6 +56,8 @@ export function newsArticle(seed: number, n: NewsItem): Article {
   // 기사에는 사안 자체만 쓴다. 주가·증시 방향, 수혜·부담 종목 같은 시장 전망은 쓰지 않는다
   if (sections) {
     // 문단 없이 숫자만
+  } else if (n.ipo) {
+    ps.push(...(IPO_CONTEXT[n.eventId!.split('-').pop() as IpoStage] ?? []));
   } else if (n.eventId?.startsWith('earn-') && n.eventPhase === 'transcript') {
     ps.push('숫자는 회사가 밝힌 조정 기준이다. 발언은 콜에서 나온 순서대로 옮겼다.');
   } else if (n.eventId?.startsWith('earn-')) {
@@ -80,7 +85,7 @@ export function newsArticle(seed: number, n: NewsItem): Article {
   const fillT = (x: string) => x.replaceAll('{name}', nm || '회사').replaceAll('{t}', co?.ticker ?? '');
   const text = `${n.headline} ${n.body}`;
   const followUp = /보도 부인|관련 보도 사실 확인/.test(n.headline);
-  const topic = n.eventId?.startsWith('earn-') || followUp ? undefined : (ARTICLE_TOPICS.find((tp) => tp.re.test(text)) ?? (n.category === 'company' || n.category === 'sector' ? GENERIC : undefined));
+  const topic = n.ipo || n.eventId?.startsWith('earn-') || followUp ? undefined : (ARTICLE_TOPICS.find((tp) => tp.re.test(text)) ?? (n.category === 'company' || n.category === 'sector' ? GENERIC : undefined));
   if (topic && n.category !== 'market' && n.category !== 'system') {
     if (n.category !== 'macro' && rng.chance(0.85)) ps.push(fillT(rng.pick(topic.context)));
     ps.push(fillT(rng.pick(topic.detail)));
@@ -88,17 +93,20 @@ export function newsArticle(seed: number, n: NewsItem): Article {
   }
 
   if (n.certainty === '루머') ps.push(`이 내용은 아직 회사가 공식 확인하지 않았다. ${n.source}${eunNeun(n.source)} 익명의 관계자를 인용했고, 회사 측은 "추측에는 답하지 않는다"고만 밝혔다.`);
-  else if (n.certainty === '보도' && co) ps.push('회사 측은 보도 내용에 대해 "확정된 바 없다"는 입장을 냈다.');
+  else if (n.certainty === '보도' && co && !n.ipo) ps.push('회사 측은 보도 내용에 대해 "확정된 바 없다"는 입장을 냈다.');
 
   let quote: Article['quote'];
-  if (n.category !== 'market' && n.category !== 'system') {
+  const lead = n.ipo && n.eventId?.endsWith('-s1') ? listingOf(n.ipo)?.s1.leader : undefined;
+  if (lead?.quote) quote = { who: `${lead.name} ${lead.title}`, text: lead.quote };
+  if (!n.ipo && n.category !== 'market' && n.category !== 'system') {
     const pool = n.category === 'macro' ? QUOTE_MACRO : n.category === 'politics' ? QUOTE_POLITICS : topic ? topic.quote : null;
     if (pool) quote = { who: `${rng.pick(FIRMS)} ${rng.pick(SURN)}${rng.pick(GIVEN)} ${rng.pick(ROLES)}`, text: rng.pick(pool) };
   }
 
   const points: string[] = [];
   points.push(n.headline.replace('[루머] ', ''));
-  const named = n.tickers.filter((t) => t in TICKER_INDEX).slice(0, 4);
+  const named = n.ipo ? [] : n.tickers.filter((t) => t in TICKER_INDEX).slice(0, 4);
+  if (n.ipo && co) points.push(`상장 기업: ${shortName(co.ticker, co.name)} (${co.ticker})`);
   if (named.length) points.push(`관련 기업: ${named.map((t) => shortName(t, COMPANIES[TICKER_INDEX[t]].name)).join(', ')}`);
   if (n.category === 'politics') points.push(n.certainty === '루머' ? '확인되지 않은 소문이에요. 공식 브리핑을 기다려야 해요' : `${PRESIDENT.call} 쪽 공식 발표예요. 발표한 정책은 대부분 실행돼 왔어요`);
   else points.push(n.certainty === '공식' ? '회사·기관이 직접 발표한 내용이에요' : n.certainty === '보도' ? '언론 보도예요. 공식 확인 전이에요' : '확인되지 않은 소문이에요. 사실이 아닐 수 있어요');

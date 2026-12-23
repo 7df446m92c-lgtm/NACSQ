@@ -3,7 +3,9 @@
 // - 최근에 올라온 문장은 다시 올라오지 않는다 (state.recentPostKeys).
 // 아크 전조 루머의 약 30%만 사실이다 [확정]. 플레이어는 어느 것이 진짜인지 모른다.
 
-import { COMPANIES, N, TICKER_INDEX } from './data/companies';
+import { ALL_COMPANIES, ALL_INDEX, COMPANIES, N, TICKER_INDEX } from './data/companies';
+import { seasoning } from './listings';
+import { ipoPosts } from './data/ipoTalk';
 import {
   EARN_CALL_DOWN,
   EARN_CALL_FLIP_DOWN,
@@ -320,7 +322,7 @@ export function generatePosts(inp: CommunityInput): Post[] {
           ? undefined
           : Math.round((proof.price / proof.avg - 1) * 1000) / 10
         : ticker && !gall && rng.chance(0.5)
-          ? Math.round((rng.normal() * 22 + 400 * changes[TICKER_INDEX[ticker]]) * 10) / 10
+          ? Math.round((rng.normal() * 22 + 400 * changes[TICKER_INDEX[ticker]]) * seasoning(ticker, t0) * 10) / 10
           : undefined,
       proof,
       voice: gall ? 'gall' : 'toss',
@@ -341,6 +343,13 @@ export function generatePosts(inp: CommunityInput): Post[] {
 
   // 뉴스 반응: 실적·지표는 전용 말투
   const reactTo = (n: NewsItem): boolean => {
+    if (n.ipo) {
+      const c = ALL_COMPANIES[ALL_INDEX[n.ipo]];
+      const v = ipoPosts(n.eventId!.split('-').pop()!);
+      K('news', n);
+      const text = V(v.toss, v.gal).replaceAll('{name}', shortName(c.ticker, c.name)).replaceAll('{t}', c.ticker).replaceAll('{ceo}', ceoOf(c.ticker)).replaceAll('{rival}', rivalOf(c.ticker, rng.next()));
+      return make(rng.chance(0.4) ? '토론' : '잡담', text, c.ticker in TICKER_INDEX ? c.ticker : undefined);
+    }
     const ti = n.tickers[0] ?? (n.impact.UNO ? 'RDA' : undefined);
     const i = ti && ti in TICKER_INDEX ? TICKER_INDEX[ti] : rng.int(0, N - 1);
     const fill = fillFor(i);
@@ -389,7 +398,7 @@ export function generatePosts(inp: CommunityInput): Post[] {
       return make('인증', fillFor(i, true)(V(BUY_PROOF, BUY_PROOF_GAL)).replaceAll('{n}', String(n)), t, undefined, undefined, { kind, shares: n, avg, price: avg });
     }
     // 수익률: 오늘 오른 종목은 익절, 내린 종목은 손절 쪽으로 치우친다
-    const ret = Math.max(-0.7, Math.min(3, 0.04 + 0.22 * rng.normal() + 4 * c));
+    const ret = Math.max(-0.7, Math.min(3, (0.04 + 0.22 * rng.normal() + 4 * c) * seasoning(t, t0)));
     const avg = round2(px / (1 + ret));
     const pnl = (px - avg) * n;
     const proof: TradeProof = { kind, shares: n, avg, price: round2(px), pnl };

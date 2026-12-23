@@ -2,6 +2,7 @@
 // 이름은 데스 스트랜딩의 카이랄 네트워크에서 따왔다. 엔진의 뉴스 전파는 world.ts RELATIONS만 쓰고,
 // 이 파일의 공급망 연결은 화면에서 관계를 자세히 보여 주는 데만 쓴다.
 
+import { LISTINGS, listingTable } from '../listings';
 import { RELATIONS, type RelType } from './world';
 
 /** 공급망 단계: 원자재 → 상류(자원·에너지·소재) → 중류(부품·장비·인프라) → 하류(완제품·서비스) → 최종 고객 */
@@ -78,6 +79,8 @@ export const TIERS: Record<string, { tier: Tier; makes: string }> = {
   HELX: { tier: 'down', makes: '격리 시설 방호' },
   BLKM: { tier: 'mid', makes: '이론·응용 물리 연구' },
   APTS: { tier: 'mid', makes: '포털 장치·실험 시설' },
+  // 신규 상장사 (listings/)
+  ...listingTable((l) => ({ tier: l.chiral.tier, makes: l.chiral.makes })),
 };
 
 export type ChainType = RelType | 'raw' | 'gov' | 'jv';
@@ -135,6 +138,7 @@ const REL_LABEL: Record<string, string> = {
   'UMBR>HELX': '생물 재난 → 격리 수요',
   'BLKM>HELX': '실험 사고 → 격리 수요',
   'APTS>HELX': '실험 사고 → 격리 수요',
+  ...Object.assign({}, ...LISTINGS.map((l) => l.chiral.relLabels)),
 };
 
 /** 화면 표시용 공급망 연결 (엔진 영향 없음) */
@@ -201,6 +205,8 @@ const EXTRA: ChainLink[] = [
   { from: 'ARSK', to: 'X:CITY', type: 'customer', label: '보안·은행', w: 0.5 },
   { from: 'RDA', to: 'X:CIS', type: 'risk_demand', label: '판도라 항로가 외곽 관할을 지난다', w: 0.4 },
   { from: 'LUCH', to: 'X:CIS', type: 'risk_demand', label: '외곽 항로 차단 위험', w: 0.3 },
+  // 신규 상장사 (listings/)
+  ...LISTINGS.flatMap((l) => l.chiral.links),
 ];
 
 export const CHAIN: ChainLink[] = [

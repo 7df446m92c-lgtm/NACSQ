@@ -1,4 +1,6 @@
 // 종목 정보 (토스증권 종목 상세 구성 참고): 투자 지표 · 실적 · 애널리스트 의견 · 기업 개요 · 일정 · 관련 종목
+import { listingOf } from '../../engine/listings';
+import { ipoTimes } from '../../engine/listings/schedule';
 import { PROFILES } from '../../engine/data/profiles';
 import { useEffect, useMemo, useState } from 'react';
 import { COMPANIES, SECTORS, TICKER_INDEX } from '../../engine/data/companies';
@@ -59,6 +61,10 @@ export function StockInfo({ eng, q, news, open }: { eng: EngineView; q: Quote; n
       alive = false;
     };
   }, [q.ticker, eng.request]);
+
+  const listing = listingOf(q.ticker);
+  // 주관사 보고서 금지 기간에는 아직 애널리스트 의견이 없다
+  const quiet = listing && ipoTimes(listing).quiet > snap.now;
 
   const capRank = [...snap.quotes].sort((a, b) => b.cap - a.cap).findIndex((o) => o.ticker === q.ticker) + 1;
   const upcoming = useMemo(() => upcomingFor(q.ticker, snap.now).slice(0, 4), [q.ticker, Math.floor(snap.now / 60_000)]);
@@ -233,7 +239,8 @@ export function StockInfo({ eng, q, news, open }: { eng: EngineView; q: Quote; n
           </div>
         )}
 
-        {tab === 'analyst' && (
+        {tab === 'analyst' && quiet && <p className="dim">상장한 지 25일이 지나야 증권사 분석이 나와요.</p>}
+        {tab === 'analyst' && !quiet && (
           <div className="si-analyst">
             <div className="si-target">
               <div>
@@ -283,9 +290,18 @@ export function StockInfo({ eng, q, news, open }: { eng: EngineView; q: Quote; n
               <Row k="본사" v={c.home} />
               <Row k="상장일" v={`RE${Number(c.listed.slice(0, 4)) - 2000}.${Number(c.listed.slice(5, 7))}.${Number(c.listed.slice(8, 10))}`} />
               <Row k="발행주식 수" v={`${big(shares)}주`} />
-              <Row k="임직원" v={`${f.employees.toLocaleString('en-US')}명`} />
+              <Row k="임직원" v={listing?.s1.facts.find(([k]) => k === '임직원')?.[1] ?? `${f.employees.toLocaleString('en-US')}명`} />
               <Row k="시가총액 순위" v={`NACSQ ${capRank}위`} />
             </dl>
+            {listing && (
+              <a className="ipo-link" href={`#/ipo/${c.ticker}`}>
+                <span>
+                  <b>기업 상세정보</b>
+                  <i>사업, 재무, 주주, 위험 요인과 상장 기록</i>
+                </span>
+                ›
+              </a>
+            )}
           </div>
         )}
       </section>

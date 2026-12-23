@@ -1,7 +1,7 @@
 // 실적 발표 숫자와 기사 본문. 줄 모양은 사용자 첨부 마이크론 실적 기사를 따르고, 싣는 항목과 순서는 회사마다 다르다(data/earningsStyle.ts).
 // 발표한 숫자는 state.earnHist에 남겨 다음 해 같은 분기의 "전년 동기"가 그대로 이어지고, 이번 가이던스는 다음 분기 시장 예상의 바탕이 된다.
 
-import { COMPANIES, TICKER_INDEX, sharesOf, type SectorCode } from './data/companies';
+import { ALL_COMPANIES, ALL_INDEX, sharesOf, type SectorCode } from './data/companies';
 import { EARN_INFO } from './data/earningsData';
 import { EARN_STYLE, type GuideKind, lossMargin, quarterIndex, type EarnItem, type EarnStage, type Kpi } from './data/earningsStyle';
 import { shortName } from './data/nicknames';
@@ -43,12 +43,12 @@ export const quarterKo = (q: string) => q.replace('Q', '분기');
 export function consensusFor(state: MarketState, t: string, q: string): { rev: number; eps: number } {
   const fixed = state.earnCons?.[t];
   if (fixed) return fixed;
-  const s = state.stocks[TICKER_INDEX[t]];
-  const px = s.prevClose || s.display;
+  const s = state.stocks[ALL_INDEX[t]];
+  const px = s ? s.prevClose || s.display : ALL_COMPANIES[ALL_INDEX[t]].price;
   const rev = revenueConsensus(t, px);
   const eps = epsConsensus(t, px);
   const m = lossMargin(t, q);
-  const base = m === null ? eps : r2((rev * 1e8 * m) / sharesOf(COMPANIES[TICKER_INDEX[t]]));
+  const base = m === null ? eps : r2((rev * 1e8 * m) / sharesOf(ALL_COMPANIES[ALL_INDEX[t]]));
   const g = state.earnGuide?.[t];
   if (!g) return { rev, eps: base };
   return { rev: Math.round(Math.pow(g.rev, 0.8) * Math.pow(rev, 0.2)), eps: r2(g.eps * 0.8 + base * 0.2) };
@@ -81,7 +81,7 @@ const kpiRound = (k: Kpi, v: number) => (k.unit === '억' ? Math.round(v) : k.un
 
 export function buildReport(state: MarketState, ev: CalEvent): EarnReport {
   const t = ev.tickers[0];
-  const c = COMPANIES[TICKER_INDEX[t]];
+  const c = ALL_COMPANIES[ALL_INDEX[t]];
   const st = EARN_STYLE[t];
   const q = ev.quarter!;
   const p = earningsPlan(state.seed, ev);
@@ -212,8 +212,8 @@ export function buildReport(state: MarketState, ev: CalEvent): EarnReport {
     if (rep.program === 'new' || add) rep.buyback = Math.max(10, Math.round((cur.ocf * x.range(0.8, 1.6) * Math.max(1, pace)) / 10) * 10);
   }
 
-  const s = state.stocks[TICKER_INDEX[t]];
-  const px = s.prevClose || s.display;
+  const s = state.stocks[ALL_INDEX[t]];
+  const px = s ? s.prevClose || s.display : ALL_COMPANIES[ALL_INDEX[t]].price;
   if (st.dividend) {
     const usual = Math.max(0.01, r2((px * st.dividend) / (st.ret === 'semi' ? 2 : 4)));
     const before = last?.dps?.[0] ?? usual;
@@ -313,7 +313,7 @@ const ITEM: Record<EarnItem, (r: EarnReport, growth: boolean) => string> = {
   capex: ({ cur, yoy, cons }) => `설비투자: ${amount(cur.capex)} (전년 동기: ${amount(yoy.capex)}, 예상: ${amount(cons.capex)})`,
 };
 export const fcf = (f: EarnFig) => r1(f.ocf - f.capex);
-const opOf = (t: string, eps: number) => r1(((eps * sharesOf(COMPANIES[TICKER_INDEX[t]])) / 1e8) * (eps >= 0 ? 1 / NET_OF_OP : 0.95));
+const opOf = (t: string, eps: number) => r1(((eps * sharesOf(ALL_COMPANIES[ALL_INDEX[t]])) / 1e8) * (eps >= 0 ? 1 / NET_OF_OP : 0.95));
 /** 가이던스 영업이익 범위 */
 export const guideOp = (r: EarnReport): [number, number] => [opOf(r.t, r.guide.eps[0]), opOf(r.t, r.guide.eps[1])];
 /** 가이던스 핵심 지표 범위 (첫 번째 지표) */
@@ -424,7 +424,7 @@ export function reportSections(rep: EarnReport): ReportSection[] {
 }
 
 export function reportHeadline(rep: EarnReport): string {
-  const c = COMPANIES[TICKER_INDEX[rep.t]];
+  const c = ALL_COMPANIES[ALL_INDEX[rep.t]];
   return `${shortName(rep.t, c.name)} - ${quarterKo(rep.q)} 실적발표`;
 }
 

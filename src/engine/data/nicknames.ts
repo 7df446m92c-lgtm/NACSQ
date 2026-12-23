@@ -3,6 +3,7 @@
 // - 뒤의 일반명사(인더스트리·인터스텔라·엔터프라이즈·코퍼레이션…)는 뗀다 (루청 인터스텔라 → 루청, 웨인 엔터프라이즈 → 웨인)
 // - 고유명사가 둘이면 뒤쪽 (웨이랜드 유타니 → 유타니, 클로비스 브레이 → 브레이)
 // - 머리글자로 통하는 곳은 머리글자 (리소스 디벨롭먼트 어드미니스트레이션 → RDA, 인터내셔널 제네틱 테크놀로지스 → 인젠)
+import { listingTable } from '../listings';
 
 export const NICKS: Record<string, string> = {
   STRK: '스타크',
@@ -35,6 +36,8 @@ export const NICKS: Record<string, string> = {
   APTS: '애퍼처',
   INGT: '인젠',
   HELX: '헬릭스',
+  // 신규 상장사 (listings/)
+  ...listingTable((l) => l.nick),
 };
 
 /** 대표 약칭. 표에 없는 신규 상장사는 첫 단어(짧으면 이름 그대로) */

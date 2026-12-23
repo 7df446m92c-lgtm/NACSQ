@@ -9,7 +9,7 @@
 //   만기 규모와 딜러 감마(롱이면 가격이 행사가 근처에 묶이고, 숏이면 움직임을 키운다)를 만기마다 시드로 정한다.
 //   현실 참고(2026-12-18 미국): 사상 최대 약 7.6조 달러(시가총액 대비로도 최대), 딜러 감마는 2010년 이후 가장 마이너스, 마지막 1시간 거래 집중.
 
-import { COMPANIES, N } from './data/companies';
+import { ALL_COMPANIES, N } from './data/companies';
 import { BAR_MS, DAY, HOUR, MIN, REG_OPEN_MIN, addDays, dow, etToUtc, etWall, isCommodityOpen, isTradingDay, parseYmd, regularCloseMin, ymdKey, type SessionInfo, type YMD } from './calendar';
 import { marketGamma } from './options';
 import { Rng, strKey } from './rng';
@@ -348,7 +348,7 @@ export const unoCurve = (stage: string) => UNO_CURVE[stage] ?? 0;
 
 /** 원자재가 주식에 주는 영향 (원자재 로그수익 → 종목 로그수익) */
 export function cmExposure(i: number): Partial<Record<CmKey, number>> {
-  const c = COMPANIES[i];
+  const c = ALL_COMPANIES[i];
   // 원유 노출 (원유 로그 변화 1당 주가 로그 변화). 세계관: 도시 전력은 아크 원자로·마황로가 맡고,
   // 원유는 운송·궤도 발사·군 병참·석유화학에 쓰인다 (commodityShock.ts 머리말)
   const SECTOR_CL: Record<string, number> = { NRG: 0.18, RES: 0.04, SPC: -0.07, CIV: -0.05, DEF: -0.03, LAB: -0.04, TEC: -0.02, BIO: -0.02, FIN: 0 };
@@ -447,7 +447,7 @@ export function yMoveSinceOpen(state: MarketState): Record<YKey, number> {
 
 /** 금리 민감도: 10년물 1%p 오를 때 주가 로그 변화 (성장주일수록 크게 빠진다). 금융은 장단기 차이가 벌어지면 이익 */
 export function rateSens(i: number): { d10: number; curve: number } {
-  const c = COMPANIES[i];
+  const c = ALL_COMPANIES[i];
   const d10 = -Math.max(1.5, Math.min(9, 4 + 50 * (c.growth - 0.06))) / 100;
   const curve = c.sector === 'FIN' || c.sector2 === 'FIN' ? 0.03 : 0;
   return { d10, curve };

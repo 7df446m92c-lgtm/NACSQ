@@ -1,5 +1,6 @@
 // 뉴스 템플릿 (엔진 7장 "생성 방식"). 자리표: {name} 종목명, {t} 티커, {who} 발언자, {n} 숫자, {city} 본거지,
 // {item} 대표 제품·서비스, {unit} 수량 단위, {site} 대표 시설, {client} 대표 고객, {rival} 경쟁사 (data/companyTraits.ts).
+import { listingTable } from '../listings';
 import type { Tag } from './world';
 import type { Biz } from './companyTraits';
 
@@ -309,6 +310,8 @@ export const COMPANY_SPECIFIC: Record<string, CompanyTemplate[]> = {
     { h: '연합 감사, 헬릭스 방호 시설 보안 허점 지적', b: '출입 통제 기록과 경비 교대 기록이 맞지 않는 구간이 발견됐다.', sign: -1, mag: [2, 5] },
     { h: '이집트 정부, 헬릭스 방호 계약 재입찰 검토', b: '최근 침입 사건 뒤 다른 보안 업체에도 입찰 기회를 주자는 의견이 나왔다.', sign: -1, mag: [2, 5] },
   ],
+  // 신규 상장사 (listings/)
+  ...listingTable((l) => l.news),
 };
 
 export interface SectorTemplate {

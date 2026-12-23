@@ -151,9 +151,10 @@ export function buildGraph(): { nodes: GNode[]; edges: GEdge[]; idx: Map<string,
   return { nodes, edges, idx, pos: { net, chain } };
 }
 
-let cached: ReturnType<typeof buildGraph> | null = null;
+let cached: (ReturnType<typeof buildGraph> & { n: number }) | null = null;
+/** 상장 종목 수가 바뀌면 다시 만든다 */
 export function graphOnce() {
-  return (cached ??= buildGraph());
+  return cached?.n === COMPANIES.length ? cached : (cached = { ...buildGraph(), n: COMPANIES.length });
 }
 
 interface Props {
@@ -392,7 +393,7 @@ export function ChiralGraph({ quotes, mats = {}, preview, layout = 'net', sel = 
   };
 
   // 미리보기에서 이름을 붙일 노드 (큰 종목·원자재)
-  const bigOnes = useMemo(() => new Set([...COMPANIES].sort((a, b) => b.capT - a.capT).slice(0, 10).map((c) => c.ticker)), []);
+  const bigOnes = useMemo(() => new Set([...COMPANIES].sort((a, b) => b.capT - a.capT).slice(0, 10).map((c) => c.ticker)), [quotes.length]);
 
   return (
     <div className={`cg ${preview ? 'cg-preview' : 'cg-full'}`}>

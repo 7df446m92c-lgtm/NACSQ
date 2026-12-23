@@ -87,7 +87,9 @@ export function TossStock({ eng, ticker, back, open }: { eng: EngineView; ticker
   const base = hover ? hover.base : ref?.ticker === ticker && ref.range === range ? ref.base : null;
   const diff = base != null ? shown - base : NaN;
   const diffPct = base ? (diff / base) * 100 : NaN;
-  const vsLabel = hover ? hover.label : VS_LABEL[range];
+  // 상장 첫날은 견줄 정규장이 없어 공모가가 기준이다
+  const firstDay = range === '1d' && snap.ipos.some((v) => v.ticker === ticker && v.offer === q.prev);
+  const vsLabel = hover ? hover.label : firstDay ? '공모가보다' : VS_LABEL[range];
   const left = snap.sessionEnd - snap.now;
 
   return (
@@ -245,6 +247,7 @@ export function TossStock({ eng, ticker, back, open }: { eng: EngineView; ticker
 function Quotes({ eng, ticker }: { eng: EngineView; ticker: string }) {
   const snap = eng.snap!;
   const q = snap.quotes[TICKER_INDEX[ticker]];
+  const offer = snap.ipos.find((v) => v.ticker === ticker)?.offer;
   const [daily, setDaily] = useState<ChartBar[]>([]);
   const [w52, setW52] = useState<{ hi: number; lo: number } | null>(null);
 
@@ -317,7 +320,9 @@ function Quotes({ eng, ticker }: { eng: EngineView; ticker: string }) {
           <tbody>
             {[...daily]
                   .map((b, k, arr) => ({ b, prev: arr[k - 1]?.close }))
-                  .slice(1)
+                  // 상장한 지 얼마 안 된 종목은 첫날도 보여 주고 공모가와 견준다
+                  .map((r, k, arr) => (k === 0 && offer && arr.length < 11 ? { ...r, prev: offer } : r))
+                  .slice(offer && daily.length < 11 ? 0 : 1)
                   .reverse()
                   .map(({ b, prev }) => {
                     const ch = prev ? (b.close / prev - 1) * 100 : 0;
