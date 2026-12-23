@@ -11,6 +11,7 @@
 
 import { COMPANIES, N } from './data/companies';
 import { BAR_MS, DAY, HOUR, MIN, REG_OPEN_MIN, addDays, dow, etToUtc, etWall, isCommodityOpen, isTradingDay, parseYmd, regularCloseMin, ymdKey, type SessionInfo, type YMD } from './calendar';
+import { marketGamma } from './options';
 import { Rng, strKey } from './rng';
 import type { MarketState } from './types';
 
@@ -183,7 +184,9 @@ export function ensureOpexPlan(state: MarketState, t: number): OpexPlan | null {
   const ret = past > 0 ? lv / past - 1 : 0;
   const reg = state.regime.kind;
   const regAdj = reg === 'crisis' ? 0.5 : reg === 'correction' ? 0.3 : reg === 'bull' ? -0.05 : 0;
-  const pShort = Math.max(0.05, Math.min(0.9, 0.15 + regAdj + Math.max(0, Math.min(0.3, (state.marketVol - 1) * 0.4)) + Math.max(0, Math.min(0.3, -ret * 3))));
+  // 개별 종목 옵션에서 딜러가 이미 숏 감마 쪽이면 만기도 숏 감마가 되기 쉽다
+  const stockGamma = Math.max(-0.08, Math.min(0.08, -0.08 * marketGamma(state)));
+  const pShort = Math.max(0.05, Math.min(0.9, 0.15 + regAdj + stockGamma + Math.max(0, Math.min(0.3, (state.marketVol - 1) * 0.4)) + Math.max(0, Math.min(0.3, -ret * 3))));
   const gamma: 'long' | 'short' = r.chance(pShort) ? 'short' : 'long';
   const stress = Math.max(0, -ret) * 4 + Math.max(0, state.marketVol - 1);
   const g = Math.min(1, r.range(0.3, 0.75) + (gamma === 'short' ? Math.min(0.25, stress * 0.5) : 0));

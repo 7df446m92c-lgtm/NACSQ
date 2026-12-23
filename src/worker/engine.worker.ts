@@ -88,6 +88,8 @@ async function handle(body: Request): Promise<Response> {
       return { kind: 'fchart', chart: e.futChart(body.key, body.range, t) };
     case 'book':
       return { kind: 'book', book: e.book(body.ticker, t), price: e.priceOf(TICKER_INDEX[body.ticker], t) };
+    case 'options':
+      return { kind: 'options', board: e.optionBoard(body.ticker, t) };
     case 'feed': {
       const r = e.feed(body.ticker, body.limit);
       return { kind: 'feed', news: r.news, posts: r.posts };

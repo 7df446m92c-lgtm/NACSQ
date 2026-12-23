@@ -3,6 +3,7 @@ import type { IndexState } from './indexCalc';
 import type { PresidentState } from './president';
 import type { SideArcKey, SideArcState } from './sideArcs';
 import type { FutState } from './futures';
+import type { OptState } from './options';
 import type { CmShockState } from './commodityShock';
 
 export type RegimeKind = 'bull' | 'normal' | 'correction' | 'crisis';
@@ -154,6 +155,8 @@ export interface MarketState {
   president?: PresidentState;
   /** 지수 선물·원자재 선물·기준금리 기록 */
   futures?: FutState;
+  /** 개별 종목 옵션 (미결제약정·거래량·딜러 감마) */
+  options?: OptState;
   /** 원자재 스트레스·큰 원유 사건 후속 기사 */
   cmShock?: CmShockState;
   /** 발표한 분기 실적 (최근 5분기), 다음 분기 가이던스 중간값, 가장 최근 발표 */
