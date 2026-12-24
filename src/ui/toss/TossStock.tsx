@@ -199,7 +199,7 @@ export function TossStock({ eng, ticker, back, open }: { eng: EngineView; ticker
                   커뮤니티 <button onClick={() => setTab('community')}>더 보기</button>
                 </h3>
                 {posts.slice(0, 3).map((p) => (
-                  <PostCard key={p.id} p={p} now={snap.now} compact />
+                  <PostCard key={p.id} p={p} now={snap.now} compact news={p.news && news.find((n) => n.id === p.news!.id)} />
                 ))}
                 {!posts.length && <div className="ts-empty">아직 이 종목 글이 없어요.</div>}
               </section>
@@ -228,7 +228,7 @@ export function TossStock({ eng, ticker, back, open }: { eng: EngineView; ticker
           {tab === 'community' && (
             <section className="ts-sec community">
               {posts.slice(0, 150).map((p) => (
-                <PostCard key={p.id} p={p} now={snap.now} compact />
+                <PostCard key={p.id} p={p} now={snap.now} compact news={p.news && news.find((n) => n.id === p.news!.id)} />
               ))}
               {!posts.length && <div className="ts-empty">아직 이 종목 글이 없어요.</div>}
             </section>

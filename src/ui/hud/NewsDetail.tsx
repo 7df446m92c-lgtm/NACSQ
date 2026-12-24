@@ -29,7 +29,7 @@ export function NewsDetail({ n, eng, open, close }: { n: NewsItem; eng: EngineVi
   const snap = eng.snap!;
   const openNews = useOpenNews();
   const seed = eng.seed ?? 0;
-  const art = useMemo(() => newsArticle(seed, n), [seed, n]);
+  const art = useMemo(() => newsArticle(n), [n]);
   const minute = Math.floor(snap.now / 60_000);
   const comments = useMemo(() => articleComments(seed, n, minute * 60_000 + 59_999), [seed, n, minute]);
   const imp = Object.entries(n.impact)
@@ -73,9 +73,20 @@ export function NewsDetail({ n, eng, open, close }: { n: NewsItem; eng: EngineVi
           </span>
         </div>
         <h2 className="nd-title">{n.headline}</h2>
-        <div className="dim small">
-          {art.byline} · {art.readMin}분 읽기
-        </div>
+        {n.certainty !== '공식' && <p className="nd-status small dim">{n.certainty === '루머' ? '확인되지 않은 소문이에요. 사실이 아닐 수 있어요.' : '언론이 전한 소식이에요. 회사나 기관이 직접 낸 자료는 아니에요.'}</p>}
+
+        {art.paragraphs.length > 0 && (
+          <section className="nd-body">
+            {art.paragraphs.map((p, k) => (
+              <p key={k}>{p}</p>
+            ))}
+            {art.quote && (
+              <blockquote>
+                “{art.quote.text}”<cite> {art.quote.who}</cite>
+              </blockquote>
+            )}
+          </section>
+        )}
 
         {n.post && (
           <div className="nd-post">
@@ -106,15 +117,6 @@ export function NewsDetail({ n, eng, open, close }: { n: NewsItem; eng: EngineVi
             ))}
           </section>
         )}
-
-        {!art.sections && <section className="nd-points">
-          <h4>한눈에 보기</h4>
-          <ul>
-            {art.points.map((p, k) => (
-              <li key={k}>{p}</li>
-            ))}
-          </ul>
-        </section>}
 
         {earn && <EarningsCall ev={ev} seed={seed} now={snap.now} report={n.report!} />}
 
@@ -155,18 +157,6 @@ export function NewsDetail({ n, eng, open, close }: { n: NewsItem; eng: EngineVi
             })}
           </section>
         )}
-
-        {!art.sections && <section className="nd-body">
-          <h4>기사 원문</h4>
-          {art.paragraphs.map((p, k) => (
-            <p key={k}>{p}</p>
-          ))}
-          {art.quote && (
-            <blockquote>
-              “{art.quote.text}”<cite> {art.quote.who}</cite>
-            </blockquote>
-          )}
-        </section>}
 
         {ev && (
           <section className="nd-event small">

@@ -7,6 +7,7 @@ import type { EngineView } from '../useEngine';
 import { big, pp, price, tone } from '../format';
 import { useOpenNews } from '../hud/NewsDetail';
 import { RankList, RankTabs, RANK_TABS, type RankKey } from '../hud/Ranking';
+import { rankIssues } from '../../engine/issues';
 import type { FutKey } from '../../engine/futures';
 
 /** 선물 칸을 골라 보여 준다 (메인 화면 선물 칸이 듣는다) */
@@ -103,44 +104,23 @@ export const TILES: { icon: keyof typeof ICONS; label: string; go: () => void }[
   { icon: 'brief', label: '리포트', go: () => (location.hash = '#/brief') },
 ];
 
-/* ── 실시간 이슈: 최근 뉴스를 중요도·관련 종목·충격·새로움으로 점수 매겨 10위까지 ── */
+/* ── 실시간 이슈: 순위는 engine/issues.ts. 커뮤니티 글감도 같은 순위에서 나온다 ── */
 interface Issue {
   n: NewsItem;
   move: 'new' | 'up' | 'down' | 'same';
-}
-
-function issueScore(n: NewsItem, now: number): number {
-  const age = Math.max(0, now - n.time) / 3600_000;
-  const impact = Math.max(0, ...Object.values(n.impact).map((v) => Math.abs(v)));
-  const w = n.importance === 3 ? 6 : n.importance === 2 ? 2.5 : 1;
-  const cert = n.certainty === '공식' ? 1.1 : n.certainty === '루머' ? 0.8 : 1;
-  return w * cert * (1 + Math.min(4, n.tickers.length) * 0.25 + Math.min(6, impact) * 0.35) * Math.exp(-age / 3);
 }
 
 function useIssues(news: NewsItem[], now: number): Issue[] {
   const bucket = Math.floor(now / 60_000);
   const prev = useRef<Record<string, number>>({});
   return useMemo(() => {
-    // 알림과 장 시작·마감 같은 일상 시황은 빼고
-    const pool = news.filter((n) => n.category !== 'system' && !(n.category === 'market' && n.importance < 3) && now - n.time < 24 * 3600_000);
     const first = Object.keys(prev.current).length === 0;
-    const seen = new Set<string>();
-    const top = pool
-      .map((n) => ({ n, s: issueScore(n, now) }))
-      .sort((a, b) => b.s - a.s)
-      .filter(({ n }) => {
-        // 같은 줄거리·같은 제목은 한 번만
-        const k = n.arc ?? n.eventId ?? n.headline;
-        if (seen.has(k)) return false;
-        seen.add(k);
-        return true;
-      })
-      .slice(0, 10);
-    const out: Issue[] = top.map(({ n }, i) => {
+    const top = rankIssues(news, now, 10);
+    const out: Issue[] = top.map((n, i) => {
       const p = prev.current[n.id];
       return { n, move: first ? 'same' : p === undefined ? 'new' : p > i ? 'up' : p < i ? 'down' : 'same' };
     });
-    prev.current = Object.fromEntries(top.map(({ n }, i) => [n.id, i]));
+    prev.current = Object.fromEntries(top.map((n, i) => [n.id, i]));
     return out;
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [news, bucket]);

@@ -37,6 +37,8 @@ export interface StockState {
   moveFlag: number;
   /** 가장 최근 직접 뉴스 제목 (시황 설명용) */
   lastHeadline: string;
+  /** 이 회사를 직접 다룬 마지막 소식 (급등락 기사에서 까닭으로 든다) */
+  lastCause?: { headline: string; time: number; dir: 1 | -1 };
   /** 거래량 열기: 뉴스·실적 같은 사건이 생기면 올라가고 장중에 식는다 (거래량 배수 = 1 + 열기) */
   volHeat?: number;
   /** 실적 뒤 며칠 동안 커지는 고유 변동성 (노이즈 배수 = 1 + 값) */
@@ -174,6 +176,8 @@ export interface MarketState {
   recentPostKeys?: number[];
   /** 최근 NUX Space 댓글 키 (다른 글에 같은 댓글이 겹치지 않게) */
   recentCommentKeys?: number[];
+  /** 이슈(기사 id)·종목별로 올라온 글 수 */
+  talkTally?: [string, number][];
 }
 
 /** 한 분기 숫자. 금액은 억 NUD, 비율은 % */
@@ -266,6 +270,13 @@ export interface NewsItem {
 export interface Comment {
   author: string;
   text: string;
+  /** 달린 시각. 이 시각이 지나야 화면에 보인다 */
+  time?: number;
+  /** 답글이면 원 댓글의 순번 (comments 배열 번호) */
+  replyTo?: number;
+  /** 글쓴이가 단 답글 */
+  op?: boolean;
+  likes?: number;
 }
 
 export interface Post {
@@ -291,6 +302,10 @@ export interface Post {
   proof?: TradeProof;
   /** 말투: 토스식 / 주식 갤러리식 */
   voice?: 'toss' | 'gall';
+  /** 글의 편: 1 긍정, -1 부정, 0 중립·질문 */
+  stance?: 1 | -1 | 0;
+  /** 이 글이 얘기하는 기사 */
+  news?: { id: string; headline: string };
 }
 
 export interface TradeProof {

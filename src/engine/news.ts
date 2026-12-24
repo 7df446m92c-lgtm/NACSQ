@@ -117,6 +117,10 @@ export function emit(ctx: NewsContext, spec: EmitSpec): NewsItem {
 
   const tickers = Object.keys(spec.direct ?? {});
   for (const t of tickers) state.stocks[TICKER_INDEX[t]].lastHeadline = spec.headline;
+  // 급등락 기사에서 까닭으로 들 수 있는 소식: 몇 개 회사만 다룬 기사이고 충격이 뚜렷할 때
+  if (tickers.length <= 3 && spec.category !== 'market') {
+    for (const [t, A] of Object.entries(spec.direct ?? {})) if (Math.abs(A) >= 0.01) state.stocks[TICKER_INDEX[t]].lastCause = { headline: spec.headline, time: spec.time, dir: A > 0 ? 1 : -1 };
+  }
   for (const [t, A] of Object.entries(spec.direct ?? {})) if (!spec.heat) addHeat(state, TICKER_INDEX[t], heatFor(A));
   for (const [t, h] of Object.entries(spec.heat ?? {})) addHeat(state, TICKER_INDEX[t], h);
   for (const [t, d] of Object.entries(spec.fundamental ?? {})) state.stocks[TICKER_INDEX[t]].lnV += d;
@@ -178,7 +182,7 @@ function mediaFor(home: string, certainty: NewsItem['certainty'], rng: Rng): str
 
 export { SPOKES };
 
-const PAIR: Record<string, '이/가' | '을/를' | '와/과' | '은/는'> = { 이: '이/가', 가: '이/가', 을: '을/를', 를: '을/를', 와: '와/과', 과: '와/과', 은: '은/는', 는: '은/는' };
+const PAIR: Record<string, '이/가' | '을/를' | '와/과' | '은/는' | '으로/로'> = { 로: '으로/로', 으로: '으로/로', 이: '이/가', 가: '이/가', 을: '을/를', 를: '을/를', 와: '와/과', 과: '와/과', 은: '은/는', 는: '은/는' };
 
 function fill(tpl: string, i: number, rng: Rng): string {
   const c = COMPANIES[i];
@@ -186,7 +190,7 @@ function fill(tpl: string, i: number, rng: Rng): string {
   const v: Record<string, string> = { name: shortName(c.ticker, c.name), who: SPOKES[c.ticker] ?? '회사 대변인', item: tr.item, site: tr.site, client: tr.client, rival: tr.rival };
   // 자리표 바로 뒤 조사는 받침에 맞게 ({who}는 → 회사 대변인은)
   return tpl
-    .replace(/\{(name|who|item|site|client|rival)\}(은|는|이|가|을|를|와|과)(?![가-힣])/g, (_, k: string, j: string) => josa(v[k], PAIR[j]))
+    .replace(/\{(name|who|item|site|client|rival)\}(은|는|이|가|을|를|와|과|으로|로)(?![가-힣])/g, (_, k: string, j: string) => josa(v[k], PAIR[j]))
     .replaceAll('{name}', shortName(c.ticker, c.name))
     .replaceAll('{t}', c.ticker)
     .replaceAll('{who}', SPOKES[c.ticker] ?? '회사 대변인')
@@ -196,6 +200,7 @@ function fill(tpl: string, i: number, rng: Rng): string {
     .replaceAll('{site}', tr.site)
     .replaceAll('{client}', tr.client)
     .replaceAll('{rival}', tr.rival)
+    .replaceAll('{p}', String(rng.int(4, 14)))
     .replaceAll('{n}', String(rng.int(2, 40) * (rng.chance(0.3) ? 10 : 1)));
 }
 
@@ -247,12 +252,31 @@ function young(state: MarketState, ticker: string, list: CompanyTemplate[]): Com
   return rec && !rec.unlocked ? list.filter((t) => !/유상증자|자사주|신용등급|분할/.test(t.h)) : list;
 }
 
+/** 소문으로 돌 수 있는 일: 회사 안에서 정해지고 밖에서 바로 확인할 수 없는 것만. 화재·소송·당국 조치는 소문이 되지 않는다 */
+const RUMORABLE = /설$|검토|추진|협상|인수|자사주|유상증자|사임|이탈|이직|이견|구조조정|감축|계약|수주|주문|납품|임대|독점 공급|배당|공개 행사|유출|의혹|폭로|이상 신호|수치 이상|출입 통제|해지|무산/;
+/** 회사가 아니라 당국이나 다른 단체가 낸 소식. 제목 첫머리의 기관이 출처가 된다 */
+const AGENCY = /^(NSEC|연합의회 군사위|연합의회|연합 [가-힣 ]*?(?:청|원|위원회|연금)|행성봉쇄기구|블레이드 러너 부서|감독신탁)(?=[,은는이가 ])/;
+/** 회사가 스스로 공시할 일이 아닌 소식 (습격·시위·폭로·소송 제기 따위). 공식 공시로 내지 않는다 */
+const NOT_OWN = /습격|기습|점거|위협|침입|격추|시위|청원|집회|폭로|증언|논란|의혹|도난|탈주|탈출|목격담|경보|급등|병해|확산|문건|공매도 보고서|분할 상장 요구|이견|충돌|불참|강행|설$|보도$|우려$|요구$|소송$|논의$|예산 동결|"$|사고 보도/;
+/** 본문에 회사 쪽 말이나 발표가 실린 기사. 누가 나서서 말한 일은 소문이 아니다 */
+const ON_RECORD = /"\s*(?:이?라)?고 |(?:밝혔|말했|발표했|설명했|해명했|공시했)다/;
+
+/** 기사 내용에 맞는 확인 정도와 출처 */
+export function labelFor(headline: string, home: string, rolled: NewsItem['certainty'], rng: Rng, body = ''): { certainty: NewsItem['certainty']; source: string } {
+  const agency = headline.match(AGENCY)?.[1];
+  if (agency) return { certainty: '공식', source: agency };
+  let certainty = rolled;
+  if (certainty === '루머' && (!RUMORABLE.test(headline) || /발표$/.test(headline) || ON_RECORD.test(body))) certainty = '보도';
+  if (certainty === '공식' && NOT_OWN.test(headline)) certainty = '보도';
+  return { certainty, source: mediaFor(home, certainty, rng) };
+}
+
 function companyNews(ctx: NewsContext, rng: Rng, time: number) {
   const i = rng.int(0, N - 1);
   const c = COMPANIES[i];
   const pool = poolOf(c.ticker);
   const tpl = pickFresh(ctx.state, rng, young(ctx.state, c.ticker, rng.chance(pool.pPos) ? pool.pos : pool.neg), (t) => `${c.ticker}|${t.h}`, time, FRESH_COMPANY);
-  const certainty = rng.weighted<NewsItem['certainty']>(['공식', '보도', '루머'], [0.3, 0.45, 0.25]);
+  const rolled = rng.weighted<NewsItem['certainty']>(['공식', '보도', '루머'], [0.3, 0.45, 0.25]);
   // 종목 고유 변동성에 맞춰 크기를 조절한다 (대형주는 작게, 소형주는 크게)
   const scale = 0.5 * Math.min(1.6, Math.max(0.5, c.idio / 0.28));
   // 가끔 대형 재료: 같은 종류의 기사라도 내용이 크면 주가가 훨씬 크게 움직인다
@@ -260,10 +284,11 @@ function companyNews(ctx: NewsContext, rng: Rng, time: number) {
   const A = (tpl.sign * rng.range(tpl.mag[0], tpl.mag[1]) * scale * big) / 100;
   const headline = fill(tpl.h, i, rng);
   const body = fill(tpl.b, i, rng);
+  const { certainty, source } = labelFor(headline, c.home, rolled, rng, body);
   emit(ctx, {
     time,
     category: 'company',
-    source: mediaFor(c.home, certainty, rng),
+    source,
     headline: certainty === '루머' ? `[루머] ${headline}` : headline,
     body,
     certainty,
@@ -427,17 +452,18 @@ function wakanda(ctx: NewsContext, rng: Rng, t0: number, t1: number) {
     const c = sch.wakandaConsensus;
     const pre = (-c / VIB_EPS) * 0.12;
     sch.wakandaPrePriced += pre;
+    const tale = rng.pick([
+      ['슈리 여왕, 수출청 회의 앞두고 "균형"을 언급', '왕궁 행사에서 비브라늄 수출을 묻는 말에 "와칸다와 세계 사이의 균형을 보고 있다"고 답했다.'],
+      ['와칸다 국부펀드, VIB 선물 포지션 조정설', '국부펀드가 회의 전에 선물 보유량을 줄였다는 이야기다. 펀드 측은 확인해 주지 않았다.'],
+      ['수출청 회의 앞두고 VB 선물 거래량 급증', '회의 결과를 기다리는 주문이 몰리면서 하루 거래량이 평소 수준을 크게 넘었다.'],
+      ['와칸다 왕실 내부 의견 엇갈린다는 보도', '쿼터를 두고 왕실 자문단과 수출청의 생각이 다르다는 내용이다. 수출청은 논평하지 않았다.'],
+    ]);
     emit(ctx, {
       time: t0 + rng.int(0, 299) * 1000,
       category: 'commodity',
-      source: rng.pick(['소문 게시판', '외곽 성계 방송', '비브라늄 수출청 성명']),
-      headline: rng.pick([
-        '슈리 여왕, 수출청 회의 앞두고 "균형"을 언급',
-        '와칸다 국부펀드, VIB 선물 포지션 조정설',
-        '수출청 회의 앞두고 VB 선물 거래량 급증',
-        '와칸다 왕실 내부 의견 엇갈린다는 보도',
-      ]),
-      body: '수출청은 회의 직후 결정 내용을 성명으로 발표한다. 지난 분기에는 쿼터를 그대로 유지했다.',
+      source: rng.pick(['소문 게시판', '외곽 성계 방송']),
+      headline: tale[0],
+      body: tale[1],
       certainty: '루머',
       vib: pre + rng.range(-0.01, 0.01),
       kernel: { J: 0.4, tau: 2 * DAY, R: 0, tauR: DAY },
@@ -570,6 +596,13 @@ function cargo(ctx: NewsContext, rng: Rng, t0: number, t1: number) {
   }
 }
 
+/** 낱말이 잘리지 않게 n자 안으로 줄인다 */
+function cutHead(h: string, n: number): string {
+  if (h.length <= n) return h;
+  const at = h.lastIndexOf(' ', n);
+  return `${h.slice(0, at > n / 2 ? at : n).replace(/[…,]$/, '')}…`;
+}
+
 function followUps(ctx: NewsContext, t0: number, t1: number) {
   const sch = ctx.state.schedule;
   const due = sch.followUps.filter((f) => f.time >= t0 && f.time < t1);
@@ -578,12 +611,15 @@ function followUps(ctx: NewsContext, t0: number, t1: number) {
   for (const f of due) {
     const i = TICKER_INDEX[f.ticker];
     const c = COMPANIES[i];
+    const nm = shortName(c.ticker, c.name);
+    // 제목에 회사 이름이 두 번 나오지 않게 앞머리를 떼고 낱말 단위로 자른다
+    const what = cutHead(f.headline.replace(new RegExp(`^${nm}(,)? `), ''), 26);
     emit(ctx, {
       time: f.time,
       category: 'company',
       source: 'NACSQ 공시',
-      headline: f.kind === 'deny' ? `${shortName(c.ticker, c.name)}, "${f.headline.slice(0, 24)}…" 보도 부인` : `${shortName(c.ticker, c.name)}, "${f.headline.slice(0, 24)}…" 보도 사실 확인`,
-      body: f.kind === 'deny' ? '회사는 "사실무근"이라는 입장을 냈다. 관련 보도를 낸 매체는 후속 확인 중이라고 밝혔다.' : '회사가 공시로 사실을 확인했다.',
+      headline: f.kind === 'deny' ? `${nm}, "${what}" 보도 부인` : `${nm}, "${what}" 보도 사실 확인`,
+      body: f.kind === 'deny' ? `${josa(nm, '은/는')} 앞서 나온 "${f.headline}" 보도에 대해 "사실무근"이라고 공시했다.` : `${josa(nm, '은/는')} 앞서 나온 "${f.headline}" 보도가 사실이라고 공시했다.`,
       certainty: '공식',
       direct: { [f.ticker]: f.A },
       kernel: f.kind === 'deny' ? { J: 0.7, tau: HOUR, R: 0, tauR: DAY } : undefined,

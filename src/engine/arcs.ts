@@ -99,7 +99,7 @@ const PERIODIC: Partial<Record<ArcStage, { every: number; items: Article[] }>> =
     items: [
       { at: 0, source: '외곽 성계 방송', certainty: '보도', h: '판도라 나비족 시위 확대', b: '헬스 게이트 앞 시위가 열흘째 이어진다.', uno: 0.015, direct: { RDA: -0.008 } },
       { at: 0, source: '데일리 뷰글', certainty: '보도', h: 'RDA 판도라 경비 계약 확대', b: '밀리테크와 보안 계약을 늘렸다는 보도다.', uno: 0.01, direct: { RDA: -0.005, MLTC: 0.006 } },
-      { at: 0, source: '소문 게시판', certainty: '루머', h: '[루머] 아바타 프로그램 연구원 집단 사직설', b: '확인되지 않았다.', uno: 0.012 },
+      { at: 0, source: '소문 게시판', certainty: '루머', h: '[루머] 아바타 프로그램 연구원 집단 사직설', b: '연구원 여러 명이 한꺼번에 사직서를 냈다는 글이 올라왔다. RDA는 답하지 않았다.', uno: 0.012 },
       { at: 0, source: '브리지스 카이랄 속보', certainty: '보도', h: 'UN 선물 미결제약정 급증', b: '판도라 리스크 헤지 수요로 보인다.', uno: 0.01 },
       { at: 0, source: '외곽 성계 방송', certainty: '보도', h: '그레이스 오거스틴 박사 "홈트리는 판도라의 신경망"', b: '아바타 프로그램 책임자의 경고가 화제다.', uno: 0.008 },
     ],
