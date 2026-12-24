@@ -5,6 +5,7 @@ import type { FutChart, FutQuote, FutRange } from '../../engine/engine';
 import type { FutKey } from '../../engine/futures';
 import type { EngineView } from '../useEngine';
 import { pp, tone } from '../format';
+import { takePendingFut } from '../commodity';
 import { MiniChart } from './MiniChart';
 
 const RANGES: [FutRange, string][] = [
@@ -65,6 +66,13 @@ export function FuturesPanel({ eng }: { eng: EngineView }) {
   const [sel, setSel] = useState<FutKey>('NQ');
   const [range, setRange] = useState<FutRange>('1d');
   const big = useFChart(eng, sel, range, 20_000);
+  // 다른 화면(검색·카이랄 네트워크·히트맵)에서 고르고 온 원자재
+  useEffect(() => {
+    const k = takePendingFut();
+    if (!k) return;
+    setSel(k);
+    document.getElementById('fut')?.scrollIntoView({ block: 'start' });
+  }, []);
   // 메인 위쪽 바로가기 타일(선물·국채·원자재·원유)이 고른 칸
   useEffect(() => {
     const on = (e: Event) => setSel((e as CustomEvent<FutKey>).detail);

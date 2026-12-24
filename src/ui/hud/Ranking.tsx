@@ -107,7 +107,7 @@ export function Ranking({ eng, open }: { eng: EngineView; open: (t: string) => v
           종목 로고 바꾸기
         </button>
       </section>
-      {logoEdit && <LogoEditor close={() => setLogoEdit(false)} />}
+      {logoEdit && <LogoEditor now={snap.now} close={() => setLogoEdit(false)} />}
     </div>
   );
 }

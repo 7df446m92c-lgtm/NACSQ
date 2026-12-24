@@ -7,14 +7,8 @@ import type { EngineView } from '../useEngine';
 import { big, pp, price, tone } from '../format';
 import { useOpenNews } from '../hud/NewsDetail';
 import { RankList, RankTabs, RANK_TABS, type RankKey } from '../hud/Ranking';
+import { openFutures } from '../commodity';
 import { rankIssues } from '../../engine/issues';
-import type { FutKey } from '../../engine/futures';
-
-/** 선물 칸을 골라 보여 준다 (메인 화면 선물 칸이 듣는다) */
-export function pickFutures(key: FutKey) {
-  window.dispatchEvent(new CustomEvent('nacsq:fut', { detail: key }));
-  document.getElementById('fut')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
-}
 
 /* ── 바로가기 타일 아이콘: 토스 아이콘처럼 둥글고 꽉 찬 색 도형 ── */
 export const ICONS: Record<string, ReactNode> = {
@@ -93,10 +87,10 @@ export const ICONS: Record<string, ReactNode> = {
 
 // 바로가기 타일: 사용자 요청으로 이번 버전에서는 화면에서 뺐다 (다시 넣을 때 Discover에 dv-tiles로 붙인다)
 export const TILES: { icon: keyof typeof ICONS; label: string; go: () => void }[] = [
-  { icon: 'fut', label: '선물', go: () => pickFutures('NQ') },
-  { icon: 'bond', label: '국채', go: () => pickFutures('US10Y') },
-  { icon: 'vib', label: '원자재', go: () => pickFutures('VB') },
-  { icon: 'oil', label: '원유', go: () => pickFutures('CL') },
+  { icon: 'fut', label: '선물', go: () => openFutures('NQ') },
+  { icon: 'bond', label: '국채', go: () => openFutures('US10Y') },
+  { icon: 'vib', label: '원자재', go: () => openFutures('VB') },
+  { icon: 'oil', label: '원유', go: () => openFutures('CL') },
   { icon: 'map', label: '히트맵', go: () => (location.hash = '#/map') },
   { icon: 'chiral', label: '공급망', go: () => (location.hash = '#/chiral') },
   { icon: 'cal', label: '캘린더', go: () => (location.hash = '#/cal') },

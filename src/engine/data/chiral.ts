@@ -18,12 +18,13 @@ export interface Material {
   market: string;
   note: string;
   /** 시세가 있는 원자재 */
-  quoted?: 'vib' | 'uno';
+  quoted?: 'VIB' | 'UNO' | 'CL';
 }
 
 export const MATERIALS: Material[] = [
-  { id: 'VIB', name: '비브라늄', origin: '와칸다', market: '현물 시세 VIB', note: '와칸다 독점 수출. 장갑·선체·기동 병기 프레임·사이버웨어', quoted: 'vib' },
-  { id: 'UNO', name: '언옵테늄', origin: '판도라 · RDA 광산', market: '현물 시세 UNO', note: 'RDA 독점 채굴. 하이퍼드라이브 코일·연산 칩·궤도 엘리베이터', quoted: 'uno' },
+  { id: 'VIB', name: '비브라늄', origin: '와칸다', market: '현물 시세 VIB', note: '와칸다 독점 수출. 장갑·선체·기동 병기 프레임·사이버웨어', quoted: 'VIB' },
+  { id: 'UNO', name: '언옵테늄', origin: '판도라 · RDA 광산', market: '현물 시세 UNO', note: 'RDA 독점 채굴. 하이퍼드라이브 코일·연산 칩·궤도 엘리베이터', quoted: 'UNO' },
+  { id: 'CL', name: '원유', origin: '산유 도시연합 · 남부 항로', market: '선물 시세 CL', note: '궤도 발사 연료, 물류망과 군 병참 연료, 석유화학 원료. 도시 전력은 아크 원자로와 마황로가 맡는다', quoted: 'CL' },
   { id: 'CRL', name: '코랄', origin: '루비콘 3 (봉쇄)', market: '재고 장외 거래', note: '루비콘 3 봉쇄 뒤 공급 끊김. 에너지 무장 연구용 재고만 남음' },
   { id: 'MAKO', name: '마황 에너지', origin: '미드가르 마황로', market: '전력 장기 계약', note: '신라가 미드가르 마황로에서 뽑는 전력. 아크 원자로와 경쟁' },
   { id: 'CHR', name: '카이랄 결정', origin: '카이랄 노트 시티', market: '브리지스 관리 공급', note: '카이랄망 중계기와 3D 프린팅의 핵심 소재. 브리지스가 채취·관리' },
@@ -40,6 +41,7 @@ export interface Outside {
 }
 export const OUTSIDE: Outside[] = [
   { id: 'X:WAKANDA', name: '와칸다 비브라늄 수출청', tier: 'up', note: '비브라늄 수출 쿼터를 정한다. 산유국 회의 같은 존재' },
+  { id: 'X:OILCO', name: '산유 도시연합', tier: 'up', note: '회원 도시 12곳이 모여 원유 감산과 증산을 정한다' },
   { id: 'X:NUCA', name: 'NUCA 연합 정부·연합군', tier: 'end', note: '최대 조달처. 국방·재건·카이랄망 예산' },
   { id: 'X:REPUBLIC', name: '행성간 공화국 함대', tier: 'end', note: '팰퍼틴 최고의장. 함선·클론 군단 발주' },
   { id: 'X:CIS', name: '독립 성계 연합', tier: 'end', note: '두쿠 백작. 외곽 항로를 쥔 분리주의 세력 (위험 요인)' },
@@ -157,6 +159,18 @@ const EXTRA: ChainLink[] = [
   { from: 'UNO', to: 'ORCA', type: 'raw', label: '궤도 엘리베이터 케이블 부상', w: 0.6 },
   { from: 'UNO', to: 'BLKM', type: 'raw', label: '실험용 초전도 자석', w: 0.4 },
   { from: 'UNO', to: 'APTS', type: 'raw', label: '포털 장치 코일', w: 0.4 },
+  { from: 'X:OILCO', to: 'CL', type: 'raw', label: '감산·증산 결정', w: 1 },
+  { from: 'CL', to: 'ORCA', type: 'raw', label: '궤도 발사 연료', w: 0.6 },
+  { from: 'CL', to: 'LUCH', type: 'raw', label: '달·화성 보급선 연료', w: 0.6 },
+  { from: 'CL', to: 'BRGS', type: 'raw', label: '도시 간 물류 차량 연료', w: 0.5 },
+  { from: 'CL', to: 'WYLT', type: 'raw', label: '식민지 수송선 연료', w: 0.4 },
+  { from: 'CL', to: 'KUAT', type: 'raw', label: '조선소 예인선·시험 비행 연료', w: 0.3 },
+  { from: 'CL', to: 'VISK', type: 'raw', label: '건설 장비 연료', w: 0.3 },
+  { from: 'CL', to: 'MLTC', type: 'raw', label: '군 병참 연료', w: 0.3 },
+  { from: 'CL', to: 'OSCP', type: 'raw', label: '석유화학 원료', w: 0.3 },
+  { from: 'STRK', to: 'CL', type: 'substitution', label: '아크 원자로 ↔ 원유', w: 0.4 },
+  { from: 'SHRA', to: 'CL', type: 'substitution', label: '마황 전력 ↔ 원유', w: 0.5 },
+  { from: 'BIOT', to: 'CL', type: 'substitution', label: 'CHOOH2 연료 ↔ 원유', w: 0.5 },
   { from: 'RDA', to: 'UNO', type: 'raw', label: '판도라 채굴', w: 1 },
   { from: 'CRL', to: 'ARQB', type: 'raw', label: '에너지 무장 연구 재고', w: 0.6 },
   { from: 'CRL', to: 'BALM', type: 'raw', label: '코랄 엔진(봉쇄로 끊김)', w: 0.3 },

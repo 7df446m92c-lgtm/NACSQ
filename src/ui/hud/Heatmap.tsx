@@ -3,6 +3,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { COMPANIES, SECTORS, SECTOR_LIST, TICKER_INDEX, type SectorCode } from '../../engine/data/companies';
 import type { Quote } from '../../engine/engine';
 import { useTheme } from '../toss/prefs';
+import { COMMODITIES, commodityQuote, openCommodity } from '../commodity';
 import type { EngineView } from '../useEngine';
 import { big, pp, price, tone } from '../format';
 import { PageTop } from './Nav';
@@ -196,6 +197,21 @@ export function Heatmap({ eng, open }: { eng: EngineView; open: (t: string) => v
                 </div>
               </div>
             )}
+          </div>
+          <div className="map-cm" aria-label="원자재">
+            <span className="map-cm-h">원자재</span>
+            {COMMODITIES.map((c) => {
+              const q = commodityQuote(snap, c.key);
+              if (!q) return null;
+              return (
+                <button key={c.key} style={{ background: colorOf(q.chgPct, light), color: light && Math.abs(q.chgPct) < 1.2 ? '#191f28' : '#fff' }} onClick={() => openCommodity(c.key)}>
+                  <b>{c.name}</b>
+                  <span className="mono">
+                    {price(q.price)} {pp(q.chgPct)}
+                  </span>
+                </button>
+              );
+            })}
           </div>
         </section>
         <aside className="hud-panel">
