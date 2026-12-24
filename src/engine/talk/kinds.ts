@@ -13,6 +13,8 @@ export function strongestImpact(n: NewsItem): number {
 
 /** 기사의 방향: 1 호재, -1 악재, 0 애매 */
 export function newsSign(n: NewsItem): Stance {
+  // 후속기사는 줄거리에 적힌 방향을 따른다 (예상된 결말은 충격이 0이라 숫자로는 알 수 없다)
+  if (n.story?.s !== undefined) return n.story.s;
   // 상장 절차 기사는 방향이 없다 (종목 자체에 충격이 있을 때만)
   if (n.ipo && !n.impact[n.ipo]) return 0;
   // 종목 충격을 먼저 본다 (원자재 값이 오르는 뉴스가 종목엔 악재인 경우가 많다)
@@ -78,6 +80,7 @@ export function kindOf(n: NewsItem): string | undefined {
   const h = n.headline.replace(/^\[루머\] /, '');
   const sign = newsSign(n);
   const id = n.eventId ?? '';
+  if (n.story?.kind) return n.story.kind;
   if (n.ipo) {
     const st = id.split('-').pop() ?? '';
     return ['quote', 'cross'].includes(st) ? 'ipolist' : ['close', 'green', 'quiet', 'unlock'].includes(st) ? 'ipoafter' : 'ipopre';
@@ -89,6 +92,11 @@ export function kindOf(n: NewsItem): string | undefined {
     if (n.eventPhase === 'transcript') return 'transcript';
     if (n.eventPhase === 'call') return /전망 유지|무난/.test(h) || Math.abs(a) < 0.8 ? 'call0' : a > 0 ? 'callup' : 'calldown';
     return undefined;
+  }
+  // 나쁜 소문이 사실로 확인되면 확인 자체보다 그 사안을 얘기한다
+  if (sign < 0 && /보도 사실 확인$/.test(h)) {
+    const what = kindOf({ ...n, story: n.story && { ...n.story, s: -1 }, headline: h.replace(/" 보도 사실 확인$/, '').replace('"', '') });
+    if (what) return what;
   }
   if (id.startsWith('agm-')) return 'agm';
   if (id.startsWith('hear-')) return 'hearing';
@@ -152,6 +160,7 @@ function macroKind(n: NewsItem, h: string, sign: Stance): string | undefined {
 }
 
 function commodityKind(n: NewsItem, h: string): string {
+  if (n.story?.s && n.impact.VIB === undefined && n.impact.UNO === undefined && !n.impact.CL) return `${/비브라늄|장갑|항만/.test(h) ? 'vib' : 'uno'}${n.story.s > 0 ? 'up' : 'down'}`;
   if (/화물선/.test(h)) return 'cargo';
   if (/가이던스/.test(h)) return /-\d/.test(h) ? 'opsdown' : 'opsup';
   if (/수출청|쿼터|왕실|국부펀드|슈리 여왕|부족 갈등/.test(h) || n.eventId?.startsWith('wakanda')) return 'wakanda';
@@ -211,6 +220,8 @@ export interface Topic {
   ticker?: string;
   slots: Slots;
   rumor: boolean;
+  /** 앞선 기사에 이어지는 후속기사 */
+  sequel?: boolean;
 }
 
 /** 기사에서 글·댓글에 쓸 사안과 자리표 값을 뽑는다 */
@@ -240,8 +251,9 @@ export function topicOf(n: NewsItem): Topic | undefined {
     const move = h.match(/([+-][\d.]+%)/)?.[1];
     if (move) slots[move[0] === '-' ? 'dn' : 'up'] = move;
   }
+  Object.assign(slots, n.story?.v);
   slots.subj = subject(kind, slots);
-  return { kind, sign: newsSign(n), ticker, slots, rumor: n.certainty === '루머' };
+  return { kind, sign: newsSign(n), ticker, slots, rumor: n.certainty === '루머', sequel: (n.story?.n ?? 0) > 0 };
 }
 
 function named(h: string): string | undefined {

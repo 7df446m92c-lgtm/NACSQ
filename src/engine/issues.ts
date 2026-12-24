@@ -1,5 +1,6 @@
 // 실시간 이슈: 최근 뉴스를 중요도·관련 종목·충격·새로움으로 점수 매겨 순위를 낸다.
 // 메인 화면의 "실시간 이슈"와 커뮤니티 글감이 같은 순위를 쓴다.
+import { storyKey } from './stories/key';
 import type { NewsItem } from './types';
 
 const HOUR = 3600_000;
@@ -25,7 +26,7 @@ export function rankIssues(news: NewsItem[], now: number, limit = 10): NewsItem[
     .sort((a, b) => b.s - a.s)
     .filter(({ n }) => {
       // 같은 줄거리·같은 제목은 한 번만
-      const k = n.arc ?? n.eventId ?? n.headline;
+      const k = n.arc ?? (n.ipo ? undefined : storyKey(n)) ?? n.eventId ?? n.headline;
       if (seen.has(k)) return false;
       seen.add(k);
       return true;

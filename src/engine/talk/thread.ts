@@ -54,7 +54,7 @@ export function weightedPick<T>(list: readonly T[], w: (x: T) => number, rng: Rn
 
 export interface ThreadInput {
   rng: Rng;
-  topic: Pick<Topic, 'kind' | 'sign' | 'ticker' | 'slots' | 'rumor'>;
+  topic: Pick<Topic, 'kind' | 'sign' | 'ticker' | 'slots' | 'rumor' | 'sequel'>;
   /** 이 글에 달리는 댓글이면 그 글, 기사 댓글이면 비운다 */
   post?: Line;
   /** 같이 쓸 수 있는 사안 (장 분위기 글: 비슷한 장세 대본) */
@@ -132,6 +132,8 @@ export function buildThread(inp: ThreadInput): Branch[] {
   };
   if (!post?.q) {
     if (topic.rumor) side(KINDS.rumor.says, 0.8);
+    // 앞 기사를 기억하는 사람이 한마디 한다
+    if (topic.sequel) side(KINDS[topic.sign > 0 ? 'sequelgood' : topic.sign < 0 ? 'sequelbad' : 'sequel'].says, 0.5);
     if (!PLAIN.has(topic.kind) && topic.sign !== 0) {
       if (Math.abs(mood) > 0.4 && topic.slots.subj) side(KINDS[`${topic.sign > 0 ? 'good' : 'bad'}in${mood > 0 ? 'bull' : 'bear'}`].says, 0.55);
       const lore = topic.ticker ? LORE[topic.ticker]?.[topic.sign > 0 ? 0 : 1] : undefined;

@@ -153,13 +153,20 @@ function post(ctx: NewsContext, time: number, text: string, h: string, spec: Par
   return item;
 }
 
+/** 결말을 기다릴 일로 올리고, 방금 낸 기사와 나중에 나올 결말을 한 이야기로 묶는다 */
+function follow(ctx: NewsContext, p: PresidentState, x: Omit<Pending, 'id'>) {
+  const id = p.seq++;
+  p.pending.push({ id, ...x });
+  ctx.items[ctx.items.length - 1].story = { id: `pres:${id}`, n: 0 };
+}
+
 // ── 성명 종류 ──
 function policy(ctx: NewsContext, rng: Rng, time: number, p: PresidentState) {
   const sp = rng.pick(POLICIES);
   if (p.pending.some((x) => x.kind === 'bill' && x.label === sp.bill)) return;
   const move = sp.sign * rng.range(0.01, 0.022);
   post(ctx, time, sp.text, sp.h, { direct: sectorDirect(rng, sp.sector, move), industry: false, kernel: sp.sign > 0 ? KERNEL_FADE : KERNEL_FIRM });
-  p.pending.push({ id: p.seq++, kind: 'bill', target: sp.sector, label: sp.bill, move, sign: sp.sign, resolveAt: time + rng.range(8, 30) * DAY });
+  follow(ctx, p, { kind: 'bill', target: sp.sector, label: sp.bill, move, sign: sp.sign, resolveAt: time + rng.range(8, 30) * DAY });
 }
 
 function chiralLink(ctx: NewsContext, rng: Rng, time: number) {
@@ -186,7 +193,7 @@ function audit(ctx: NewsContext, rng: Rng, time: number, p: PresidentState) {
   const n = shortName(c.ticker, c.name);
   const move = -rng.range(0.03, 0.07);
   post(ctx, time, fillJ(rng.pick(AUDITS), { n }), `"${n} 특허장 감사" 지시`, { direct: { [t]: move }, kernel: KERNEL_STOCK, heat: { [t]: 3 } });
-  p.pending.push({ id: p.seq++, kind: 'audit', target: t, label: n, move, sign: -1, resolveAt: time + rng.range(10, 40) * DAY });
+  follow(ctx, p, { kind: 'audit', target: t, label: n, move, sign: -1, resolveAt: time + rng.range(10, 40) * DAY });
 }
 
 function demens(ctx: NewsContext, rng: Rng, time: number, p: PresidentState) {
@@ -211,7 +218,7 @@ function demens(ctx: NewsContext, rng: Rng, time: number, p: PresidentState) {
     heat: { BRGS: 4 },
   });
   ctx.state.marketVol = Math.min(2.5, ctx.state.marketVol + 0.15);
-  p.pending.push({ id: p.seq++, kind: 'demens', target: 'BRGS', label: a.where, move: -m, sign: -1, resolveAt: time + rng.range(3, 12) * HOUR });
+  follow(ctx, p, { kind: 'demens', target: 'BRGS', label: a.where, move: -m, sign: -1, resolveAt: time + rng.range(3, 12) * HOUR });
 }
 
 function health(ctx: NewsContext, rng: Rng, time: number, p: PresidentState) {
@@ -229,7 +236,7 @@ function health(ctx: NewsContext, rng: Rng, time: number, p: PresidentState) {
     direct: marketDirect(rng, move, { BRGS: -rng.range(0.01, 0.025) }),
     kernel: KERNEL_FIRM,
   });
-  p.pending.push({ id: p.seq++, kind: 'health', target: 'health', label: '건강 브리핑', move, sign: -1, resolveAt: time + rng.range(1, 3) * DAY });
+  follow(ctx, p, { kind: 'health', target: 'health', label: '건강 브리핑', move, sign: -1, resolveAt: time + rng.range(1, 3) * DAY });
 }
 
 function diplomacy(ctx: NewsContext, rng: Rng, time: number) {
@@ -382,7 +389,11 @@ export function stepPresident(ctx: NewsContext): void {
   if (p.pending.length) {
     const due = p.pending.filter((x) => x.resolveAt >= t0 && x.resolveAt < t1);
     p.pending = p.pending.filter((x) => x.resolveAt >= t1);
-    for (const x of due) resolve(ctx, Rng.of(st.seed, STREAM_PRESIDENT, x.id, 99), x, p);
+    for (const x of due) {
+      const from = ctx.items.length;
+      resolve(ctx, Rng.of(st.seed, STREAM_PRESIDENT, x.id, 99), x, p);
+      for (const item of ctx.items.slice(from)) item.story = { id: `pres:${x.id}`, n: 1 };
+    }
   }
 
   scheduled(ctx, t0, t1, p);

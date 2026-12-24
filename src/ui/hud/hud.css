@@ -2115,6 +2115,74 @@ body {
 .ec-typing {
   padding: 4px 12px;
 }
+/* 이어진 이야기: 세로 선으로 이은 기사 목록 */
+.nd-chain ol {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.nd-chain li {
+  position: relative;
+  padding: 0 0 14px 20px;
+}
+.nd-chain li::before {
+  position: absolute;
+  top: 6px;
+  left: 2px;
+  width: 7px;
+  height: 7px;
+  content: '';
+  background: #6b6b76;
+  border-radius: 50%;
+}
+.nd-chain li:not(:last-child)::after {
+  position: absolute;
+  top: 16px;
+  bottom: -3px;
+  left: 5px;
+  width: 1px;
+  content: '';
+  background: rgba(158, 158, 168, 0.3);
+}
+.nd-chain li.on::before {
+  background: #3182f6;
+}
+.nd-chain button {
+  display: block;
+  width: 100%;
+  padding: 0;
+  font: inherit;
+  font-size: 13.5px;
+  line-height: 1.5;
+  text-align: left;
+  color: inherit;
+  background: none;
+  border: 0;
+  cursor: pointer;
+}
+.nd-chain button:disabled {
+  cursor: default;
+}
+.nd-chain li.on span {
+  font-weight: 700;
+}
+.nd-chain i {
+  display: block;
+  font-size: 12px;
+  font-style: normal;
+  color: #8b8b95;
+}
+.nw-next {
+  margin-right: 6px;
+  padding: 1px 6px;
+  font-size: 11px;
+  font-style: normal;
+  font-weight: 600;
+  color: #3182f6;
+  vertical-align: 1px;
+  background: rgba(49, 130, 246, 0.14);
+  border-radius: 5px;
+}
 .nd-related button {
   display: flex;
   justify-content: space-between;

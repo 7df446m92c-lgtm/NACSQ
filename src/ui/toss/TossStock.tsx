@@ -420,7 +420,10 @@ function NewsList({ news, now, self }: { news: NewsItem[]; now: number; self: st
         return (
           <li key={n.id} onClick={() => openNews(n)}>
             <div className="tn-body">
-              <b>{n.headline}</b>
+              <b>
+                {!!n.story?.n && <em className="nw-next">후속</em>}
+                {n.headline}
+              </b>
               <span className="ts-sub">
                 {n.source} · {ago(n.time, now)} · {CAT[n.category]}
                 {n.certainty !== '공식' && <em className="tn-cert"> · {n.certainty}</em>}

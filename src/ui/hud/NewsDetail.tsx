@@ -4,6 +4,7 @@ import { createContext, useContext, useEffect, useMemo } from 'react';
 import { COMPANIES, SECTORS, TICKER_INDEX } from '../../engine/data/companies';
 import { articleComments } from '../../engine/articleComments';
 import { newsArticle } from '../../engine/newsArticle';
+import { storyKey } from '../../engine/stories/key';
 import { eventsBetween } from '../../engine/events';
 import type { NewsItem } from '../../engine/types';
 import type { EngineView } from '../useEngine';
@@ -32,18 +33,25 @@ export function NewsDetail({ n, eng, open, close }: { n: NewsItem; eng: EngineVi
   const art = useMemo(() => newsArticle(n), [n]);
   const minute = Math.floor(snap.now / 60_000);
   const comments = useMemo(() => articleComments(seed, n, minute * 60_000 + 59_999), [seed, n, minute]);
-  const imp = Object.entries(n.impact)
+  const own = n.tickers.length <= 3 ? n.tickers.map((t): [string, number] => [t, n.impact[t] ?? 0]) : [];
+  const imp = [...new Map([...own, ...Object.entries(n.impact)])]
     .filter(([t]) => t in TICKER_INDEX)
     .sort((a, b) => Math.abs(b[1]) - Math.abs(a[1]))
     .slice(0, 8);
   const ev = useMemo(() => (n.eventId ? eventsBetween(n.time - 3 * DAY, n.time + 3 * DAY).find((e) => e.id === n.eventId) : undefined), [n]);
+  // 같은 이야기의 기사들을 일어난 순서대로
+  const chain = useMemo(() => {
+    const k = storyKey(n);
+    const list = k ? eng.news.filter((x) => storyKey(x) === k).sort((a, b) => a.time - b.time) : [];
+    return list.length > 1 ? list : [];
+  }, [eng.news, n]);
   const related = useMemo(() => {
     // 같은 종목이 주인공인 기사, 경제 기사면 다른 경제 기사
     const main = n.tickers.find((t) => t in TICKER_INDEX) ?? imp[0]?.[0];
     return eng.news
-      .filter((x) => x.id !== n.id && x.category !== 'market' && (n.ipo ? x.ipo === n.ipo : n.category === 'macro' ? x.category === 'macro' : !!main && x.category !== 'macro' && x.tickers[0] === main))
+      .filter((x) => x.id !== n.id && !chain.includes(x) && x.category !== 'market' && (n.ipo ? x.ipo === n.ipo : n.category === 'macro' ? x.category === 'macro' : !!main && x.category !== 'macro' && x.tickers[0] === main))
       .slice(0, 5);
-  }, [eng.news, n]);
+  }, [eng.news, n, chain]);
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => e.key === 'Escape' && close();
@@ -97,6 +105,25 @@ export function NewsDetail({ n, eng, open, close }: { n: NewsItem; eng: EngineVi
             </div>
             <p>{n.post}</p>
           </div>
+        )}
+
+        {chain.length > 0 && (
+          <section className="nd-chain">
+            <h4>이어진 이야기</h4>
+            <ol>
+              {chain.map((x) => (
+                <li key={x.id} className={x.id === n.id ? 'on' : ''}>
+                  <button onClick={() => openNews(x)} disabled={x.id === n.id} aria-current={x.id === n.id || undefined}>
+                    <i>
+                      {fullTime(x.time).slice(5)}
+                      {x.id === n.id && ' · 지금 보는 기사'}
+                    </i>
+                    <span>{x.headline}</span>
+                  </button>
+                </li>
+              ))}
+            </ol>
+          </section>
         )}
 
         {art.sections && (
