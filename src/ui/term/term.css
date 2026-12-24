@@ -274,7 +274,7 @@ body {
   grid-template-columns: minmax(0, 1fr) minmax(0, 2.4fr);
 }
 .tm-row.tm-r2 {
-  grid-template-columns: minmax(0, 1fr) minmax(0, 1.5fr) minmax(0, 1fr);
+  grid-template-columns: minmax(0, 1.5fr) minmax(0, 1fr);
 }
 .tm-row.tm-r3 {
   grid-template-columns: minmax(0, 2fr) minmax(320px, 1fr);

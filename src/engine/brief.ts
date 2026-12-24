@@ -37,6 +37,8 @@ export interface Brief {
   active: BriefMove[];
   vib: { close: number; chg: number };
   uno: { close: number; chg: number };
+  /** 원유 선물 (예전에 저장한 리포트에는 없다) */
+  oil?: { close: number; chg: number };
   rate: number | null;
   /** 변동성 지수 NVX (지수 20일 실현 변동성 기반) */
   nvx: { value: number; prev: number; series: number[] };
@@ -57,6 +59,7 @@ export interface BriefInput {
   stocksDaily: DailyBar[][];
   vib: [string, number][];
   uno: [string, number][];
+  oil: [string, number][];
   index5m: Bar[];
   news: NewsItem[];
   rate: number | null;
@@ -289,6 +292,7 @@ export function buildBrief(pubDay: string, inp: BriefInput): Brief | null {
     active: [...moves].sort((a, b) => b.value - a.value).slice(0, 5),
     vib: comm(inp.vib),
     uno: comm(inp.uno),
+    oil: inp.oil.some(([d]) => d === session) ? comm(inp.oil) : undefined,
     rate: inp.rate,
     nvx: { value: nvx, prev: nvxPrev, series: nvxSeries },
     fearGreed: { score: fg.score, label: fgLabel(fg.score), prev: fgPrev, parts: fg.parts },

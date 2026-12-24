@@ -17,6 +17,11 @@ export function listedAt(ticker: string, t: number): boolean {
   return !l || ipoTimes(l).cross <= t;
 }
 
+/** 상장 계획이 알려졌지만 아직 첫 거래 전인 회사 (화면에서 '상장 예정'으로 보여 준다) */
+export function upcomingListings(t: number): ListingSpec[] {
+  return LISTINGS.filter((l) => ipoTimes(l).draft <= t && t < ipoTimes(l).cross);
+}
+
 /** 상장한 지 얼마 안 된 종목은 오래 들고 있던 사람이 없다: 보유 수익률 폭에 곱하는 값 (상장 120일이면 1) */
 export function seasoning(ticker: string, t: number): number {
   const l = BY_TICKER.get(ticker);

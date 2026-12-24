@@ -1562,6 +1562,38 @@ body {
   pointer-events: none;
   min-width: 180px;
 }
+.map-cm {
+  display: grid;
+  grid-template-columns: auto repeat(3, minmax(0, 1fr));
+  align-items: stretch;
+  gap: 6px;
+  margin-top: 10px;
+}
+.map-cm-h {
+  align-self: center;
+  padding-right: 4px;
+  font-size: 13px;
+  color: var(--muted);
+}
+.map-cm button {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 2px 8px;
+  padding: 10px 12px;
+  border: 0;
+  border-radius: 8px;
+  font-size: 13px;
+  text-align: left;
+}
+@media (max-width: 600px) {
+  .map-cm {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+  .map-cm-h {
+    grid-column: 1 / -1;
+  }
+}
 .sector-rank li b {
   flex: none;
 }

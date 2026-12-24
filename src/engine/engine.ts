@@ -546,6 +546,7 @@ export class Engine {
       stocksDaily: this.daily.stocks,
       vib: [...h.days.slice(-5).map((d, k): [string, number] => [d, h.vib[h.days.length - 5 + k]]), ...this.daily.vib],
       uno: [...h.days.slice(-5).map((d, k): [string, number] => [d, h.uno[h.days.length - 5 + k]]), ...this.daily.uno],
+      oil: (this.daily.fut ?? []).map(([d, v]): [string, number] => [d, v[FUT_KEYS.indexOf('CL')]]),
       index5m: this.bars5.index,
       news: [...this.news].reverse(),
       rate: this.state.schedule.policyRate ?? 4.25,
@@ -1311,7 +1312,7 @@ export class Engine {
       if (qy.since != null && n.time < qy.since) break;
       if (level === 'major' ? !isMajorNews(n) : level === 'breaking' && n.importance < 3) continue;
       if (qy.category && n.category !== qy.category) continue;
-      if (qy.ticker && !n.tickers.includes(qy.ticker) && !(qy.ticker in n.impact)) continue;
+      if (qy.ticker && !n.tickers.includes(qy.ticker) && !(qy.ticker in n.impact) && n.ipo !== qy.ticker) continue;
       if (q && !n.headline.toLowerCase().includes(q) && !n.body.toLowerCase().includes(q) && !n.source.toLowerCase().includes(q)) continue;
       total++;
       if (qy.sort === 'impact' || items.length < limit) items.push(n);
