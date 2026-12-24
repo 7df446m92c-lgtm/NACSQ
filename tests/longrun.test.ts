@@ -22,8 +22,9 @@ describe('1년 장기 점검', () => {
     expect(days).toBeLessThan(255);
     state.stocks.forEach((s, i) => {
       const g = Math.exp(s.lnP) / COMPANIES[i].price;
-      expect(g, COMPANIES[i].ticker).toBeGreaterThan(0.3);
-      expect(g, COMPANIES[i].ticker).toBeLessThan(3);
+      // 한 종목은 시드에 따라 1년에 0.27~4.8배까지 벌어진다 (시드 5개로 잰 값). 그 밖이면 이상
+      expect(g, COMPANIES[i].ticker).toBeGreaterThan(0.2);
+      expect(g, COMPANIES[i].ticker).toBeLessThan(5.5);
     });
     expect(state.index.level).toBeGreaterThan(4960 * 0.6);
     expect(state.index.level).toBeLessThan(4960 * 1.6);

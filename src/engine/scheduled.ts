@@ -12,6 +12,7 @@ import { addHeat, emit, type NewsContext } from './news';
 import { REVEAL_LABEL, earningsPlan } from './earningsCall';
 import { amount, buildReport, consensusFor, guideKind, quarterKo, recordReport, reportHeadline, reportSummary } from './earningsReport';
 import { ANNUAL_WORD, outlookTone, segEnds } from './earningsScript';
+import { openStory, storyVars } from './stories';
 import type { RegimeKind } from './types';
 
 const MAX_LEAD = 21 * HOUR;
@@ -77,7 +78,7 @@ function preview(ctx: NewsContext, ev: CalEvent, time: number) {
       category: 'macro',
       source: '연합 경제 캘린더',
       headline: `내일 ${info.name} 발표… 예상 ${fmtMacro(cons, info.unit)}`,
-      body: `${info.src} 발표 예정. 예상과 다르게 나오면 시장 전체가 흔들릴 수 있다.`,
+      body: `${josa(info.src, '이/가')} 정해진 시각에 발표한다.`,
       certainty: '공식',
       importance: 1,
       eventId: ev.id,
@@ -240,7 +241,7 @@ function earningsCallPart(ctx: NewsContext, ev: CalEvent, part: 'guide' | 'qa') 
   stirUp(state, i, A);
   const direct: Record<string, number> = { [t]: A, ...sympathy(r, i, A) };
   const heat: Record<string, number> = { [t]: Math.min(8, 1 + 30 * Math.abs(A)) };
-  emit(ctx, {
+  const item = emit(ctx, {
     time: part === 'guide' ? p.guideAt : p.qaAt,
     category: 'company',
     source: 'NACSQ 어닝콜 속보',
@@ -257,6 +258,7 @@ function earningsCallPart(ctx: NewsContext, ev: CalEvent, part: 'guide' | 'qa') 
     eventPhase: 'call',
     flip: part === 'guide' && Math.sign(dirAfter) !== Math.sign(p.A1) && Math.abs(dirAfter) > 0.005 ? (dirAfter > 0 ? 1 : -1) : undefined,
   });
+  if (part === 'qa' && p.reveal) openStory(state, item, { scope: 'event', head: `reveal:${p.reveal}`, ticker: t, size: 0.02, vars: storyVars(state, t, r), id: `e:${ev.id}` });
 }
 
 /** 4단계: 콜이 끝나면 전문 기사. 가격은 더 움직이지 않는다 */
@@ -358,7 +360,7 @@ function rateResult(ctx: NewsContext, ev: CalEvent) {
     category: 'macro',
     source: '연합준비은행',
     headline: `연합준비은행 기준금리 ${word}… ${next.toFixed(2)}%${surprise !== 0 ? ' (예상 밖)' : ''}`,
-    body: `시장 예상은 ${consWord}였다. ${hawk}`,
+    body: `시장 예상은 ${consWord}이었다. ${hawk}`,
     certainty: '공식',
     importance: 3,
     direct,
@@ -424,7 +426,7 @@ function companyEventResult(ctx: NewsContext, ev: CalEvent) {
         : `${ev.title}${opened ? ' 개최' : ''}… ${phrase}`;
   const lead = ev.kind === 'hearing' ? `쟁점은 ${ev.detail}.` : ev.kind === 'review' ? `${josa(nm, '이/가')} 신청한 건이다.` : `${ev.detail}.`;
   const sym = ev.kind === 'review' || ev.kind === 'hearing' ? sympathy(r, i, A, 0.08) : {};
-  emit(ctx, {
+  const item = emit(ctx, {
     time: ev.time,
     category: 'company',
     source: ev.kind === 'hearing' ? '연합의회' : ev.kind === 'review' && rv ? rv.body : 'NACSQ 공시',
@@ -438,6 +440,10 @@ function companyEventResult(ctx: NewsContext, ev: CalEvent) {
     eventId: ev.id,
     eventPhase: 'result',
   });
+  // 청문회·심사·시험 결과는 여기서 끝나지 않고 보고서·재심사·재시험으로 이어진다
+  const vars: Record<string, string> = { ...storyVars(ctx.state, t, r), title: ev.title, com: hearCom.replace(/^연합의회 | 청문회$/g, ''), topic: ev.detail, body: rv?.body ?? '', what: (rv?.what ?? '').replace(new RegExp(`^${nm} `), '') };
+  if (hearWho && !/대변인$/.test(hearWho)) vars.boss = hearWho.replace(`${nm} `, '');
+  openStory(ctx.state, item, { scope: 'event', head: `${ev.flavor ?? 'expo'}:${b}`, ticker: t, size: Math.min(0.045, Math.max(0.01, 0.5 * Math.abs(A))), vars, id: `e:${ev.id}` });
 }
 
 /** 정부·의회·연합준비은행·세계관 정례 일정 결과 */

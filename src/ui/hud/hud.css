@@ -1702,11 +1702,91 @@ body {
   list-style: none;
   margin: 8px 0 0;
   padding: 8px 10px;
-  background: rgba(0, 0, 0, 0.2);
-  border-radius: 8px;
+  background: rgba(158, 158, 168, 0.06);
+  border-radius: 12px;
 }
 .pc-comments li {
-  padding: 3px 0;
+  display: flex;
+  gap: 8px;
+  padding: 7px 0;
+}
+.pc-comments li.reply {
+  margin-left: 26px;
+}
+.pc-comments li > div:last-child {
+  flex: 1;
+  min-width: 0;
+}
+.pc-comments p {
+  margin: 1px 0 0;
+  font-size: 13.5px;
+  line-height: 1.5;
+  word-break: keep-all;
+  overflow-wrap: anywhere;
+}
+.pc-cm-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  font-size: 11.5px;
+}
+.pc-op {
+  padding: 0 6px;
+  border-radius: 999px;
+  font-size: 10.5px;
+  color: #3182f6;
+  background: rgba(49, 130, 246, 0.14);
+}
+/* 이 글이 얘기하는 기사 */
+.pc-news {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  margin: 2px 0 8px;
+  padding: 9px 12px;
+  font: inherit;
+  font-size: 13px;
+  text-align: left;
+  color: inherit;
+  background: rgba(158, 158, 168, 0.08);
+  border: 0;
+  border-radius: 10px;
+  cursor: pointer;
+}
+.pc-news:disabled {
+  cursor: default;
+}
+.pc-news i {
+  flex: none;
+  font-style: normal;
+  font-size: 11px;
+  font-weight: 600;
+  color: #3182f6;
+}
+.pc-news span {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+/* 접었을 때 보이는 대표 댓글 */
+.pc-best {
+  display: block;
+  width: 100%;
+  margin-top: 8px;
+  padding: 0;
+  font: inherit;
+  font-size: 13px;
+  text-align: left;
+  color: var(--hud-dim);
+  background: none;
+  border: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  cursor: pointer;
 }
 .nux-cur {
   display: flex;
@@ -1881,17 +1961,6 @@ body {
 .nd section {
   margin-top: 20px;
 }
-.nd-points {
-  padding: 12px 14px;
-  border-radius: 10px;
-  background: rgba(158, 158, 168, 0.07);
-}
-.nd-points ul {
-  margin: 0;
-  padding-left: 18px;
-  font-size: 13.5px;
-  line-height: 1.7;
-}
 .nd-stock {
   display: grid;
   grid-template-columns: minmax(0, 1fr) auto auto 16px;
@@ -1934,6 +2003,9 @@ body {
 .nd-go {
   color: var(--hud);
   font-size: 18px;
+}
+.nd-status {
+  margin: 6px 0 0;
 }
 .nd-body p {
   margin: 0 0 12px;
@@ -2074,6 +2146,74 @@ body {
 }
 .ec-typing {
   padding: 4px 12px;
+}
+/* 이어진 이야기: 세로 선으로 이은 기사 목록 */
+.nd-chain ol {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.nd-chain li {
+  position: relative;
+  padding: 0 0 14px 20px;
+}
+.nd-chain li::before {
+  position: absolute;
+  top: 6px;
+  left: 2px;
+  width: 7px;
+  height: 7px;
+  content: '';
+  background: #6b6b76;
+  border-radius: 50%;
+}
+.nd-chain li:not(:last-child)::after {
+  position: absolute;
+  top: 16px;
+  bottom: -3px;
+  left: 5px;
+  width: 1px;
+  content: '';
+  background: rgba(158, 158, 168, 0.3);
+}
+.nd-chain li.on::before {
+  background: #3182f6;
+}
+.nd-chain button {
+  display: block;
+  width: 100%;
+  padding: 0;
+  font: inherit;
+  font-size: 13.5px;
+  line-height: 1.5;
+  text-align: left;
+  color: inherit;
+  background: none;
+  border: 0;
+  cursor: pointer;
+}
+.nd-chain button:disabled {
+  cursor: default;
+}
+.nd-chain li.on span {
+  font-weight: 700;
+}
+.nd-chain i {
+  display: block;
+  font-size: 12px;
+  font-style: normal;
+  color: #8b8b95;
+}
+.nw-next {
+  margin-right: 6px;
+  padding: 1px 6px;
+  font-size: 11px;
+  font-style: normal;
+  font-weight: 600;
+  color: #3182f6;
+  vertical-align: 1px;
+  background: rgba(49, 130, 246, 0.14);
+  border-radius: 5px;
 }
 .nd-related button {
   display: flex;

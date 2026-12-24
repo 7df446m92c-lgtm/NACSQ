@@ -301,9 +301,9 @@ function Report({ eng, adv, dec }: { eng: EngineView; adv: number; dec: number }
   const breadth = n ? adv / n : 0.5;
   const rumors = eng.news.slice(0, 60).filter((x) => x.certainty === '루머').length;
   const posts = eng.posts.slice(0, 80);
-  const bull = posts.filter((p) => (p.hold ?? 0) > 0 || /가즈아|간다|떡상|매수|ㄱㄱ|불장/.test(p.text)).length;
-  const bear = posts.filter((p) => (p.hold ?? 0) < 0 || /손절|떡락|망|하락|숏/.test(p.text)).length;
-  const sent = bull + bear ? bull / (bull + bear) : 0.5;
+  const bull = posts.filter((p) => p.stance === 1).length;
+  const bear = posts.filter((p) => p.stance === -1).length;
+  const sent = bull + bear >= 5 ? bull / (bull + bear) : 0.5;
   return (
     <Panel title="시장 리포트" sub="시장 요약 · 장 마감 리포트" badge="더 보기" onBadge={() => (location.hash = '#/brief')}>
       <div className="tm-report">

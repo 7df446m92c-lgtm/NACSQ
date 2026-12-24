@@ -33,6 +33,8 @@ export interface CmFollow {
   dir: 1 | -1;
   /** 첫 충격 크기 (로그) */
   A: number;
+  /** 첫 기사와 묶는 이름 */
+  story?: string;
 }
 
 export interface CmShockState {
@@ -245,7 +247,7 @@ export function processOilShocks(ctx: NewsContext, t0: number): void {
       const r = Rng.of(state.seed, STREAM_SHOCK, ctx.bar, 7);
       const t = def[fu.dir > 0 ? 'ext' : 'rev'];
       const A = fu.A * (fu.dir > 0 ? r.range(0.3, 0.6) : -r.range(0.35, 0.7));
-      emit(ctx, {
+      const next = emit(ctx, {
         time: Math.max(t0, fu.at),
         category: 'commodity',
         source: def.source,
@@ -256,6 +258,7 @@ export function processOilShocks(ctx: NewsContext, t0: number): void {
         cm: { CL: A },
         kernel: { J: 0.55, tau: 4 * HOUR, R: 0.05, tauR: 10 * DAY },
       });
+      if (fu.story) next.story = { id: fu.story, n: 1 };
     }
   }
   if (!isCommodityOpen(t0)) return;
@@ -269,7 +272,7 @@ export function processOilShocks(ctx: NewsContext, t0: number): void {
   const A = r.range(def.cl[0], def.cl[1]);
   const time = t0 + r.int(0, 299) * 1000;
   const headline = `원유: ${def.h(r)}`;
-  emit(ctx, {
+  const first = emit(ctx, {
     time,
     category: 'commodity',
     source: def.source,
@@ -286,5 +289,6 @@ export function processOilShocks(ctx: NewsContext, t0: number): void {
   f.cm.CL.volMul = Math.max(f.cm.CL.volMul, 1.5 + Math.min(1, Math.abs(A) * 6));
   s.last = { time, headline, A };
   // 후속 기사: 1~4일 뒤, 55%는 같은 쪽으로 더, 45%는 되돌림
-  s.follow.push({ at: time + r.range(1, 4) * DAY, key: def.key, dir: r.chance(0.55) ? 1 : -1, A });
+  s.follow.push({ at: time + r.range(1, 4) * DAY, key: def.key, dir: r.chance(0.55) ? 1 : -1, A, story: first.id });
+  first.story = { id: first.id, n: 0 };
 }

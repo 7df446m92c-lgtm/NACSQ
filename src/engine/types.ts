@@ -37,6 +37,8 @@ export interface StockState {
   moveFlag: number;
   /** 가장 최근 직접 뉴스 제목 (시황 설명용) */
   lastHeadline: string;
+  /** 이 회사를 직접 다룬 마지막 소식 (급등락 기사에서 까닭으로 든다) */
+  lastCause?: { headline: string; time: number; dir: 1 | -1 };
   /** 거래량 열기: 뉴스·실적 같은 사건이 생기면 올라가고 장중에 식는다 (거래량 배수 = 1 + 열기) */
   volHeat?: number;
   /** 실적 뒤 며칠 동안 커지는 고유 변동성 (노이즈 배수 = 1 + 값) */
@@ -92,20 +94,33 @@ export interface Schedule {
   wakandaPrePriced: number;
   /** 다음 RDA 생산 가이던스 */
   rdaGuidanceAt: number;
-  /** 후속 뉴스 (루머 부인 등) */
-  followUps: FollowUp[];
   /** 연합준비은행 기준금리 (%) */
   policyRate?: number;
   /** 다음 금리 결정 컨센서스 (예고 기사 때 정함) */
   rateConsensus?: { id: string; move: number } | null;
 }
 
-export interface FollowUp {
-  time: number;
-  kind: 'deny' | 'confirm';
-  ticker: string;
-  headline: string;
-  A: number;
+/** 진행 중인 뉴스 줄거리 (stories/) */
+export interface Story {
+  id: string;
+  scope: 'company' | 'sector' | 'vib' | 'uno' | 'event';
+  /** 줄거리 이름 */
+  key: string;
+  ticker?: string;
+  sector?: string;
+  /** 지금까지 고른 갈래. 마지막이 다음에 나올 기사 */
+  path: number[];
+  /** 다음 기사가 몇 번째 후속인가, 나올 시각 */
+  n: number;
+  at: number;
+  /** 첫 기사와 앞 기사 시각 */
+  t0: number;
+  last: number;
+  /** 후속기사 충격의 기준 크기 (로그) */
+  size: number;
+  v: Record<string, string>;
+  /** 소문이었으면 먼저 나올 부인·확인 공시 */
+  check?: { headline: string; A: number; deny: boolean };
 }
 
 export interface CircuitState {
@@ -152,6 +167,10 @@ export interface MarketState {
   /** 클론 전쟁·와칸다 왕위 계승 */
   sideArcs?: Record<SideArcKey, SideArcState>;
   schedule: Schedule;
+  /** 진행 중인 뉴스 줄거리 */
+  stories?: Story[];
+  /** 새로 뽑힌 임원 ("티커|직책" → 이름) */
+  execs?: Record<string, string>;
   /** NUCA 대통령 브리짓 스트랜드 (표결·감사·테러 대응 등 진행 중인 일, 지지율) */
   president?: PresidentState;
   /** 지수 선물·원자재 선물·기준금리 기록 */
@@ -174,6 +193,8 @@ export interface MarketState {
   recentPostKeys?: number[];
   /** 최근 NUX Space 댓글 키 (다른 글에 같은 댓글이 겹치지 않게) */
   recentCommentKeys?: number[];
+  /** 이슈(기사 id)·종목별로 올라온 글 수 */
+  talkTally?: [string, number][];
 }
 
 /** 한 분기 숫자. 금액은 억 NUD, 비율은 % */
@@ -261,11 +282,20 @@ export interface NewsItem {
   flip?: 1 | -1;
   /** 대통령 성명 원문 */
   post?: string;
+  /** 이어지는 이야기: 같은 id끼리 한 줄거리. n = 몇 번째 기사(0은 첫 기사), s = 방향, kind = 커뮤니티 사안, v = 기사에 나온 임원 */
+  story?: { id: string; n: number; s?: 1 | -1 | 0; kind?: string; v?: Record<string, string> };
 }
 
 export interface Comment {
   author: string;
   text: string;
+  /** 달린 시각. 이 시각이 지나야 화면에 보인다 */
+  time?: number;
+  /** 답글이면 원 댓글의 순번 (comments 배열 번호) */
+  replyTo?: number;
+  /** 글쓴이가 단 답글 */
+  op?: boolean;
+  likes?: number;
 }
 
 export interface Post {
@@ -291,6 +321,10 @@ export interface Post {
   proof?: TradeProof;
   /** 말투: 토스식 / 주식 갤러리식 */
   voice?: 'toss' | 'gall';
+  /** 글의 편: 1 긍정, -1 부정, 0 중립·질문 */
+  stance?: 1 | -1 | 0;
+  /** 이 글이 얘기하는 기사 */
+  news?: { id: string; headline: string };
 }
 
 export interface TradeProof {

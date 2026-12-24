@@ -164,7 +164,10 @@ export function NewsPage({ eng, open }: { eng: EngineView; open: (t: string) => 
                           <span className="dim">{n.source}</span>
                           {n.certainty !== '공식' && <span className={`nw-cert ${n.certainty === '루머' ? 'rumor' : ''}`}>{n.certainty}</span>}
                         </div>
-                        <b className="nw-head">{n.headline}</b>
+                        <b className="nw-head">
+                          {!!n.story?.n && <em className="nw-next">후속</em>}
+                          {n.headline}
+                        </b>
                         {topImpacts(n).length > 0 && (
                           <div className="nw-imp mono">
                             {topImpacts(n).map(([t, v]) => (

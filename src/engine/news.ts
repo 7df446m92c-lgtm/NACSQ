@@ -1,19 +1,21 @@
 // 뉴스 생성기 (엔진 7장). 범주별 포아송 과정 + 일정 사건(와칸다 회의, 화물선, RDA 가이던스) + 후속 뉴스.
 // 모든 난수는 (시드, 바, 용도) 키로 만들기 때문에 같은 시각에는 같은 뉴스가 나온다.
 
-import { shortName } from './data/nicknames';
 import { COMPANIES, N, TICKER_INDEX, idx } from './data/companies';
-import { SPOKES, fits, traitsOf } from './data/companyTraits';
+import { SPOKES, fits } from './data/companyTraits';
 import { COMPANY_SPECIFIC, GENERIC_COMPANY, MACRO_NEWS, SECTOR_NEWS, type CompanyTemplate } from './data/newsTemplates';
 import type { Tag } from './data/world';
 import { BAR_MS, DAY, HOUR, MIN, etToUtc, etWall, ymdKey, type Session, type YMD } from './calendar';
 import { kernelFor, propagate } from './propagate';
 import { Rng, STREAM } from './rng';
 import { processScheduled } from './scheduled';
-import { josa, stepPresident } from './president';
+import { stepPresident } from './president';
 import { CM_TARGET, Y_TARGET, type CmKey } from './futures';
 import { processFuturesNews } from './futuresNews';
 import { bumpCmStress } from './commodityShock';
+import { companyVars, openStories, openStory, processStories, scriptFor, storyVars } from './stories';
+import { eventsBetween } from './events';
+import { fillLine } from './talk/dsl';
 import type { MarketState, NewsItem } from './types';
 
 export const VIB_TARGET = -1;
@@ -117,6 +119,10 @@ export function emit(ctx: NewsContext, spec: EmitSpec): NewsItem {
 
   const tickers = Object.keys(spec.direct ?? {});
   for (const t of tickers) state.stocks[TICKER_INDEX[t]].lastHeadline = spec.headline;
+  // 급등락 기사에서 까닭으로 들 수 있는 소식: 몇 개 회사만 다룬 기사이고 충격이 뚜렷할 때
+  if (tickers.length <= 3 && spec.category !== 'market') {
+    for (const [t, A] of Object.entries(spec.direct ?? {})) if (Math.abs(A) >= 0.01) state.stocks[TICKER_INDEX[t]].lastCause = { headline: spec.headline, time: spec.time, dir: A > 0 ? 1 : -1 };
+  }
   for (const [t, A] of Object.entries(spec.direct ?? {})) if (!spec.heat) addHeat(state, TICKER_INDEX[t], heatFor(A));
   for (const [t, h] of Object.entries(spec.heat ?? {})) addHeat(state, TICKER_INDEX[t], h);
   for (const [t, d] of Object.entries(spec.fundamental ?? {})) state.stocks[TICKER_INDEX[t]].lnV += d;
@@ -178,27 +184,6 @@ function mediaFor(home: string, certainty: NewsItem['certainty'], rng: Rng): str
 
 export { SPOKES };
 
-const PAIR: Record<string, '이/가' | '을/를' | '와/과' | '은/는'> = { 이: '이/가', 가: '이/가', 을: '을/를', 를: '을/를', 와: '와/과', 과: '와/과', 은: '은/는', 는: '은/는' };
-
-function fill(tpl: string, i: number, rng: Rng): string {
-  const c = COMPANIES[i];
-  const tr = traitsOf(c.ticker);
-  const v: Record<string, string> = { name: shortName(c.ticker, c.name), who: SPOKES[c.ticker] ?? '회사 대변인', item: tr.item, site: tr.site, client: tr.client, rival: tr.rival };
-  // 자리표 바로 뒤 조사는 받침에 맞게 ({who}는 → 회사 대변인은)
-  return tpl
-    .replace(/\{(name|who|item|site|client|rival)\}(은|는|이|가|을|를|와|과)(?![가-힣])/g, (_, k: string, j: string) => josa(v[k], PAIR[j]))
-    .replaceAll('{name}', shortName(c.ticker, c.name))
-    .replaceAll('{t}', c.ticker)
-    .replaceAll('{who}', SPOKES[c.ticker] ?? '회사 대변인')
-    .replaceAll('{city}', c.home.split(',')[0])
-    .replaceAll('{item}', tr.item)
-    .replaceAll('{unit}', tr.unit)
-    .replaceAll('{site}', tr.site)
-    .replaceAll('{client}', tr.client)
-    .replaceAll('{rival}', tr.rival)
-    .replaceAll('{n}', String(rng.int(2, 40) * (rng.chance(0.3) ? 10 : 1)));
-}
-
 /**
  * 종목별 기사 풀. 좋은 기사와 나쁜 기사의 기대 충격이 같도록 고를 확률을 맞춘다.
  * (좋은 기사는 더 자주, 나쁜 기사는 드물지만 크게. 길게 보면 뉴스가 한쪽으로 쌓이지 않는다)
@@ -247,23 +232,58 @@ function young(state: MarketState, ticker: string, list: CompanyTemplate[]): Com
   return rec && !rec.unlocked ? list.filter((t) => !/유상증자|자사주|신용등급|분할/.test(t.h)) : list;
 }
 
+/** 소문으로 돌 수 있는 일: 회사 안에서 정해지고 밖에서 바로 확인할 수 없는 것만. 화재·소송·당국 조치는 소문이 되지 않는다 */
+const RUMORABLE = /설$|검토|추진|협상|인수|자사주|유상증자|사임|이탈|이직|이견|구조조정|감축|계약|수주|주문|납품|임대|독점 공급|배당|공개 행사|유출|의혹|폭로|이상 신호|수치 이상|출입 통제|해지|무산/;
+/** 회사가 아니라 당국이나 다른 단체가 낸 소식. 제목 첫머리의 기관이 출처가 된다 */
+const AGENCY = /^(NSEC|연합의회 군사위|연합의회|연합 [가-힣 ]*?(?:청|원|위원회|연금)|행성봉쇄기구|블레이드 러너 부서|감독신탁)(?=[,은는이가 ])/;
+/** 회사가 스스로 공시할 일이 아닌 소식 (습격·시위·폭로·소송 제기 따위). 공식 공시로 내지 않는다 */
+const NOT_OWN = /습격|기습|점거|위협|침입|격추|시위|청원|집회|폭로|증언|논란|의혹|도난|탈주|탈출|목격담|경보|급등|병해|확산|문건|공매도 보고서|분할 상장 요구|이견|충돌|불참|강행|설$|보도$|우려$|요구$|소송$|논의$|예산 동결|"$|사고 보도/;
+/** 본문에 회사 쪽 말이나 발표가 실린 기사. 누가 나서서 말한 일은 소문이 아니다 */
+const ON_RECORD = /"\s*(?:이?라)?고 |(?:밝혔|말했|발표했|설명했|해명했|공시했)다/;
+
+/** 기사 내용에 맞는 확인 정도와 출처 */
+export function labelFor(headline: string, home: string, rolled: NewsItem['certainty'], rng: Rng, body = ''): { certainty: NewsItem['certainty']; source: string } {
+  const agency = headline.match(AGENCY)?.[1];
+  if (agency) return { certainty: '공식', source: agency };
+  let certainty = rolled;
+  if (certainty === '루머' && (!RUMORABLE.test(headline) || /발표$/.test(headline) || ON_RECORD.test(body))) certainty = '보도';
+  if (certainty === '공식' && NOT_OWN.test(headline)) certainty = '보도';
+  return { certainty, source: mediaFor(home, certainty, rng) };
+}
+
+/** 같은 종류의 일반 기사가 여러 회사에서 잇따라 나오지 않게 하는 간격 */
+const SAME_KIND = 6 * DAY;
+
 function companyNews(ctx: NewsContext, rng: Rng, time: number) {
-  const i = rng.int(0, N - 1);
+  const { state } = ctx;
+  let i = rng.int(0, N - 1);
+  // 이야기가 이미 둘 이상 진행 중인 회사에는 새 일을 벌이지 않는다
+  for (let k = 0; k < 4 && openStories(state, COMPANIES[i].ticker) >= 2; k++) i = rng.int(0, N - 1);
   const c = COMPANIES[i];
   const pool = poolOf(c.ticker);
-  const tpl = pickFresh(ctx.state, rng, young(ctx.state, c.ticker, rng.chance(pool.pPos) ? pool.pos : pool.neg), (t) => `${c.ticker}|${t.h}`, time, FRESH_COMPANY);
-  const certainty = rng.weighted<NewsItem['certainty']>(['공식', '보도', '루머'], [0.3, 0.45, 0.25]);
+  const seen = (state.recentHeads ??= {});
+  const busy = eventsBetween(time - 15 * DAY, time + 40 * DAY).some((e) => e.kind === 'hearing' && e.tickers[0] === c.ticker);
+  const list = young(state, c.ticker, rng.chance(pool.pPos) ? pool.pos : pool.neg).filter(
+    (t) => !(time - (seen[`*|${t.h}`] ?? -Infinity) < SAME_KIND) && !(busy && t.h.includes('청문회')) && !state.stories?.some((s) => s.ticker === c.ticker && s.key === scriptFor('company', t.h)?.key),
+  );
+  if (!list.length) return;
+  const tpl = pickFresh(state, rng, list, (t) => `${c.ticker}|${t.h}`, time, FRESH_COMPANY);
+  if (GENERIC_COMPANY.includes(tpl)) seen[`*|${tpl.h}`] = time;
+  const rolled = rng.weighted<NewsItem['certainty']>(['공식', '보도', '루머'], [0.3, 0.45, 0.25]);
   // 종목 고유 변동성에 맞춰 크기를 조절한다 (대형주는 작게, 소형주는 크게)
   const scale = 0.5 * Math.min(1.6, Math.max(0.5, c.idio / 0.28));
   // 가끔 대형 재료: 같은 종류의 기사라도 내용이 크면 주가가 훨씬 크게 움직인다
   const big = rng.chance(0.06) ? rng.range(2, 3.5) : 1;
   const A = (tpl.sign * rng.range(tpl.mag[0], tpl.mag[1]) * scale * big) / 100;
-  const headline = fill(tpl.h, i, rng);
-  const body = fill(tpl.b, i, rng);
-  emit(ctx, {
+  const vars = storyVars(state, c.ticker, rng);
+  const slots = { ...companyVars(c.ticker), ...vars };
+  const headline = fillLine(tpl.h, slots, rng)!;
+  const body = fillLine(tpl.b, slots, rng)!;
+  const { certainty, source } = labelFor(headline, c.home, rolled, rng, body);
+  const item = emit(ctx, {
     time,
     category: 'company',
-    source: mediaFor(c.home, certainty, rng),
+    source,
     headline: certainty === '루머' ? `[루머] ${headline}` : headline,
     body,
     certainty,
@@ -273,14 +293,7 @@ function companyNews(ctx: NewsContext, rng: Rng, time: number) {
     // 테마 태그는 큰 기사만, 약하게 (자주 나오는 개별 기사가 시장 전체를 한쪽으로 끌지 않게)
     tags: Math.abs(A) >= 0.025 ? tpl.tags?.map((tag) => ({ tag, I: Math.abs(A) * 0.1 })) : undefined,
   });
-  if (certainty === '루머') {
-    const roll = rng.next();
-    if (roll < 0.4) {
-      ctx.state.schedule.followUps.push({ time: time + rng.range(2 * HOUR, 48 * HOUR), kind: 'deny', ticker: c.ticker, headline, A: -0.8 * A });
-    } else if (roll < 0.6) {
-      ctx.state.schedule.followUps.push({ time: time + rng.range(3 * HOUR, 72 * HOUR), kind: 'confirm', ticker: c.ticker, headline, A: 0.4 * A });
-    }
-  }
+  openStory(state, item, { scope: 'company', head: tpl.h, ticker: c.ticker, size: 0.6 * Math.min(0.08, Math.abs(A)), vars, rumor: certainty === '루머' ? A : undefined });
 }
 
 function sectorNews(ctx: NewsContext, rng: Rng, time: number) {
@@ -288,7 +301,7 @@ function sectorNews(ctx: NewsContext, rng: Rng, time: number) {
   const members = COMPANIES.filter((c) => c.sector === tpl.sector || c.sector2 === tpl.sector);
   const direct: Record<string, number> = {};
   for (const c of members) direct[c.ticker] = (0.7 * tpl.sign * rng.range(tpl.mag[0], tpl.mag[1])) / 100;
-  emit(ctx, {
+  const item = emit(ctx, {
     time,
     category: 'sector',
     source: tpl.sector === 'DEF' || tpl.sector === 'SPC' ? '연합 관보' : rng.pick(['연합 관보', '브리지스 카이랄 속보']),
@@ -299,6 +312,7 @@ function sectorNews(ctx: NewsContext, rng: Rng, time: number) {
     industry: true,
     tags: tpl.tags?.map((tag) => ({ tag, I: 0.006 })),
   });
+  openStory(ctx.state, item, { scope: 'sector', head: tpl.h, sector: tpl.sector, size: (0.35 * (tpl.mag[0] + tpl.mag[1])) / 200, vars: storyVars(ctx.state, undefined, rng) });
 }
 
 function macroNews(ctx: NewsContext, rng: Rng, time: number) {
@@ -338,7 +352,7 @@ const COMMODITY_RANDOM: { h: string; b: string; vib?: [number, number]; uno?: [n
 
 function commodityNews(ctx: NewsContext, rng: Rng, time: number) {
   const tpl = pickFresh(ctx.state, rng, COMMODITY_RANDOM, (t) => t.h, time, FRESH_OTHER);
-  emit(ctx, {
+  const item = emit(ctx, {
     time,
     category: 'commodity',
     source: tpl.src,
@@ -348,6 +362,8 @@ function commodityNews(ctx: NewsContext, rng: Rng, time: number) {
     vib: tpl.vib ? (0.75 * rng.range(tpl.vib[0], tpl.vib[1])) / 100 : undefined,
     uno: tpl.uno ? (0.75 * rng.range(tpl.uno[0], tpl.uno[1])) / 100 : undefined,
   });
+  const range = (tpl.vib ?? tpl.uno)!;
+  openStory(ctx.state, item, { scope: tpl.vib ? 'vib' : 'uno', head: tpl.h, size: (0.45 * Math.abs(range[0] + range[1])) / 200, vars: storyVars(ctx.state, undefined, rng) });
 }
 
 // ── 일정 사건 ──
@@ -427,17 +443,18 @@ function wakanda(ctx: NewsContext, rng: Rng, t0: number, t1: number) {
     const c = sch.wakandaConsensus;
     const pre = (-c / VIB_EPS) * 0.12;
     sch.wakandaPrePriced += pre;
+    const tale = rng.pick([
+      ['슈리 여왕, 수출청 회의 앞두고 "균형"을 언급', '왕궁 행사에서 비브라늄 수출을 묻는 말에 "와칸다와 세계 사이의 균형을 보고 있다"고 답했다.'],
+      ['와칸다 국부펀드, VIB 선물 포지션 조정설', '국부펀드가 회의 전에 선물 보유량을 줄였다는 이야기다. 펀드 측은 확인해 주지 않았다.'],
+      ['수출청 회의 앞두고 VB 선물 거래량 급증', '회의 결과를 기다리는 주문이 몰리면서 하루 거래량이 평소 수준을 크게 넘었다.'],
+      ['와칸다 왕실 내부 의견 엇갈린다는 보도', '쿼터를 두고 왕실 자문단과 수출청의 생각이 다르다는 내용이다. 수출청은 논평하지 않았다.'],
+    ]);
     emit(ctx, {
       time: t0 + rng.int(0, 299) * 1000,
       category: 'commodity',
-      source: rng.pick(['소문 게시판', '외곽 성계 방송', '비브라늄 수출청 성명']),
-      headline: rng.pick([
-        '슈리 여왕, 수출청 회의 앞두고 "균형"을 언급',
-        '와칸다 국부펀드, VIB 선물 포지션 조정설',
-        '수출청 회의 앞두고 VB 선물 거래량 급증',
-        '와칸다 왕실 내부 의견 엇갈린다는 보도',
-      ]),
-      body: '수출청은 회의 직후 결정 내용을 성명으로 발표한다. 지난 분기에는 쿼터를 그대로 유지했다.',
+      source: rng.pick(['소문 게시판', '외곽 성계 방송']),
+      headline: tale[0],
+      body: tale[1],
       certainty: '루머',
       vib: pre + rng.range(-0.01, 0.01),
       kernel: { J: 0.4, tau: 2 * DAY, R: 0, tauR: DAY },
@@ -525,10 +542,13 @@ function cargo(ctx: NewsContext, rng: Rng, t0: number, t1: number) {
   const sch = ctx.state.schedule;
   if (!(sch.nextCargo >= t0 && sch.nextCargo < t1)) return;
   const t = sch.nextCargo;
+  // 같은 화물선의 지연·도착·사고 기사는 한 이야기로 묶는다
+  const story = `cargo:${sch.cargoSeq}`;
+  let item: NewsItem;
   const roll = rng.next();
   const no = `${sch.cargoSeq}호`;
   if (roll < 0.05) {
-    emit(ctx, {
+    item = emit(ctx, {
       time: t,
       category: 'commodity',
       source: '외곽 성계 방송',
@@ -544,7 +564,7 @@ function cargo(ctx: NewsContext, rng: Rng, t0: number, t1: number) {
     sch.nextCargo = t + rng.range(36, 44) * DAY;
   } else if (roll < 0.2) {
     const delay = rng.range(3, 7) * DAY;
-    emit(ctx, {
+    item = emit(ctx, {
       time: t,
       category: 'commodity',
       source: '브리지스 카이랄 속보',
@@ -555,7 +575,7 @@ function cargo(ctx: NewsContext, rng: Rng, t0: number, t1: number) {
     });
     sch.nextCargo = t + delay;
   } else {
-    emit(ctx, {
+    item = emit(ctx, {
       time: t,
       category: 'commodity',
       source: '브리지스 카이랄 속보',
@@ -568,28 +588,11 @@ function cargo(ctx: NewsContext, rng: Rng, t0: number, t1: number) {
     sch.cargoSeq++;
     sch.nextCargo = t + rng.range(36, 44) * DAY;
   }
+  item.story = { id: story, n: roll < 0.05 ? 1 : 0 };
 }
 
-function followUps(ctx: NewsContext, t0: number, t1: number) {
-  const sch = ctx.state.schedule;
-  const due = sch.followUps.filter((f) => f.time >= t0 && f.time < t1);
-  if (!due.length) return;
-  sch.followUps = sch.followUps.filter((f) => !(f.time >= t0 && f.time < t1));
-  for (const f of due) {
-    const i = TICKER_INDEX[f.ticker];
-    const c = COMPANIES[i];
-    emit(ctx, {
-      time: f.time,
-      category: 'company',
-      source: 'NACSQ 공시',
-      headline: f.kind === 'deny' ? `${shortName(c.ticker, c.name)}, "${f.headline.slice(0, 24)}…" 보도 부인` : `${shortName(c.ticker, c.name)}, "${f.headline.slice(0, 24)}…" 보도 사실 확인`,
-      body: f.kind === 'deny' ? '회사는 "사실무근"이라는 입장을 냈다. 관련 보도를 낸 매체는 후속 확인 중이라고 밝혔다.' : '회사가 공시로 사실을 확인했다.',
-      certainty: '공식',
-      direct: { [f.ticker]: f.A },
-      kernel: f.kind === 'deny' ? { J: 0.7, tau: HOUR, R: 0, tauR: DAY } : undefined,
-    });
-  }
-}
+/** 하루에 새로 시작하는 기업 기사 수. 여기에 후속기사(stories/)가 두세 건씩 붙는다 */
+const NEW_COMPANY = 4.5;
 
 /** 한 바의 일상 뉴스 */
 export function generateBarNews(ctx: NewsContext): void {
@@ -604,7 +607,7 @@ export function generateBarNews(ctx: NewsContext): void {
   const at = () => t0 + rng.int(0, 299) * 1000;
   if (bar % BARS_PER_DAY === 0) pruneRecentHeads(state, t0);
 
-  const nCompany = rng.poisson((8 / BARS_PER_DAY) * w);
+  const nCompany = rng.poisson((NEW_COMPANY / BARS_PER_DAY) * w);
   for (let k = 0; k < nCompany; k++) companyNews(ctx, rng, at());
   if (rng.chance((1.5 / BARS_PER_DAY) * w)) sectorNews(ctx, rng, at());
   if (!weekend && rng.chance((0.7 / BARS_PER_DAY) * w)) macroNews(ctx, rng, at());
@@ -613,7 +616,7 @@ export function generateBarNews(ctx: NewsContext): void {
   wakanda(ctx, rng, t0, t1);
   rdaGuidance(ctx, rng, t0, t1);
   cargo(ctx, rng, t0, t1);
-  followUps(ctx, t0, t1);
+  processStories(ctx);
   processScheduled(ctx, t0, t1);
   if (state.futures) processFuturesNews(ctx, t0);
   stepPresident(ctx);

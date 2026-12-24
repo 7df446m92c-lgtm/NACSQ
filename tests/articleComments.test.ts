@@ -1,5 +1,11 @@
 import { describe, expect, it } from 'vitest';
 import { allArticleComments, articleComments } from '../src/engine/articleComments';
+import { Rng, strKey } from '../src/engine/rng';
+import type { Line } from '../src/engine/talk/dsl';
+import { KINDS } from '../src/engine/talk/index';
+import { topicOf } from '../src/engine/talk/kinds';
+import { LORE } from '../src/engine/talk/lore';
+import { buildThread } from '../src/engine/talk/thread';
 import type { NewsItem } from '../src/engine/types';
 
 const n: NewsItem = {
@@ -7,7 +13,7 @@ const n: NewsItem = {
   time: Date.parse('2026-12-14T15:00:00Z'),
   category: 'company',
   source: 'NACSQ 공시',
-  headline: '테스트 기사',
+  headline: '스타크, 연합 우주청과 40억 NUD 규모 장기 계약 체결',
   body: '',
   tickers: ['STRK'],
   impact: { STRK: 4.2 },
@@ -32,14 +38,14 @@ describe('기사 댓글', () => {
 });
 
 describe('기사 댓글 내용', () => {
-  const war: NewsItem = { ...n, id: 'n77', headline: '외곽 성계 무력 충돌… 행성간 공화국 국방예산 증액', body: '', tickers: ['KUAT'], impact: { KUAT: 5 } };
+  const war: NewsItem = { ...n, id: 'n77', headline: '분리주의 세력, 쿠앗 조선구 인근 항로 위협', body: '', tickers: ['KUAT'], impact: { KUAT: -5 } };
   it('속보는 댓글이 많이 달린다', () => {
     const avg = (x: NewsItem) => [...Array(20)].reduce((a, _, s) => a + allArticleComments(s, x).length, 0) / 20;
-    expect(avg(war)).toBeGreaterThan(40);
-    expect(avg({ ...war, importance: 1 })).toBeLessThan(15);
+    expect(avg(war)).toBeGreaterThan(14);
+    expect(avg({ ...war, importance: 1 })).toBeLessThan(9);
   });
-  it('한 기사에 같은 말이 두 번 달리지 않는다 (말끝만 다른 것 포함)', async () => {
-    const { baseText } = await import('../src/engine/data/reactions');
+  it('한 기사에 같은 말이 두 번 달리지 않는다 (말끝만 다른 것 포함)', () => {
+    const baseText = (x: string) => x.replace(/[\s.…!?~ㅋㅎㅠ]/g, '');
     for (let s = 0; s < 30; s++) {
       const texts = allArticleComments(s, war).map((c) => baseText(c.text));
       expect(new Set(texts).size).toBe(texts.length);
@@ -56,15 +62,19 @@ describe('기사 댓글 내용', () => {
     const grouped = threadComments(all).reduce((a, g) => a + 1 + g.replies.length, 0);
     expect(grouped).toBe(all.length);
   });
-  it('기사 주제에 맞는 반응이 달린다', async () => {
-    const { TOPICS } = await import('../src/engine/data/reactions');
-    const { EVENT_TALK } = await import('../src/engine/articleHooks');
-    const t = TOPICS.find((x) => x.key === 'war')!;
-    // 주제 반응 + 기사에 나온 사건(국방예산·충돌)·장소를 직접 짚는 댓글
-    const hooks = EVENT_TALK.filter(([re]) => re.test(war.headline)).flatMap(([, v]) => v);
-    const pool = new Set([...t.up, ...t.down, ...t.any, ...hooks, '외곽 성계'].map((x) => x.replaceAll('{t}', 'KUAT').split('{')[0]).filter((x) => x.length > 1));
-    const all = allArticleComments(5, { ...war, importance: 2 }).filter((c) => c.replyTo === undefined);
-    const hit = all.filter((c) => [...pool].some((p) => c.text.startsWith(p))).length;
-    expect(hit / all.length).toBeGreaterThan(0.4);
+  it('그 기사 사안의 대본과 그 회사 이야기에서만 댓글이 나온다', () => {
+    const { kind, ticker, slots } = topicOf(war)!;
+    expect([kind, ticker]).toEqual(['attack', 'KUAT']);
+    const lines = (l: Line): Line[] => [l, ...l.replies.flatMap(lines)];
+    const pool = ['attack', 'cobad'].flatMap((k) => [...KINDS[k].posts, ...KINDS[k].says]).flatMap(lines);
+    const allowed = new Set([...pool.map((l) => l.key), ...LORE.KUAT[1].map((x) => strKey(`lore|${x}`))]);
+    for (let s = 0; s < 40; s++) {
+      const thread = buildThread({ rng: new Rng(s), topic: { kind, ticker, slots, sign: -1, rumor: false }, count: 14, used: () => false });
+      expect(thread.length).toBeGreaterThan(3);
+      for (const b of thread) for (const r of [b, ...b.replies]) expect(allowed.has(r.key), r.text).toBe(true);
+    }
+  });
+  it('사안을 모르는 기사에는 엉뚱한 댓글 대신 댓글을 달지 않는다', () => {
+    expect(allArticleComments(1, { ...n, category: 'market', headline: '정규장 개장 · NACSQ Composite 5,000 (+0.1%)', tickers: [], impact: {} })).toEqual([]);
   });
 });

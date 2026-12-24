@@ -173,7 +173,6 @@ export function createInitialState(seed: number, startTime: number, ctx: StaticC
       wakandaRumors: 0,
       wakandaPrePriced: 0,
       rdaGuidanceAt: nextRdaGuidance(startTime),
-      followUps: [],
     },
     futures: initFutures(seed, startTime, level, 9000, 20000),
     newsSeq: 1,

@@ -172,7 +172,7 @@ describe('어닝콜 전문', () => {
       const mine = news.filter((x) => x.eventId === n.eventId && x.time >= n.time).sort((a, b) => a.time - b.time);
       expect(mine.map((x) => x.eventPhase)).toEqual(['result', 'call', 'call', 'transcript']);
       expect(n.headline).toMatch(/ - RE26 4분기 실적발표$/);
-      expect(newsArticle(state.seed, n).sections!.length).toBeGreaterThanOrEqual(2);
+      expect(newsArticle(n).sections!.length).toBeGreaterThanOrEqual(2);
       for (const x of mine) expect(x.report).toEqual(n.report);
     }
   }, 120_000);
