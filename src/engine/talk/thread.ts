@@ -54,7 +54,7 @@ export function weightedPick<T>(list: readonly T[], w: (x: T) => number, rng: Rn
 
 export interface ThreadInput {
   rng: Rng;
-  topic: Pick<Topic, 'kind' | 'sign' | 'ticker' | 'slots' | 'rumor' | 'sequel'>;
+  topic: Pick<Topic, 'kind' | 'sign' | 'ticker' | 'slots' | 'rumor' | 'sequel' | 'read'>;
   /** 이 글에 달리는 댓글이면 그 글, 기사 댓글이면 비운다 */
   post?: Line;
   /** 같이 쓸 수 있는 사안 (장 분위기 글: 비슷한 장세 대본) */
@@ -132,6 +132,11 @@ export function buildThread(inp: ThreadInput): Branch[] {
   };
   if (!post?.q) {
     if (topic.rumor) side(KINDS.rumor.says, 0.8);
+    // 경쟁사는 어떻게 되나 따져 보는 사람
+    if (topic.read) {
+      side(KINDS[topic.read].says, 0.7);
+      side(KINDS[topic.read].says, 0.35);
+    }
     // 앞 기사를 기억하는 사람이 한마디 한다
     if (topic.sequel) side(KINDS[topic.sign > 0 ? 'sequelgood' : topic.sign < 0 ? 'sequelbad' : 'sequel'].says, 0.5);
     if (!PLAIN.has(topic.kind) && topic.sign !== 0) {

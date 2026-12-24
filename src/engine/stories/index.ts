@@ -98,6 +98,7 @@ export function openStory(state: MarketState, item: NewsItem, o: Opening): void 
   if (!script) return;
   const st: Story = { id: o.id ?? item.id, scope: o.scope, key: script.key, ticker: o.ticker, sector: o.sector, path: [], n: 1, at: 0, t0: item.time, last: item.time, size: o.size, v: o.vars };
   item.story = { id: st.id, n: 0 };
+  st.read = item.read?.k;
   if (o.rumor && !script.open) {
     const rng = Rng.of(state.seed, STREAM_STORY, strKey(st.id));
     st.check = { headline: item.headline.replace(/^\[루머\] /, ''), A: o.rumor, deny: rng.chance(0.45) };
@@ -141,6 +142,8 @@ function checkRumor(ctx: NewsContext, st: Story, script: Script): void {
     certainty: '공식',
     direct: { [st.ticker!]: (deny ? -0.8 : 0.4) * A },
     kernel: deny ? { J: 0.7, tau: HOUR, R: 0, tauR: DAY } : undefined,
+    // 소문에 움직였던 경쟁사도 부인하면 되돌리고 확인되면 더 간다
+    read: { ticker: st.ticker!, prior: st.read, keep: true, of: st.id },
   });
   item.story = { id: st.id, n: st.n, s: Math.sign(deny ? -A : A) as -1 | 0 | 1 };
   if (!deny) plan(ctx.state, { ...st, check: undefined, n: st.n + 1, last: item.time }, script.next, item.time);
@@ -181,6 +184,7 @@ function tell(ctx: NewsContext, st: Story): void {
     direct,
     vib: st.scope === 'vib' ? move : undefined,
     uno: st.scope === 'uno' ? move : undefined,
+    read: c ? { ticker: c.ticker, prior: st.read, kind: beat.kind, sequel: true, of: st.id } : undefined,
   });
   const text = `${headline} ${body}`;
   const people = Object.fromEntries(PEOPLE.filter((k) => st.v[k] && text.includes(st.v[k])).map((k) => [k, st.v[k]]));
@@ -188,7 +192,7 @@ function tell(ctx: NewsContext, st: Story): void {
   // 새로 뽑힌 사람은 다음 기사부터 그 자리의 임원이다
   const hired = beat.h.match(/신임 \{role\}에 \{(new|acting)\}/)?.[1];
   if (hired && c) (state.execs ??= {})[`${c.ticker}|${st.v.role}`] = st.v[hired];
-  plan(state, { ...st, path: [...st.path], n: st.n + 1, last: item.time }, beat.next, item.time);
+  plan(state, { ...st, path: [...st.path], n: st.n + 1, last: item.time, read: item.read?.k ?? st.read }, beat.next, item.time);
 }
 
 /** 이번 바에 나올 후속기사 */

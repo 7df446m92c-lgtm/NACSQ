@@ -13,6 +13,7 @@ import { REVEAL_LABEL, earningsPlan } from './earningsCall';
 import { amount, buildReport, consensusFor, guideKind, quarterKo, recordReport, reportHeadline, reportSummary } from './earningsReport';
 import { ANNUAL_WORD, outlookTone, segEnds } from './earningsScript';
 import { openStory, storyVars } from './stories';
+import { readMacro, watchMacro } from './reading';
 import type { RegimeKind } from './types';
 
 const MAX_LEAD = 21 * HOUR;
@@ -184,6 +185,7 @@ function earningsResult(ctx: NewsContext, ev: CalEvent) {
     heat,
     kernel: { J: 0.8, tau: 25 * 60_000, R: 0, tauR: DAY },
     report: rep,
+    read: { ticker: t },
     eventId: ev.id,
     eventPhase: 'result',
   });
@@ -254,6 +256,7 @@ function earningsCallPart(ctx: NewsContext, ev: CalEvent, part: 'guide' | 'qa') 
     heat,
     kernel: { J: 0.75, tau: 30 * 60_000, R: 0, tauR: DAY },
     report: rep,
+    read: { ticker: t },
     eventId: ev.id,
     eventPhase: 'call',
     flip: part === 'guide' && Math.sign(dirAfter) !== Math.sign(p.A1) && Math.abs(dirAfter) > 0.005 ? (dirAfter > 0 ? 1 : -1) : undefined,
@@ -293,7 +296,9 @@ function macroResult(ctx: NewsContext, ev: CalEvent) {
   const diff = actual - cons;
   const good = info.good * z;
   // 주식 직접 충격은 조금 줄이고, 나머지는 국채 금리를 거쳐 들어간다
-  const base = (0.8 * good * info.sens) / 100;
+  const raw = (0.8 * good * info.sens) / 100;
+  const { own, read } = readMacro(state, info.name, raw, ['jobs', 'retail', 'gdp', 'pmi', 'claims', 'sentiment'].includes(ev.code!), ev.time / 60_000);
+  const base = raw * own;
   // 국채: 지표가 뜨거우면(물가·고용·소비가 예상보다 강하면) 금리가 오른다. 물가는 2년물, 성장은 10년물에 더 크게
   const hotSign = ev.code === 'claims' ? -1 : 1;
   const Y: Record<string, [number, number]> = { cpi: [0.11, 0.07], ppi: [0.04, 0.03], jobs: [0.08, 0.07], retail: [0.04, 0.035], gdp: [0.04, 0.045], claims: [0.025, 0.02], sentiment: [0.01, 0.01] };
@@ -309,7 +314,7 @@ function macroResult(ctx: NewsContext, ev: CalEvent) {
   const h = info.importance === 3 ? 0.5 + 0.35 * Math.min(3, Math.abs(z)) : info.importance === 2 ? 0.25 + 0.2 * Math.min(3, Math.abs(z)) : 0.05;
   for (const c of COMPANIES) heat[c.ticker] = h;
   const tone = Math.abs(z) < 0.5 ? '예상 수준' : good > 0 ? (Math.abs(z) > 1.8 ? '예상 크게 웃돌아' : '예상보다 양호') : Math.abs(z) > 1.8 ? '예상 크게 빗나가' : '예상보다 부진';
-  emit(ctx, {
+  const item = emit(ctx, {
     time: ev.time,
     category: 'macro',
     source: info.src,
@@ -325,6 +330,8 @@ function macroResult(ctx: NewsContext, ev: CalEvent) {
     eventId: ev.id,
     eventPhase: 'result',
   });
+  // 예상 수준의 지표는 해석할 것이 없다
+  if (Math.abs(z) >= 0.5) watchMacro(state, item, read);
 }
 
 function rateResult(ctx: NewsContext, ev: CalEvent) {
@@ -437,6 +444,7 @@ function companyEventResult(ctx: NewsContext, ev: CalEvent) {
     direct: { [t]: A, ...sym },
     fundamental: { [t]: A * 0.5 },
     heat: { [t]: 1.2 + 15 * Math.abs(A) },
+    read: { ticker: t },
     eventId: ev.id,
     eventPhase: 'result',
   });

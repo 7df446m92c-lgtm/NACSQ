@@ -16,7 +16,8 @@ import { bumpCmStress } from './commodityShock';
 import { companyVars, openStories, openStory, processStories, scriptFor, storyVars } from './stories';
 import { eventsBetween } from './events';
 import { fillLine } from './talk/dsl';
-import type { MarketState, NewsItem } from './types';
+import { applyReading, readMacro, readNews, watchMacro } from './reading';
+import type { MarketState, NewsItem, ReadKind } from './types';
 
 export const VIB_TARGET = -1;
 export const UNO_TARGET = -2;
@@ -62,6 +63,8 @@ export interface EmitSpec {
   flip?: 1 | -1;
   /** 신규 상장 기사의 회사 (아직 상장 전일 수 있다) */
   ipo?: string;
+  /** 시장이 해석할 소식: 주인공 회사와, 같은 이야기 앞 기사의 해석 (reading.ts) */
+  read?: { ticker: string; prior?: ReadKind; keep?: boolean; kind?: string; sequel?: boolean; of?: string };
   /** 관련 종목으로 표시하지 않고 넘기는 충격 (티커 → 로그수익률). 상장 소식에 경쟁·협력사가 반응할 때 */
   ripple?: Record<string, number>;
 }
@@ -76,16 +79,23 @@ export function addHeat(state: MarketState, i: number, h: number): void {
   s.volHeat = Math.min(12, (s.volHeat ?? 0) + h);
 }
 
+/** 경쟁사 반응은 두세 시간에 다 들어가고, 고객이 정말 옮겨 갔는지 확인되는 몇 주에 걸쳐 되돌아간다 (한 회사가 끝없이 밀리지 않게) */
+export const RIVAL_KERNEL = { J: 0.5, tau: 2 * HOUR, R: 1, tauR: 12 * DAY };
+
 /** 뉴스를 만들고 6채널로 퍼뜨려 가격 충격(impulse)을 쌓는다. */
 export function emit(ctx: NewsContext, spec: EmitSpec): NewsItem {
   const { state } = ctx;
+  const reading = spec.read ? readNews(state, { ...spec, ...spec.read, A: spec.direct?.[spec.read.ticker] ?? 0 }) : undefined;
+  if (reading) spec = { ...spec, direct: { ...spec.direct, [spec.read!.ticker]: spec.direct![spec.read!.ticker] * reading.own }, kernel: reading.kernel ?? spec.kernel };
   const direct = new Map<number, number>();
   for (const [t, A] of Object.entries(spec.direct ?? {})) direct.set(idx(t), A);
-  const spreads = direct.size || spec.tags?.length ? propagate(direct, { industry: spec.industry, tags: spec.tags }) : [];
+  const spreads = direct.size || spec.tags?.length ? propagate(direct, { industry: spec.industry, tags: spec.tags, read: !!reading }) : [];
+  // 경쟁사 반응. 공급망처럼 천천히 번지지 않고 소식이 나온 날 대부분 들어간다
+  for (const [t, A] of reading?.rivals ?? []) spreads.push({ stock: idx(t), A, channel: 'R' });
   const impact: Record<string, number> = {};
   const sum: Record<string, number> = {};
   for (const s of spreads) {
-    const k = { ...kernelFor(s.channel, spec.certainty), ...(s.channel === 'D' ? spec.kernel : {}) };
+    const k = { ...kernelFor(s.channel, spec.certainty), ...(s.channel === 'D' ? spec.kernel : s.channel === 'R' && reading ? RIVAL_KERNEL : {}) };
     state.impulses.push({ target: s.stock, A: s.A, J: k.J, tau: k.tau, R: k.R, tauR: k.tauR, t0: spec.time });
     const t = COMPANIES[s.stock].ticker;
     sum[t] = (sum[t] ?? 0) + s.A;
@@ -144,6 +154,7 @@ export function emit(ctx: NewsContext, spec: EmitSpec): NewsItem {
     ...(spec.flip ? { flip: spec.flip } : {}),
     ...(spec.ipo ? { ipo: spec.ipo } : {}),
   };
+  if (reading) applyReading(state, reading, item);
   ctx.items.push(item);
   return item;
 }
@@ -290,6 +301,7 @@ function companyNews(ctx: NewsContext, rng: Rng, time: number) {
     importance: Math.abs(A) > 0.1 ? 3 : Math.abs(A) > 0.05 ? 2 : 1,
     direct: { [c.ticker]: A },
     industry: tpl.industry,
+    read: { ticker: c.ticker },
     // 테마 태그는 큰 기사만, 약하게 (자주 나오는 개별 기사가 시장 전체를 한쪽으로 끌지 않게)
     tags: Math.abs(A) >= 0.025 ? tpl.tags?.map((tag) => ({ tag, I: Math.abs(A) * 0.1 })) : undefined,
   });
@@ -318,8 +330,9 @@ function sectorNews(ctx: NewsContext, rng: Rng, time: number) {
 function macroNews(ctx: NewsContext, rng: Rng, time: number) {
   const tpl = pickFresh(ctx.state, rng, MACRO_NEWS, (t) => t.h, time, FRESH_OTHER);
   const direct: Record<string, number> = {};
-  for (const c of COMPANIES) direct[c.ticker] = (0.5 * tpl.market / 100) * c.beta * rng.range(0.7, 1.3);
-  emit(ctx, {
+  const { own, read } = readMacro(ctx.state, tpl.h, tpl.market, /고용|구매관리자|성장률/.test(tpl.h), ctx.bar);
+  for (const c of COMPANIES) direct[c.ticker] = own * (0.5 * tpl.market / 100) * c.beta * rng.range(0.7, 1.3);
+  const item = emit(ctx, {
     time,
     category: 'macro',
     source: '연합 관보',
@@ -330,6 +343,7 @@ function macroNews(ctx: NewsContext, rng: Rng, time: number) {
     direct,
     tags: tpl.tags?.map((tag) => ({ tag, I: 0.005 })),
   });
+  watchMacro(ctx.state, item, read);
 }
 
 const COMMODITY_RANDOM: { h: string; b: string; vib?: [number, number]; uno?: [number, number]; src: string }[] = [

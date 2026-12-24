@@ -13,9 +13,9 @@ export function issueScore(n: NewsItem, now: number): number {
   return w * cert * (1 + Math.min(4, n.tickers.length) * 0.25 + Math.min(6, impact) * 0.35) * Math.exp(-age / 3);
 }
 
-/** 이슈 순위에 오를 수 있는 기사: 최근 24시간, 알림과 장 시작·마감 같은 일상 시황은 뺀다 */
+/** 이슈 순위에 오를 수 있는 기사: 최근 24시간, 알림과 장 시작·마감 같은 일상 시황은 뺀다 (뉴스 해석 시황은 넣는다) */
 export function isIssue(n: NewsItem, now: number): boolean {
-  return n.category !== 'system' && !(n.category === 'market' && n.importance < 3) && n.time <= now && now - n.time < 24 * HOUR;
+  return n.category !== 'system' && !(n.category === 'market' && n.importance < 3 && !n.read) && n.time <= now && now - n.time < 24 * HOUR;
 }
 
 export function rankIssues(news: NewsItem[], now: number, limit = 10): NewsItem[] {
