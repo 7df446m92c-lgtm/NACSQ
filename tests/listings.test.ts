@@ -69,8 +69,8 @@ describe('상장 진행', () => {
     const stages = mine.map((n) => n.eventId!.split('-').pop());
     for (const k of STAGES.slice(0, STAGES.indexOf('close') + 1)) if (k !== 'quote') expect(stages.filter((x) => x === k).length, k).toBe(1);
     for (const n of mine) {
-      const a = newsArticle(s.seed, n);
-      for (const p of [n.body, ...a.paragraphs, ...a.points, a.quote?.text ?? '']) expect(MARKET_TALK.test(p), p).toBe(false);
+      const a = newsArticle(n);
+      for (const p of [n.body, ...a.paragraphs, a.quote?.text ?? '']) expect(MARKET_TALK.test(p), p).toBe(false);
     }
     const v = ipoViews(s, T.close + 1000)[0];
     expect(v.status).toBe('listed');

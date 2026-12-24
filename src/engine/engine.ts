@@ -323,7 +323,7 @@ export interface NewsPage {
  * 시장 계산 방식(sim·news·arcs 등)을 바꿔 과거가 달라지면 version을 올린다. 그러면 모든 기기가 시작 시각부터 새로 계산한다.
  */
 export const WORLD = {
-  version: 11,
+  version: 12,
   seed: 20261215,
   /** 이 거래일(미국 동부 날짜) 정규장 마감에서 세계가 시작된다 (한국 시각 2026-12-15 06:00) */
   startDay: '2026-12-14',
@@ -492,7 +492,7 @@ export class Engine {
       const res = simulateBar(this.state, this.ctx, b, {
         light,
         community: b >= communityFrom,
-        recentNews: this.news.slice(0, 30),
+        recentNews: b >= communityFrom ? this.recentNews(b * BAR_MS) : [],
         tenYearReturn: this.tenYearReturn,
       });
       this.onBarStart(res);
@@ -507,6 +507,16 @@ export class Engine {
     if (before) this.away = this.buildAway(before, now, lightBars);
     this.release(now);
     this.publishBriefs(now);
+  }
+
+  /** t 이전 24시간 기사. 밀린 바를 따라잡는 동안에는 새 기사가 아직 pendingNews에 있다 (this.news는 최신이 앞) */
+  private recentNews(t: number): NewsItem[] {
+    const out = this.pendingNews.filter((n) => n.time >= t - DAY);
+    for (const n of this.news) {
+      if (n.time < t - DAY) break;
+      out.push(n);
+    }
+    return out;
   }
 
   /** 발행 시각이 지난 리포트 날짜들 (최신 먼저) */

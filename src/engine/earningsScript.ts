@@ -3,7 +3,7 @@
 // 숫자는 전부 발표한 실적(EarnReport)에서 가져와 기사와 어긋나지 않는다. (시드, 일정, 발표 숫자)로 정해지는 순수 함수.
 
 import { listingTable } from './listings';
-import { CEOS } from './data/communityTalk';
+import { CEOS } from './data/ceos';
 import { ALL_COMPANIES, ALL_INDEX } from './data/companies';
 import { EARN_INFO } from './data/earningsData';
 import { EARN_STYLE, type GrowthReturn } from './data/earningsStyle';

@@ -177,6 +177,14 @@ export function intradayShape(minute: number, sessionMin: number): number {
   return w[Math.min(bars - 1, Math.max(0, Math.floor(minute / 5)))];
 }
 
+/** 급등락 기사 본문: 같은 방향의 회사 소식이 하루 안에 있었으면 그 소식, 지수도 함께 움직였으면 시장 전반, 아니면 재료 없음 */
+function moveBody(s: MarketState['stocks'][number], chg: number, idxChg: number, now: number): string {
+  const dir = chg > 0 ? 1 : -1;
+  if (s.lastCause && s.lastCause.dir === dir && now - s.lastCause.time < 24 * 60 * MIN) return `앞서 "${s.lastCause.headline.replace('[루머] ', '')}" ${s.lastCause.headline.startsWith('[루머]') ? '소문이 돌았다' : '소식이 나왔다'}.`;
+  if (idxChg * dir > 0.012) return `NACSQ Composite도 ${pct(idxChg)} 움직이며 시장 전반이 같은 방향으로 흘렀다.`;
+  return '뚜렷한 재료 없이 수급으로 움직였다.';
+}
+
 export function simulateBar(state: MarketState, ctx: StaticCtx, bar: number, opts: SimOptions = {}): BarResult {
   if (bar !== state.bar) throw new Error(`bar mismatch: state at ${state.bar}, asked ${bar}`);
   const seed = state.seed;
@@ -576,13 +584,14 @@ export function simulateBar(state: MarketState, ctx: StaticCtx, bar: number, opt
       const signed = chg >= 0 ? lvl : -lvl;
       if (lvl > 0 && (Math.abs(signed) > Math.abs(s.moveFlag) || Math.sign(signed) !== Math.sign(s.moveFlag))) {
         s.moveFlag = signed;
+        const idxChg = state.index.prevClose > 0 ? state.index.level / state.index.prevClose - 1 : 0;
         const c = COMPANIES[i];
         emit(nctx, {
           time: t1 - 1000,
           category: 'market',
           source: 'NACSQ 시황',
           headline: `${shortName(c.ticker, c.name)}(${c.ticker}) ${pct(chg)} ${chg > 0 ? '급등' : '급락'}`,
-          body: s.lastHeadline ? `최근 재료: "${s.lastHeadline}"` : '뚜렷한 재료 없이 수급으로 움직였다.',
+          body: moveBody(s, chg, idxChg, t1),
           certainty: '공식',
           importance: lvl >= 2 ? 2 : 1,
         });
@@ -604,13 +613,9 @@ export function simulateBar(state: MarketState, ctx: StaticCtx, bar: number, opt
   // ── J. NUX Space ──
   let posts: Post[] = [];
   if (opts.community) {
-    // 최근 3시간 기사 (시황 기사는 빼되 옵션 만기·선물 기사는 토론거리라 넣는다)
+    // 최근 24시간 기사. 메인 화면 "실시간 이슈"와 같은 순위로 글감을 고른다
     const seenIds = new Set<string>();
-    const recent = [...(opts.recentNews ?? []), ...items].filter((n) => {
-      if (seenIds.has(n.id)) return false;
-      seenIds.add(n.id);
-      return n.time > t0 - 3 * 60 * MIN && n.time <= t1 && (n.category !== 'market' || /동시 만기|옵션 만기|콜옵션|풋옵션|감마|단일가|롤오버/.test(n.headline));
-    });
+    const recent = [...(opts.recentNews ?? []), ...items].filter((n) => !seenIds.has(n.id) && !!seenIds.add(n.id) && n.time > t0 - 24 * 60 * MIN);
     posts = generatePosts({ state, bar, t0, session, recentNews: recent, activity });
   }
 

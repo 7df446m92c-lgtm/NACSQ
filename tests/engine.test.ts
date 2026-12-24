@@ -97,11 +97,13 @@ describe('엔진', () => {
       posts += s.posts.length;
     }
     expect(news).toBeGreaterThan(2);
-    expect(posts).toBeGreaterThan(60);
+    expect(posts).toBeGreaterThan(2);
+    // 글 수보다 글마다 이어지는 댓글이 중요하다
+    expect(e.posts.reduce((a, p) => a + p.comments.length, 0) / e.posts.length).toBeGreaterThan(3);
     const sample = e.posts.slice(0, 5).map((p) => `[${p.tag}] ${p.author}: ${p.text}`);
     console.log(sample.join('\n'));
     // 댓글: 한 글 안에서 같은 말이 없고, 손절 인증에 축하 같은 엇갈린 댓글이 없다
-    const { baseText } = await import('../src/engine/data/reactions');
+    const baseText = (s: string) => s.replace(/[\s.…!?~ㅋㅎㅠ]/g, '');
     for (const p of e.posts) {
       const b = p.comments.map((c) => baseText(c.text));
       expect(new Set(b).size).toBe(b.length);
@@ -114,6 +116,18 @@ describe('엔진', () => {
 });
 
 describe('기사·글 보관', () => {
+  it('켜 두었든 나중에 열었든 같은 시각의 게시판은 같다', async () => {
+    const t0 = Date.parse('2026-12-17T14:00:00Z');
+    const t1 = t0 + 3 * 3600_000;
+    const live = await Engine.open(new MemoryKV(), { now: t0 });
+    for (let t = t0; t <= t1; t += 30_000) live.tick(t);
+    const late = await Engine.open(new MemoryKV(), { now: t1 });
+    late.tick(t1);
+    const board = (e: Engine) => e.posts.filter((p) => !p.best).map((p) => [p.id, p.text, p.comments.length]);
+    expect(board(live).length).toBeGreaterThan(20);
+    expect(board(live)).toEqual(board(late));
+  }, 60_000);
+
   it('다시 열어도 이전 기사와 글이 남는다', async () => {
     const kv = new MemoryKV();
     const t0 = Date.parse('2026-12-10T15:00:00Z');
@@ -147,7 +161,7 @@ describe('기사·글 보관', () => {
     // 오늘 게시판은 시작부터 채워져 있다 (2시간치만이 아니라)
     const today = e2.posts.filter((p) => p.time >= start);
     expect(Math.min(...today.map((p) => p.time)) - start).toBeLessThan(3 * 3600_000);
-    expect(today.length).toBeGreaterThan(200);
+    expect(today.length).toBeGreaterThan(25);
   }, 120_000);
 });
 

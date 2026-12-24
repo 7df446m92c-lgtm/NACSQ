@@ -1,12 +1,18 @@
 // 커뮤니티 글 카드 (토스증권 커뮤니티처럼: 닉네임 + 배지, 보유 수익률, 본문, 좋아요·댓글)
 import { useState } from 'react';
 import { COMPANIES, TICKER_INDEX } from '../../engine/data/companies';
-import type { Post } from '../../engine/types';
+import { commentsBy, likesBy } from '../../engine/community';
+import type { Comment, NewsItem, Post } from '../../engine/types';
 import { ago, pp, price, tone } from '../format';
 import { Avatar } from './Avatar';
+import { useOpenNews } from './NewsDetail';
 
-export function PostCard({ p, now, open, filter, compact }: { p: Post; now: number; open?: (t: string) => void; filter?: (t: string) => void; compact?: boolean }) {
+export function PostCard({ p, now, open, filter, compact, news }: { p: Post; now: number; open?: (t: string) => void; filter?: (t: string) => void; compact?: boolean; /** 이 글이 얘기하는 기사 (있으면 눌러서 연다) */ news?: NewsItem }) {
   const [expanded, setExpanded] = useState(false);
+  const openNews = useOpenNews();
+  // 댓글은 달린 시각이 지난 것만 보인다
+  const comments = commentsBy(p, now);
+  const best = [...comments].filter((c) => c.replyTo === undefined).sort((a, b) => (b.likes ?? 0) - (a.likes ?? 0))[0];
   const long = p.text.length > 120;
   const text = long && !expanded ? p.text.slice(0, 120) + '…' : p.text;
   const name = p.ticker ? COMPANIES[TICKER_INDEX[p.ticker]]?.name : undefined;
@@ -34,6 +40,12 @@ export function PostCard({ p, now, open, filter, compact }: { p: Post; now: numb
       <p className="pc-text" onClick={() => long && setExpanded(!expanded)}>
         {text}
       </p>
+      {p.news && (
+        <button className="pc-news small" disabled={!news} onClick={() => news && openNews(news)}>
+          <i>뉴스</i>
+          <span>{p.news.headline}</span>
+        </button>
+      )}
       {p.proof && <Proof p={p} name={name ?? p.ticker ?? ''} />}
       {p.ticker && !compact && !p.proof && (
         <button className="pc-stock" onClick={() => (filter ? filter(p.ticker!) : open?.(p.ticker!))}>
@@ -41,25 +53,41 @@ export function PostCard({ p, now, open, filter, compact }: { p: Post; now: numb
         </button>
       )}
       <footer className="pc-foot small">
-        <span>♡ {p.up}</span>
-        <button onClick={() => setExpanded(!expanded)}>💬 {p.comments.length}</button>
+        <span>♡ {likesBy(p, now)}</span>
+        <button onClick={() => setExpanded(!expanded)}>💬 {comments.length}</button>
         {p.ticker && open && !compact && (
           <button className="right" onClick={() => open(p.ticker!)}>
             종목 보기 →
           </button>
         )}
       </footer>
-      {expanded && p.comments.length > 0 && (
-        <ul className="pc-comments small">
-          {p.comments.map((c, k) => (
-            <li key={k}>
-              <Avatar name={c.author} size={18} /> <b className="author">{c.author}</b> {c.text}
-            </li>
-          ))}
-        </ul>
+      {!expanded && best && (
+        <button className="pc-best small" onClick={() => setExpanded(true)}>
+          <b>{best.author}</b> {best.text}
+        </button>
       )}
+      {expanded && comments.length > 0 && <Comments list={comments} all={p.comments} now={now} />}
     </article>
   );
+}
+
+/** 원 댓글 아래에 답글을 붙여 보여 준다 */
+function Comments({ list, all, now }: { list: Comment[]; all: Comment[]; now: number }) {
+  const row = (c: Comment, reply: boolean) => (
+    <li key={all.indexOf(c)} className={reply ? 'reply' : ''}>
+      <Avatar name={c.author} size={18} />
+      <div>
+        <div className="pc-cm-head">
+          <b className="author">{c.author}</b>
+          {c.op && <span className="pc-op">글쓴이</span>}
+          {c.time !== undefined && <span className="dim">{ago(c.time, now)}</span>}
+          {!!c.likes && <span className="dim">♡ {c.likes}</span>}
+        </div>
+        <p>{c.text}</p>
+      </div>
+    </li>
+  );
+  return <ul className="pc-comments small">{list.filter((c) => c.replyTo === undefined).flatMap((c) => [row(c, false), ...list.filter((r) => r.replyTo !== undefined && all[r.replyTo] === c).map((r) => row(r, true))])}</ul>;
 }
 
 const nud = (v: number) => `${v >= 0 ? '+' : '-'}${Math.round(Math.abs(v)).toLocaleString('en-US')}`;

@@ -199,7 +199,7 @@ export function TossStock({ eng, ticker, back, open }: { eng: EngineView; ticker
                   커뮤니티 <button onClick={() => setTab('community')}>더 보기</button>
                 </h3>
                 {posts.slice(0, 3).map((p) => (
-                  <PostCard key={p.id} p={p} now={snap.now} compact />
+                  <PostCard key={p.id} p={p} now={snap.now} compact news={p.news && news.find((n) => n.id === p.news!.id)} />
                 ))}
                 {!posts.length && <div className="ts-empty">아직 이 종목 글이 없어요.</div>}
               </section>
@@ -228,7 +228,7 @@ export function TossStock({ eng, ticker, back, open }: { eng: EngineView; ticker
           {tab === 'community' && (
             <section className="ts-sec community">
               {posts.slice(0, 150).map((p) => (
-                <PostCard key={p.id} p={p} now={snap.now} compact />
+                <PostCard key={p.id} p={p} now={snap.now} compact news={p.news && news.find((n) => n.id === p.news!.id)} />
               ))}
               {!posts.length && <div className="ts-empty">아직 이 종목 글이 없어요.</div>}
             </section>
@@ -420,7 +420,10 @@ function NewsList({ news, now, self }: { news: NewsItem[]; now: number; self: st
         return (
           <li key={n.id} onClick={() => openNews(n)}>
             <div className="tn-body">
-              <b>{n.headline}</b>
+              <b>
+                {!!n.story?.n && <em className="nw-next">후속</em>}
+                {n.headline}
+              </b>
               <span className="ts-sub">
                 {n.source} · {ago(n.time, now)} · {CAT[n.category]}
                 {n.certainty !== '공식' && <em className="tn-cert"> · {n.certainty}</em>}

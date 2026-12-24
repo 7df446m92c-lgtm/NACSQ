@@ -4,7 +4,7 @@ import { simulateBar } from '../src/engine/sim';
 import { barOf, DAY } from '../src/engine/calendar';
 import { newsArticle } from '../src/engine/newsArticle';
 import { bumpCmStress, cmMarketVolMul, cmStressLevel, decayCmStress, processOilShocks } from '../src/engine/commodityShock';
-import { generatePosts, marketMood } from '../src/engine/community';
+import { generatePosts, marketMood, marketScenes } from '../src/engine/community';
 import type { NewsItem } from '../src/engine/types';
 
 const kst = (s: string) => Date.parse(s + '+09:00');
@@ -23,8 +23,8 @@ describe('기사에는 사안만 쓴다', () => {
     expect(checked.length).toBeGreaterThan(100);
     const bad: string[] = [];
     for (const n of checked) {
-      const a = newsArticle(20261215, n);
-      for (const p of [n.body, ...a.paragraphs, ...a.points, a.quote?.text ?? '']) if (MARKET_TALK.test(p)) bad.push(`${n.headline} → ${p}`);
+      const a = newsArticle(n);
+      for (const p of [n.body, ...a.paragraphs, a.quote?.text ?? '']) if (MARKET_TALK.test(p)) bad.push(`${n.headline} → ${p}`);
     }
     expect(bad).toEqual([]);
   }, 120_000);
@@ -62,22 +62,30 @@ describe('원자재 충격과 증시 변동성', () => {
 
 describe('NUX Space 장 분위기', () => {
   const ctx = buildCtx();
-  it('지수가 크게 빠지면 하락장 글, 크게 오르면 불장 글이 쏟아진다', () => {
+  /** 최근 5거래일·오늘 등락을 정해 놓고 이틀치 정규장 글을 뽑는다 (기사 없음) */
+  const run = (week: number, day: number) => {
     const state = createInitialState(3, kst('2026-12-15T06:00:00'), ctx);
-    const t0 = kst('2026-12-16T01:00:00');
-    const bar = barOf(t0);
-    const run = (chg: number) => {
-      state.index.level = state.index.prevClose * (1 + chg);
-      state.stocks.forEach((s) => (s.display = s.prevClose * (1 + chg)));
-      const posts = [];
-      for (let k = 0; k < 40; k++) posts.push(...generatePosts({ state, bar: bar + k, t0: t0 + k * 300_000, session: 'regular', recentNews: [] }));
-      return posts.map((p) => p.text).join('\n');
-    };
-    state.futures!.closes = [state.index.prevClose];
-    expect(marketMood({ ...state, index: { ...state.index, level: state.index.prevClose * 0.97 } })).toBeLessThan(-1);
-    const down = run(-0.03);
-    expect(down).toMatch(/구조대|한강|지하|라면|물타기|파란불|계좌|NACD|장투 강제|손절/);
-    const up = run(0.03);
-    expect(up).toMatch(/대풀롱|간다|불장|NAC3|숏충|빨간불|가즈아/);
+    const t0 = kst('2026-12-16T00:00:00');
+    state.index.level = state.index.prevClose * (1 + day);
+    state.futures!.closes = [state.index.level / (1 + week)];
+    state.stocks.forEach((s) => (s.display = s.prevClose * (1 + day)));
+    const posts = [];
+    for (let k = 0; k < 60; k++) posts.push(...generatePosts({ state, bar: barOf(t0) + k, t0: t0 + k * 300_000, session: 'regular', recentNews: [] }));
+    return { state, posts };
+  };
+  const lean = (posts: { stance?: number }[]) => posts.reduce((a, p) => a + (p.stance ?? 0), 0) / posts.length;
+
+  it('최근 오른 장에서는 긍정적인 글이, 내린 장에서는 부정적인 글이 주를 이룬다', () => {
+    const up = run(0.04, 0.005);
+    expect(marketMood(up.state)).toBeGreaterThan(0.8);
+    expect(lean(up.posts)).toBeGreaterThan(0.25);
+    const down = run(-0.04, -0.005);
+    expect(marketMood(down.state)).toBeLessThan(-0.8);
+    expect(lean(down.posts)).toBeLessThan(-0.25);
+  });
+  it('오늘 크게 빠지면 급락장 글, 오르다 쉬면 눌림목 글이 나온다', () => {
+    expect(marketScenes(run(0, -0.03).state)[0]).toBe('crash');
+    expect(marketScenes(run(0.03, -0.01).state)).toEqual(['pullback']);
+    expect(marketScenes(run(-0.03, 0.01).state)).toEqual(['rebound']);
   });
 });

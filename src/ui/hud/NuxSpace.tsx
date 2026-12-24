@@ -2,6 +2,7 @@
 import { useMemo, useState } from 'react';
 import { COMPANIES, TICKER_INDEX } from '../../engine/data/companies';
 import { boardStartOf } from '../../engine/calendar';
+import { commentsBy, likesBy } from '../../engine/community';
 import type { EngineView } from '../useEngine';
 import { int, pp, tone } from '../format';
 import { PageTop } from './Nav';
@@ -14,7 +15,8 @@ const PAGE = 30;
 
 export function NuxSpace({ eng, open }: { eng: EngineView; open: (t: string) => void }) {
   const snap = eng.snap!;
-  const { posts, loaded } = useArchive(eng, null, 3000);
+  const { posts, news, loaded } = useArchive(eng, null, 3000);
+  const newsOf = useMemo(() => new Map(news.map((n) => [n.id, n])), [news]);
   const [tab, setTab] = useState<Tab>('인기');
   const [ticker, setTicker] = useState<string>('');
   const [q, setQ] = useState('');
@@ -36,7 +38,7 @@ export function NuxSpace({ eng, open }: { eng: EngineView; open: (t: string) => 
     );
     // 인기: 좋아요·댓글 많은 순 (시간이 지나면 조금씩 밀림)
     if (tab === '인기') {
-      const score = (p: (typeof base)[number]) => (p.up + 3 * p.comments.length) / Math.pow(1 + (snap.now - p.time) / 3600_000, 0.6);
+      const score = (p: (typeof base)[number]) => (likesBy(p, snap.now) + 3 * commentsBy(p, snap.now).length) / Math.pow(1 + (snap.now - p.time) / 3600_000, 0.6);
       return [...base].sort((a, b) => score(b) - score(a));
     }
     return base;
@@ -92,7 +94,7 @@ export function NuxSpace({ eng, open }: { eng: EngineView; open: (t: string) => 
           )}
           <div className="pc-list">
             {list.slice(0, shown).map((p) => (
-              <PostCard key={p.id} p={p} now={snap.now} open={open} filter={(t) => (setTicker(t), setShown(PAGE))} />
+              <PostCard key={p.id} p={p} now={snap.now} news={p.news && newsOf.get(p.news.id)} open={open} filter={(t) => (setTicker(t), setShown(PAGE))} />
             ))}
             {!list.length && <div className="empty">{!loaded ? '글을 불러오는 중…' : tab === '지난 베스트' ? '거래일이 바뀌면 지난 게시판의 베스트 글 20개가 여기 남아요.' : '조건에 맞는 글이 없어요.'}</div>}
           </div>
@@ -117,7 +119,7 @@ export function NuxSpace({ eng, open }: { eng: EngineView; open: (t: string) => 
               ))}
             </ol>
           </section>
-          <p className="dim small nux-note">글은 거래가 몰리는 종목·시간(뉴스, 실적, 장 시작과 마감)에 더 많이 올라와요. 보유 수익률은 글쓴이가 그 종목을 들고 있을 때만 보여요.</p>
+          <p className="dim small nux-note">글은 메인 화면의 실시간 이슈와 요즘 장 분위기를 따라 올라와요. 보유 수익률은 글쓴이가 그 종목을 들고 있을 때만 보여요.</p>
         </aside>
       </div>
     </div>
