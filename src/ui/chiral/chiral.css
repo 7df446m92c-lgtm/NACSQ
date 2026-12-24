@@ -8,11 +8,15 @@
   display: block;
   user-select: none;
 }
+/* 탭 화면 그래프는 칸을 꽉 채운다. 그래프가 칸보다 작으면 끌거나 확대할 때 아래쪽이 배경에 가린 것처럼 잘린다 */
+.cg-full {
+  flex: 1;
+  min-height: 0;
+}
 .cg-full .cg-svg {
   touch-action: none;
   cursor: grab;
-  max-height: calc(100vh - 230px);
-  min-height: 340px;
+  height: 100%;
 }
 .cg-full .cg-svg:active {
   cursor: grabbing;
@@ -194,7 +198,21 @@
   fill: #74747e;
 }
 
-/* 메인 미리보기 */
+/* 메인 미리보기: 옆 칸에 맞춰 칸이 길어져도 그래프는 가운데에 */
+.cg-panel {
+  display: flex;
+  flex-direction: column;
+}
+.cg-panel .cg-open {
+  flex: 1;
+  display: flex;
+  align-items: center;
+  padding-top: 14px;
+}
+.cg-panel .cg {
+  flex: 1;
+  min-width: 0;
+}
 .cg-open {
   display: block;
   width: 100%;
@@ -365,17 +383,20 @@
 }
 .cp-graph {
   position: relative;
+  display: flex;
+  flex-direction: column;
+  height: max(480px, calc(100vh - 230px));
   border: 1px solid #2c2c35;
   border-radius: 8px;
   background: #0d0a13;
   overflow: hidden;
 }
 .cp-legend {
-  position: absolute;
-  left: 8px;
-  bottom: 6px;
+  /* 그래프 위에 겹치지 않게 아래에 따로 둔다 */
+  padding: 8px 12px;
+  border-top: 1px solid #2c2c35;
   display: flex;
-  gap: 12px;
+  gap: 4px 12px;
   flex-wrap: wrap;
   font-size: 10px;
   color: #9e9ea8;
@@ -417,7 +438,7 @@
   border-radius: 8px;
   background: #202027;
   padding: 12px;
-  max-height: calc(100vh - 230px);
+  max-height: max(480px, calc(100vh - 230px));
   overflow: auto;
 }
 .cp-detail h4 {
@@ -554,10 +575,12 @@
   .cp-main {
     grid-template-columns: 1fr;
   }
-  .cg-full .cg-svg {
-    height: 64vh;
-    max-height: none;
-    min-height: 320px;
+  .cp-graph {
+    height: auto;
+  }
+  .cg-full {
+    flex: none;
+    height: max(320px, 64vh);
   }
   .cp-chips {
     flex-wrap: nowrap;

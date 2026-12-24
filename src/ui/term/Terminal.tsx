@@ -99,7 +99,7 @@ export function Terminal({ eng, open }: { eng: EngineView; open: (ticker: string
 
       {/* 3줄: Chiral Network 미리보기 · 커뮤니티 · 시장 리포트 */}
       <div className="tm-row tm-r3">
-        <Panel title="카이랄 네트워크" sub="공급망·기업 관계도 미리보기" badge="자세히" onBadge={() => (location.hash = '#/chiral')}>
+        <Panel title="카이랄 네트워크" sub="공급망·기업 관계도 미리보기" badge="자세히" onBadge={() => (location.hash = '#/chiral')} className="cg-panel">
           <ChiralPreview eng={eng} />
         </Panel>
         <div className="tm-stack">
@@ -196,9 +196,9 @@ function ChiralPreview({ eng }: { eng: EngineView }) {
   );
 }
 
-export function Panel({ title, sub, badge, onBadge, children }: { title: string; sub?: string; badge?: string; onBadge?: () => void; children: React.ReactNode }) {
+export function Panel({ title, sub, badge, onBadge, className = '', children }: { title: string; sub?: string; badge?: string; onBadge?: () => void; className?: string; children: React.ReactNode }) {
   return (
-    <section className="tm-panel">
+    <section className={`tm-panel ${className}`}>
       <h3 className="mono">
         <b>{title}</b>
         {sub && <span>{sub}</span>}

@@ -22,6 +22,8 @@
   --tz-blue-bg: #e8f3ff;
   --tz-hover: rgba(2, 32, 71, 0.04);
   --tz-shadow: 0 8px 32px rgba(0, 27, 55, 0.1);
+  --tz-thumb: #ffffff;
+  --tz-thumb-shadow: 0 1px 3px rgba(0, 27, 55, 0.14);
 }
 :root[data-theme='dark'] {
   --tz-page: #17171c;
@@ -42,6 +44,8 @@
   --tz-blue-bg: rgba(69, 147, 252, 0.16);
   --tz-hover: rgba(255, 255, 255, 0.04);
   --tz-shadow: 0 8px 32px rgba(0, 0, 0, 0.5);
+  --tz-thumb: #4d4d59;
+  --tz-thumb-shadow: none;
 }
 
 /* 예전 화면 변수들을 토스 색으로 */

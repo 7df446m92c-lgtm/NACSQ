@@ -76,6 +76,16 @@ function colorOf(pct: number, light = false): string {
   return `rgb(${m(0)},${m(1)},${m(2)})`;
 }
 
+/** 칸 위 글자색: 밝은 화면의 옅은 칸에서는 검정, 진한 칸에서는 흰색 */
+const inkOf = (pct: number, light: boolean) => (light && Math.abs(pct) < 2 ? '#191f28' : '#fff');
+
+/** 업종 사이 간격과 종목 칸 사이 간격 (px) */
+const SECTOR_GAP = 10;
+const CELL_GAP = 3;
+
+/** 바깥쪽 여백 없이 칸 사이에만 간격이 생기게, 사방을 반씩 줄인다 */
+const inset = <T extends Rect>(r: T, d: number): T => ({ ...r, x: r.x + d, y: r.y + d, w: Math.max(0, r.w - d * 2), h: Math.max(0, r.h - d * 2) });
+
 const sectorOf = (t: string): SectorCode => COMPANIES[TICKER_INDEX[t]].sector;
 
 export function Heatmap({ eng, open }: { eng: EngineView; open: (t: string) => void }) {
@@ -101,16 +111,16 @@ export function Heatmap({ eng, open }: { eng: EngineView; open: (t: string) => v
     const groups = SECTOR_LIST.map((sc) => ({ sc, qs: snap.quotes.filter((q) => sectorOf(q.ticker) === sc) })).filter((g) => g.qs.length);
     const outer = squarify(
       groups.map((g) => ({ key: g.sc, v: g.qs.reduce((a, q) => a + val(q), 0) })),
-      { x: 0, y: 0, w: dim.w, h: dim.h },
+      { x: -SECTOR_GAP / 2, y: -SECTOR_GAP / 2, w: dim.w + SECTOR_GAP, h: dim.h + SECTOR_GAP },
     );
-    return outer.map((o) => {
+    return outer.map((r) => {
+      const o = inset(r, SECTOR_GAP / 2);
       const g = groups.find((x) => x.sc === o.key)!;
-      const head = o.h > 40 && o.w > 60 ? 16 : 0;
-      const pad = 1;
+      const head = o.h > 44 && o.w > 56 ? 22 : 0;
       const cells = squarify(
         g.qs.map((q) => ({ key: q.ticker, v: val(q) })),
-        { x: o.x + pad, y: o.y + head + pad, w: o.w - pad * 2, h: o.h - head - pad * 2 },
-      );
+        { x: o.x - CELL_GAP / 2, y: o.y + head - CELL_GAP / 2, w: o.w + CELL_GAP, h: o.h - head + CELL_GAP },
+      ).map((c) => inset(c, CELL_GAP / 2));
       return { sector: o, head, cells };
     });
   }, [snap.quotes, dim, size]);
@@ -139,76 +149,76 @@ export function Heatmap({ eng, open }: { eng: EngineView; open: (t: string) => v
       <div className="map-grid">
         <section className="hud-panel map-panel">
           <div className="map-tools">
-            <div className="seg">
-              <button className={size === 'cap' ? 'on' : ''} onClick={() => setSize('cap')}>
+            <div className="hm-seg" role="group" aria-label="넓이 기준">
+              <button className={size === 'cap' ? 'on' : ''} aria-pressed={size === 'cap'} onClick={() => setSize('cap')}>
                 시가총액
               </button>
-              <button className={size === 'value' ? 'on' : ''} onClick={() => setSize('value')}>
+              <button className={size === 'value' ? 'on' : ''} aria-pressed={size === 'value'} onClick={() => setSize('value')}>
                 거래대금
               </button>
             </div>
-            <div className="legend mono">
-              {[-3, -2, -1, 0, 1, 2, 3].map((v) => (
-                <span key={v} style={{ background: colorOf(v, light) }}>
-                  {v > 0 ? `+${v}` : v}%
-                </span>
-              ))}
+            <div className="hm-scale mono" aria-label="색 기준: 오늘 등락률">
+              <span>-3%</span>
+              <i style={{ background: `linear-gradient(90deg, ${[-3, -2, -1, 0, 1, 2, 3].map((v) => colorOf(v, light)).join(', ')})` }} />
+              <span>+3%</span>
             </div>
           </div>
-          <div className="treemap" ref={box} style={{ height: dim.h }}>
-            {layout.map(({ sector, head }) => (
-              <div key={sector.key} className="tm-sector" style={{ left: sector.x, top: sector.y, width: sector.w, height: sector.h }}>
-                {head > 0 && <div className="tm-head">{SECTORS[sector.key as SectorCode]}</div>}
-              </div>
-            ))}
+          <div className="hm-map" ref={box} style={{ height: dim.h }}>
+            {layout.map(({ sector: o, head }) => {
+              if (!head) return null;
+              const s = sectors.find((x) => x.sc === o.key)!;
+              return (
+                <div key={o.key} className="hm-head" style={{ left: o.x, top: o.y, width: o.w, height: head }}>
+                  <b>{SECTORS[o.key as SectorCode]}</b>
+                  {o.w > 150 && <span className={`mono ${tone(s.chg)}`}>{pp(s.chg)}</span>}
+                </div>
+              );
+            })}
             {layout.flatMap(({ cells }) =>
               cells.map((c) => {
                 const q = snap.quotes[TICKER_INDEX[c.key]];
-                const small = c.w < 46 || c.h < 30;
-                const fs = Math.max(9, Math.min(26, Math.sqrt(c.w * c.h) / 5.2));
+                // 글자는 칸 폭에 맞춘다. 두 줄이 안 들어가면 티커만, 그것도 안 되면 비운다
+                const fs = Math.min(26, Math.sqrt(c.w * c.h) / 5.2, (c.w - 8) / (c.key.length * 0.72));
+                const two = fs >= 9 && c.h >= fs * 1.1 + 18 && c.w >= 44;
+                const one = fs >= 8 && c.h >= 14;
                 return (
                   <button
                     key={c.key}
-                    className={`tm-cell ${hover === c.key ? 'hov' : ''}`}
-                    style={{ left: c.x, top: c.y, width: c.w, height: c.h, background: colorOf(q.chgPct, light), color: light && Math.abs(q.chgPct) < 1.2 ? '#191f28' : '#fff' }}
+                    className={`hm-cell ${hover === c.key ? 'hov' : ''}`}
+                    style={{ left: c.x, top: c.y, width: c.w, height: c.h, borderRadius: Math.min(14, Math.min(c.w, c.h) * 0.2), background: colorOf(q.chgPct, light), color: inkOf(q.chgPct, light) }}
                     onClick={() => open(c.key)}
                     onMouseEnter={() => setHover(c.key)}
                     onMouseLeave={() => setHover(null)}
-                    title={`${c.key} ${pp(q.chgPct)}`}
+                    aria-label={`${COMPANIES[TICKER_INDEX[c.key]].name} ${pp(q.chgPct)}`}
                   >
-                    {!small && (
-                      <>
-                        <b style={{ fontSize: fs }}>{c.key}</b>
-                        <span style={{ fontSize: Math.max(9, fs * 0.6) }}>{pp(q.chgPct)}</span>
-                      </>
-                    )}
+                    {(one || two) && <b style={{ fontSize: fs }}>{c.key}</b>}
+                    {two && <span style={{ fontSize: Math.max(10, fs * 0.6) }}>{pp(q.chgPct)}</span>}
                   </button>
                 );
               }),
             )}
             {hq && (
-              <div className="tm-tip">
-                <b>{COMPANIES[TICKER_INDEX[hq.ticker]].name}</b> <span className="mono">{hq.ticker}</span>
+              <div className="hm-tip">
+                <b>{COMPANIES[TICKER_INDEX[hq.ticker]].name}</b>
                 <div className="mono">
                   {price(hq.price)} <span className={tone(hq.chgPct)}>{pp(hq.chgPct)}</span>
                 </div>
-                <div className="dim small">
+                <small className="mono">
                   시총 {big(hq.cap)} · 거래대금 {big(hq.value)}
-                </div>
+                </small>
               </div>
             )}
           </div>
-          <div className="map-cm" aria-label="원자재">
-            <span className="map-cm-h">원자재</span>
+          <h4 className="hm-sub">원자재</h4>
+          <div className="hm-cm">
             {COMMODITIES.map((c) => {
               const q = commodityQuote(snap, c.key);
               if (!q) return null;
               return (
-                <button key={c.key} style={{ background: colorOf(q.chgPct, light), color: light && Math.abs(q.chgPct) < 1.2 ? '#191f28' : '#fff' }} onClick={() => openCommodity(c.key)}>
-                  <b>{c.name}</b>
-                  <span className="mono">
-                    {price(q.price)} {pp(q.chgPct)}
-                  </span>
+                <button key={c.key} onClick={() => openCommodity(c.key)}>
+                  <span>{c.name}</span>
+                  <b className="mono">{price(q.price)}</b>
+                  <em className={`mono ${tone(q.chgPct)}`}>{pp(q.chgPct)}</em>
                 </button>
               );
             })}
@@ -218,18 +228,23 @@ export function Heatmap({ eng, open }: { eng: EngineView; open: (t: string) => v
           <h3>
             지금 뜨는 산업 <span>시총 가중 등락</span>
           </h3>
-          <ol className="rank sector-rank">
+          <ol className="hm-rank">
             {sectors.map((s, k) => (
-              <li key={s.sc} onClick={() => s.best && open(s.best.ticker)}>
-                <i>{k + 1}</i> <b>{SECTORS[s.sc]}</b>
-                <span className="dim">
-                  {s.n}종목 · {big(s.cap)}
-                </span>
-                <em className={`mono ${tone(s.chg)}`}>{pp(s.chg)}</em>
+              <li key={s.sc}>
+                <button onClick={() => s.best && open(s.best.ticker)}>
+                  <i>{k + 1}</i>
+                  <span>
+                    <b>{SECTORS[s.sc]}</b>
+                    <small>
+                      {s.n}종목 · {big(s.cap)}
+                    </small>
+                  </span>
+                  <em className={`mono ${tone(s.chg)}`}>{pp(s.chg)}</em>
+                </button>
               </li>
             ))}
           </ol>
-          <p className="dim small nux-note">칸을 누르면 종목 화면으로 가요.</p>
+          <p className="dim small nux-note">산업을 누르면 그중 가장 많이 오른 종목으로 가요.</p>
         </aside>
       </div>
     </div>
