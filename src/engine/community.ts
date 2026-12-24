@@ -12,12 +12,15 @@ import { COMPANIES, N, TICKER_INDEX } from './data/companies';
 import { rankIssues } from './issues';
 import { seasoning } from './listings';
 import { writerFor } from './nick';
+import { indexTrend, marketMood } from './mood';
 import { Rng, STREAM } from './rng';
 import { fillLine, type Line, type Slots } from './talk/dsl';
 import { KINDS } from './talk/index';
 import { companySlots, newsSign, topicOf, type Topic } from './talk/kinds';
 import { buildThread, voiceLine, weightedPick } from './talk/thread';
 import type { Comment, MarketState, NewsItem, Post, TradeProof } from './types';
+
+export { indexTrend, marketMood };
 
 const MIN = 60_000;
 const BARS_PER_DAY = DAY / BAR_MS;
@@ -43,20 +46,6 @@ export interface CommunityInput {
   recentNews: NewsItem[];
   /** 종목별 상대 거래량 (평소 = 1) */
   activity?: Float64Array;
-}
-
-/** 오늘과 최근 5거래일 지수 등락 */
-export function indexTrend(state: MarketState): { day: number; week: number } {
-  const lv = state.index.level;
-  const closes = state.futures?.closes ?? [];
-  const base = closes.length >= 5 ? closes[closes.length - 5] : closes[0];
-  return { day: state.index.prevClose > 0 ? lv / state.index.prevClose - 1 : 0, week: base ? lv / base - 1 : 0 };
-}
-
-/** 장 분위기 (-2 ~ +2). 최근 5거래일 흐름을 오늘 등락보다 무겁게 본다 */
-export function marketMood(state: MarketState): number {
-  const { day, week } = indexTrend(state);
-  return Math.max(-2, Math.min(2, (day / 0.012) * 0.45 + (week / 0.03) * 0.7));
 }
 
 /** 지금 장에 맞는 대본. 첫 번째가 주로 쓰는 것 */
@@ -97,7 +86,7 @@ function makeProof(ticker: string, px: number, change: number, t0: number, rng: 
 
 interface Draft {
   line: Line;
-  topic: Pick<Topic, 'kind' | 'sign' | 'ticker' | 'slots' | 'rumor'>;
+  topic: Pick<Topic, 'kind' | 'sign' | 'ticker' | 'slots' | 'rumor' | 'read'>;
   tag: Post['tag'];
   also?: string[];
   news?: NewsItem;

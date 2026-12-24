@@ -28,6 +28,7 @@ import { generatePosts } from './community';
 import { rebalanceIndex } from './indexCalc';
 import { REGIMES, SECTOR_KEYS, SECTOR_VOL, luldBand, nextRegime, type StaticCtx } from './model';
 import { COMMODITY_EPS, UNO_TARGET, VIB_TARGET, emit, generateBarNews, type NewsContext } from './news';
+import { stepReadings } from './reading';
 import { Rng, STREAM, strKey } from './rng';
 import { cmMarketVolMul, cmSectorVolMul, cmStressLevel, decayCmStress } from './commodityShock';
 import { CM_BY_TARGET, CM_KEYS, Y_BY_TARGET, cmExposure, cmMoveSinceOpen, ensureOpexPlan, futValues, indexWeighted, opexEffect, rateSens, stepFutures, unoCurve, yMoveSinceOpen, type CmKey, type FutKey, type YKey } from './futures';
@@ -177,10 +178,11 @@ export function intradayShape(minute: number, sessionMin: number): number {
   return w[Math.min(bars - 1, Math.max(0, Math.floor(minute / 5)))];
 }
 
-/** 급등락 기사 본문: 같은 방향의 회사 소식이 하루 안에 있었으면 그 소식, 지수도 함께 움직였으면 시장 전반, 아니면 재료 없음 */
+/** 급등락 기사 본문: 같은 방향의 회사 소식이 하루 안에 있었으면 그 소식, 경쟁사 소식의 여파면 그 해석, 지수도 함께 움직였으면 시장 전반, 아니면 재료 없음 */
 function moveBody(s: MarketState['stocks'][number], chg: number, idxChg: number, now: number): string {
   const dir = chg > 0 ? 1 : -1;
   if (s.lastCause && s.lastCause.dir === dir && now - s.lastCause.time < 24 * 60 * MIN) return `앞서 "${s.lastCause.headline.replace('[루머] ', '')}" ${s.lastCause.headline.startsWith('[루머]') ? '소문이 돌았다' : '소식이 나왔다'}.`;
+  if (s.echo && s.echo.dir === dir && now - s.echo.time < 24 * 60 * MIN) return s.echo.text;
   if (idxChg * dir > 0.012) return `NACSQ Composite도 ${pct(idxChg)} 움직이며 시장 전반이 같은 방향으로 흘렀다.`;
   return '뚜렷한 재료 없이 수급으로 움직였다.';
 }
@@ -599,6 +601,9 @@ export function simulateBar(state: MarketState, ctx: StaticCtx, bar: number, opt
     }
   }
 
+  // ── 뉴스 해석 시황 ──
+  if (stocksOpen) stepReadings(nctx);
+
   // ── 선물 시세 (바 끝) ──
   let fut: Record<FutKey, number> | null = null;
   if (state.futures) {
@@ -709,6 +714,7 @@ function finalizeRegular(state: MarketState, ctx: StaticCtx, t0: number, nctx: N
     if (chg < chgs[worst]) worst = i;
     stocks.push({ day, t: t0, o: s.dayOpen || s.prevClose, h: s.dayHigh, l: s.dayLow, c: s.display, v: s.dayVolume });
     s.prevClose = s.display;
+    s.lnAvg = (s.lnAvg ?? s.lnP) + (s.lnP - (s.lnAvg ?? s.lnP)) / 10;
     s.newsSettled += s.newsFresh;
     s.newsFresh = 0;
     s.haltUntil = 0;

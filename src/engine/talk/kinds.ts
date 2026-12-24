@@ -13,8 +13,12 @@ export function strongestImpact(n: NewsItem): number {
 
 /** 기사의 방향: 1 호재, -1 악재, 0 애매 */
 export function newsSign(n: NewsItem): Stance {
+  // 해석 시황은 보는 쪽마다 방향이 다르다
+  if (n.category === 'market' && n.read) return 0;
   // 후속기사는 줄거리에 적힌 방향을 따른다 (예상된 결말은 충격이 0이라 숫자로는 알 수 없다)
   if (n.story?.s !== undefined) return n.story.s;
+  // 나쁜 소식에 주가가 오를 수도 있으므로 소식 자체의 방향을 따른다
+  if (n.read) return n.read.s;
   // 상장 절차 기사는 방향이 없다 (종목 자체에 충격이 있을 때만)
   if (n.ipo && !n.impact[n.ipo]) return 0;
   // 종목 충격을 먼저 본다 (원자재 값이 오르는 뉴스가 종목엔 악재인 경우가 많다)
@@ -80,6 +84,7 @@ export function kindOf(n: NewsItem): string | undefined {
   const h = n.headline.replace(/^\[루머\] /, '');
   const sign = newsSign(n);
   const id = n.eventId ?? '';
+  if (n.category === 'market' && n.read) return n.read.kind;
   if (n.story?.kind) return n.story.kind;
   if (n.ipo) {
     const st = id.split('-').pop() ?? '';
@@ -120,7 +125,7 @@ export function kindOf(n: NewsItem): string | undefined {
       if (/콜옵션|풋옵션/.test(h)) return 'option';
       if (/전 종목 거래 정지|정규장 거래 종료/.test(h)) return 'circuit';
       if (/^정규장 마감/.test(h)) return /\(-/.test(h) ? 'daydown' : 'dayup';
-      if (/(급등|급락)$/.test(h)) return `${h.endsWith('급등') ? 'up' : 'down'}${/소식이 나왔다|소문이 돌았다/.test(n.body) ? 'news' : 'none'}`;
+      if (/(급등|급락)$/.test(h)) return `${h.endsWith('급등') ? 'up' : 'down'}${/^앞서 "[\s\S]*(소식이 나왔다|소문이 돌았다)\.$/.test(n.body) ? 'news' : 'none'}`;
       return undefined;
     case 'macro':
       return macroKind(n, h, sign);
@@ -222,6 +227,8 @@ export interface Topic {
   rumor: boolean;
   /** 앞선 기사에 이어지는 후속기사 */
   sequel?: boolean;
+  /** 경쟁사까지 움직이는 소식이면 그 해석을 두고 하는 말도 섞는다 (대본 이름) */
+  read?: string;
 }
 
 /** 기사에서 글·댓글에 쓸 사안과 자리표 값을 뽑는다 */
@@ -252,8 +259,16 @@ export function topicOf(n: NewsItem): Topic | undefined {
     if (move) slots[move[0] === '-' ? 'dn' : 'up'] = move;
   }
   Object.assign(slots, n.story?.v);
+  if (n.read?.rivals?.length) {
+    slots.rv = shortName(n.read.rivals[0], '');
+    slots.field = n.read.field;
+  }
+  if (n.category === 'market' && n.read) {
+    slots.what = n.read.what;
+    slots.rival = slots.rv;
+  }
   slots.subj = subject(kind, slots);
-  return { kind, sign: newsSign(n), ticker, slots, rumor: n.certainty === '루머', sequel: (n.story?.n ?? 0) > 0 };
+  return { kind, sign: newsSign(n), ticker, slots, rumor: n.certainty === '루머', sequel: (n.story?.n ?? 0) > 0, read: n.category !== 'market' && slots.rv && n.tickers.length === 1 ? (n.read!.k === 'shift' ? (n.read!.s < 0 ? 'readwin' : 'readlose') : n.read!.s < 0 ? 'readcontag' : 'readtide') : undefined };
 }
 
 function named(h: string): string | undefined {

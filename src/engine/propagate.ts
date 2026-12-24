@@ -17,6 +17,8 @@ export interface PropagateOptions {
   /** 업황 뉴스면 경쟁사도 같은 부호 */
   industry?: boolean;
   tags?: { tag: Tag; I: number }[];
+  /** 경쟁사 반응을 뉴스 해석(reading.ts)이 정했으면 첫 단계의 경쟁·대체 관계는 건너뛴다 */
+  read?: boolean;
 }
 
 const ACCIDENT_TAGS: Tag[] = ['AI사고', '생물재난', '실험사고'];
@@ -90,6 +92,7 @@ export function propagate(direct: Map<number, number>, opts: PropagateOptions = 
     for (const [src, A] of frontier) {
       for (const e of adjacency[src]) {
         if (e.to >= N || direct.has(e.to)) continue;
+        if (opts.read && hop === 0 && (e.type === 'competition' || e.type === 'substitution')) continue;
         const { k, ch } = edgeFactor(e, A, opts);
         if (k === 0) continue;
         const v = A * k * e.w * decay;

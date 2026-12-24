@@ -39,6 +39,10 @@ export interface StockState {
   lastHeadline: string;
   /** 이 회사를 직접 다룬 마지막 소식 (급등락 기사에서 까닭으로 든다) */
   lastCause?: { headline: string; time: number; dir: 1 | -1 };
+  /** 경쟁사 소식이나 뜻밖의 해석으로 움직였을 때 급등락 기사에 쓸 까닭 */
+  echo?: { text: string; time: number; dir: 1 | -1 };
+  /** 로그 종가의 이동평균 (약 10거래일). 소식 전에 이미 얼마나 움직였는지 볼 때 쓴다 */
+  lnAvg?: number;
   /** 거래량 열기: 뉴스·실적 같은 사건이 생기면 올라가고 장중에 식는다 (거래량 배수 = 1 + 열기) */
   volHeat?: number;
   /** 실적 뒤 며칠 동안 커지는 고유 변동성 (노이즈 배수 = 1 + 값) */
@@ -119,8 +123,57 @@ export interface Story {
   /** 후속기사 충격의 기준 크기 (로그) */
   size: number;
   v: Record<string, string>;
+  /** 앞 기사를 시장이 어떻게 읽었나. 후속기사도 대체로 같은 눈으로 읽힌다 */
+  read?: ReadKind;
   /** 소문이었으면 먼저 나올 부인·확인 공시 */
   check?: { headline: string; A: number; deny: boolean };
+}
+
+/**
+ * 시장이 소식을 읽는 방식 (reading.ts).
+ * shift 고객이 경쟁사로 옮겨 간다 · spread 업계 전체의 일이다 · stale 이미 반영됐다 · over 과하게 반응한다 · split 해석이 갈린다
+ * flip 나쁜 지표를 금리 인하로 읽는다 (또는 그 반대) · plain 있는 그대로
+ */
+export type ReadKind = 'shift' | 'spread' | 'stale' | 'over' | 'split' | 'flip' | 'plain';
+
+export interface NewsRead {
+  k: ReadKind;
+  /** 소식 자체의 방향. 주가 방향과 다를 수 있다 */
+  s: 1 | -1;
+  /** 함께 움직인 경쟁사 (크게 움직이는 순서)와 부딪치는 시장 */
+  rivals?: string[];
+  field?: string;
+  /** 해석 시황 기사: 바탕이 된 이야기, 커뮤니티 사안, 사안을 부르는 말 */
+  of?: string;
+  kind?: string;
+  what?: string;
+}
+
+/** 나온 소식의 해석을 지켜보는 기록. 주가가 실제로 그렇게 움직였을 때만 시황 기사가 나온다 */
+export interface ReadWatch {
+  /** 바탕이 된 기사 제목·이야기 */
+  headline: string;
+  of: string;
+  time: number;
+  /** 시장 전체 소식이면 비운다 */
+  ticker?: string;
+  k: ReadKind;
+  s: 1 | -1;
+  field: string;
+  what: string;
+  /** 경쟁사와 받은 충격 */
+  rivals: [string, number][];
+  /** 기준 로그 가격 (주인공, 경쟁사 순서). 시장 전체 소식이면 지수 */
+  p0: number[];
+  /** 그 뒤 주인공의 가장 높고 낮은 로그 가격 */
+  hi: number;
+  lo: number;
+  /** 지켜본 장중 바 수 */
+  n: number;
+  /** 해석이 바뀌어 다시 보는 중인가, 그 시작 시각 */
+  again?: number;
+  /** 첫 시황 기사 때 주인공의 움직임 */
+  move?: number;
 }
 
 export interface CircuitState {
@@ -169,6 +222,8 @@ export interface MarketState {
   schedule: Schedule;
   /** 진행 중인 뉴스 줄거리 */
   stories?: Story[];
+  /** 해석을 지켜보는 소식 */
+  reads?: ReadWatch[];
   /** 새로 뽑힌 임원 ("티커|직책" → 이름) */
   execs?: Record<string, string>;
   /** NUCA 대통령 브리짓 스트랜드 (표결·감사·테러 대응 등 진행 중인 일, 지지율) */
@@ -282,6 +337,8 @@ export interface NewsItem {
   flip?: 1 | -1;
   /** 대통령 성명 원문 */
   post?: string;
+  /** 시장의 해석 (시황 기사에는 그 기사가 다루는 해석) */
+  read?: NewsRead;
   /** 이어지는 이야기: 같은 id끼리 한 줄거리. n = 몇 번째 기사(0은 첫 기사), s = 방향, kind = 커뮤니티 사안, v = 기사에 나온 임원 */
   story?: { id: string; n: number; s?: 1 | -1 | 0; kind?: string; v?: Record<string, string> };
 }
