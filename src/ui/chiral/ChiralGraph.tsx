@@ -402,6 +402,24 @@ export function ChiralGraph({ now, quotes, mats = {}, preview, layout = 'net', s
   // 미리보기에서 이름을 붙일 노드 (큰 종목·원자재)
   const bigOnes = useMemo(() => new Set([...COMPANIES].sort((a, b) => b.capT - a.capT).slice(0, 10).map((c) => c.ticker)), [quotes.length]);
 
+  const showsLabel = (n: GNode) => labels && (preview ? bigOnes.has(n.id) || !!n.soon || n.kind === 'material' : n.kind !== 'sector' || layout === 'net');
+  // 미리보기는 그림이 실제로 차지하는 범위의 가운데를 화면 가운데에 맞춘다 (모양·크기는 그대로)
+  let vx = 0;
+  let vy = 0;
+  if (preview) {
+    const b = { l: Infinity, r: -Infinity, t: Infinity, b: -Infinity };
+    g.nodes.forEach((n, i) => {
+      if (hidden(i)) return;
+      const p = base[i];
+      b.l = Math.min(b.l, p.x - n.r);
+      b.r = Math.max(b.r, p.x + n.r);
+      b.t = Math.min(b.t, p.y - n.r);
+      b.b = Math.max(b.b, p.y + n.r + (showsLabel(n) ? 14 : 0));
+    });
+    vx = (b.l + b.r - W) / 2;
+    vy = (b.t + b.b - H) / 2;
+  }
+
   return (
     <div className={`cg ${preview ? 'cg-preview' : 'cg-full'}`}>
       {!preview && (
@@ -424,7 +442,7 @@ export function ChiralGraph({ now, quotes, mats = {}, preview, layout = 'net', s
       )}
       <svg
         ref={svgRef}
-        viewBox={`0 0 ${W} ${H}`}
+        viewBox={`${vx} ${vy} ${W} ${H}`}
         className="cg-svg"
         preserveAspectRatio={narrow && !preview ? 'xMidYMid slice' : 'xMidYMid meet'}
         onPointerDown={(e) => onDown(e)}
@@ -470,7 +488,6 @@ export function ChiralGraph({ now, quotes, mats = {}, preview, layout = 'net', s
           const glow = c != null ? Math.min(1, Math.abs(c) / 4) : 0;
           const dim = selIdx != null && !lit.s.has(i);
           const r = n.r * rk;
-          const showLabel = labels && (preview ? bigOnes.has(n.id) || n.soon || n.kind === 'material' : n.kind !== 'sector' || layout === 'net');
           return (
             <g key={n.id} className={`cg-n n-${n.kind} ${i === selIdx ? 'sel' : ''} ${dim ? 'dim' : ''}`} transform={`translate(${p.x},${p.y})`} onPointerDown={(e) => onDown(e, i)} onPointerMove={onMove} onPointerUp={onUp} onPointerCancel={onUp}>
               {c != null && glow > 0.2 && <circle r={r + 7 * glow} className={`cg-halo ${tone(c)}`} />}
@@ -486,7 +503,7 @@ export function ChiralGraph({ now, quotes, mats = {}, preview, layout = 'net', s
                 <circle r={r} fill={n.color} />
               )}
               {i === selIdx && <circle r={r + 6} className="cg-ring" />}
-              {showLabel && (
+              {showsLabel(n) && (
                 <text y={n.kind === 'sector' ? -r - 5 : r + 12} className={`cg-l l-${n.kind}`}>
                   {n.label}
                 </text>
