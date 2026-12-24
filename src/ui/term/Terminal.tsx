@@ -1,4 +1,4 @@
-// 메인 화면: 퀀트 터미널. 위쪽 지표 줄 → 지수·오늘의 급등락·포커스 종목(캔들) → 선물·기준금리·원자재 →
+// 메인 화면: 퀀트 터미널. 위쪽 지표 줄 → 지수·선물·금리·원자재 →
 // 업종 흐름·시세표 → Chiral Network 미리보기·NUX Space·시장 리포트 → 일정·분포·출력 로그 → 상태 줄.
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { COMPANIES, SECTORS, SECTOR_LIST, TICKER_INDEX } from '../../engine/data/companies';
@@ -7,13 +7,13 @@ import type { Quote, TossChart } from '../../engine/engine';
 import type { EngineView } from '../useEngine';
 import { ago, big, countdown, hm, int, pp, price, tone } from '../format';
 import { Discover, LiveChart } from '../tone/Discover';
-import { shortName } from '../../engine/data/nicknames';
 import { SavePanel } from '../hud/SavePanel';
 import { useOpenNews } from '../hud/NewsDetail';
 import { KIND_LABEL } from '../hud/NuxCalendar';
 import { eventsBetween } from '../../engine/events';
 import { Avatar } from '../hud/Avatar';
 import { defaultRange } from '../toss/TossChart';
+import { commodityMoves } from '../commodity';
 import { MiniChart } from './MiniChart';
 import { FuturesPanel } from './Futures';
 import { ChiralGraph, SECTOR_COLOR, graphOnce } from '../chiral/ChiralGraph';
@@ -47,9 +47,7 @@ export function Terminal({ eng, open }: { eng: EngineView; open: (ticker: string
   const adv = snap.quotes.filter((q) => q.chgPct > 0).length;
   const dec = snap.quotes.filter((q) => q.chgPct < 0).length;
   const byValue = useMemo(() => [...snap.quotes].sort((a, b) => b.value - a.value), [snap.quotes]);
-  const biggest = useMemo(() => [...snap.quotes].sort((a, b) => Math.abs(b.chgPct) - Math.abs(a.chgPct))[0], [snap.quotes]);
   const indexChart = useTChart(eng, 'INDEX');
-  const bigChart = useTChart(eng, biggest.ticker);
   const boot = useRef(Date.now());
 
   return (
@@ -91,33 +89,6 @@ export function Terminal({ eng, open }: { eng: EngineView; open: (ticker: string
 
       {/* 2줄: 업종 흐름 · 시세표 */}
       <div className="tm-row tm-r2">
-        <Panel title="최대 변동" badge={biggest.ticker} onBadge={() => open(biggest.ticker)}>
-          <div className="tm-hero">
-            <div className={`tm-big mono ${tone(biggest.chgPct)}`}>{pp(biggest.chgPct)}</div>
-            <div className="tm-hero-side mono">
-              <b className="link" onClick={() => open(biggest.ticker)}>
-                {shortName(biggest.ticker, COMPANIES[TICKER_INDEX[biggest.ticker]].name)}
-              </b>
-              <span className="dim">
-                {price(biggest.prev)} → {price(biggest.price)}
-              </span>
-            </div>
-          </div>
-          <MiniChart bars={bigChart?.bars ?? []} live={snap.session !== 'closed' ? biggest.price : undefined} base={bigChart?.prevClose ?? biggest.prev} height={196} kind="line" />
-          <dl className="tm-kv mono">
-            <dt>종목</dt>
-            <dd>{biggest.ticker}</dd>
-            <dt>업종</dt>
-            <dd>{SECTORS[COMPANIES[TICKER_INDEX[biggest.ticker]].sector]}</dd>
-            <dt>거래량</dt>
-            <dd>{int(biggest.volume)}</dd>
-            <dt>거래대금</dt>
-            <dd>{big(biggest.value)}</dd>
-            <dt>열기</dt>
-            <dd>×{biggest.heat.toFixed(2)}</dd>
-          </dl>
-        </Panel>
-
         <Panel title="업종 흐름" sub="업종별 거래대금 · 등락 · 대표 종목">
           <SectorFlow quotes={snap.quotes} open={open} />
         </Panel>
@@ -199,7 +170,7 @@ export function Terminal({ eng, open }: { eng: EngineView; open: (ticker: string
 /** 메인 화면 Chiral Network 미리보기: 누르면 탭으로 */
 function ChiralPreview({ eng }: { eng: EngineView }) {
   const snap = eng.snap!;
-  const g = graphOnce();
+  const g = graphOnce(snap.now);
   const links = g.edges.filter((e) => e.type !== 'sector').length;
   const supply = g.edges.filter((e) => e.type === 'raw' || e.type === 'supplier' || e.type === 'jv').length;
   return (
@@ -219,7 +190,7 @@ function ChiralPreview({ eng }: { eng: EngineView }) {
         </span>
       </div>
       <button className="cg-open" onClick={() => (location.hash = '#/chiral')} aria-label="Chiral Network 탭 열기">
-        <ChiralGraph quotes={snap.quotes} mats={{ VIB: snap.vib.chgPct, UNO: snap.uno.chgPct }} preview />
+        <ChiralGraph now={snap.now} quotes={snap.quotes} mats={commodityMoves(snap)} preview />
       </button>
     </>
   );

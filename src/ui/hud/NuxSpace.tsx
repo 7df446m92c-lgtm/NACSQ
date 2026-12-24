@@ -1,7 +1,9 @@
 // NUX Space: 토스증권 커뮤니티처럼 카드로 보는 종목 이야기
 import { useMemo, useState } from 'react';
-import { COMPANIES, TICKER_INDEX } from '../../engine/data/companies';
+import { ALL_COMPANIES, ALL_INDEX, COMPANIES, TICKER_INDEX } from '../../engine/data/companies';
+import { listingOf, upcomingListings } from '../../engine/listings';
 import { boardStartOf } from '../../engine/calendar';
+import { COMMODITIES, commodityOf, commodityQuote, openCommodity } from '../commodity';
 import type { EngineView } from '../useEngine';
 import { int, pp, tone } from '../format';
 import { PageTop } from './Nav';
@@ -20,6 +22,17 @@ export function NuxSpace({ eng, open }: { eng: EngineView; open: (t: string) => 
   const [q, setQ] = useState('');
   const [shown, setShown] = useState(PAGE);
 
+  // 원자재와 상장을 앞둔 회사는 글에 티커가 붙지 않으므로 글 내용으로 찾는다
+  const cm = commodityOf(ticker);
+  const soon = upcomingListings(snap.now).filter((l) => !(l.company.ticker in TICKER_INDEX));
+  const about = (p: { ticker?: string; text: string }) => {
+    if (!ticker || p.ticker === ticker) return true;
+    if (cm) return cm.talk.test(p.text);
+    const l = ticker in TICKER_INDEX ? undefined : listingOf(ticker);
+    return !!l && [l.company.ticker, l.nick, l.company.name].some((x) => p.text.includes(x));
+  };
+  const curQ = cm ? commodityQuote(snap, cm.key) : snap.quotes[TICKER_INDEX[ticker]];
+
   // 게시판은 거래일 단위: 오늘 거래일 글만 보이고, 지난 거래일은 베스트 글만 남는다
   const boardStart = boardStartOf(snap.now);
   const today = useMemo(() => posts.filter((p) => p.time >= boardStart && !p.best), [posts, boardStart]);
@@ -27,11 +40,11 @@ export function NuxSpace({ eng, open }: { eng: EngineView; open: (t: string) => 
 
   const list = useMemo(() => {
     const qq = q.trim().toLowerCase();
-    if (tab === '지난 베스트') return best.filter((p) => (!ticker || p.ticker === ticker) && (!qq || p.text.toLowerCase().includes(qq)));
+    if (tab === '지난 베스트') return best.filter((p) => about(p) && (!qq || p.text.toLowerCase().includes(qq)));
     const base = today.filter(
       (p) =>
         (tab === '인기' ? true : tab === '보유자' ? p.hold !== undefined || p.proof?.kind === 'hold' : tab === '인증' ? p.tag === '인증' : tab === '질문' ? p.tag === '질문' : tab === '토론' ? p.tag === '토론' : true) &&
-        (!ticker || p.ticker === ticker) &&
+        about(p) &&
         (!qq || p.text.toLowerCase().includes(qq) || p.author.toLowerCase().includes(qq) || (p.ticker ?? '').toLowerCase() === qq),
     );
     // 인기: 좋아요·댓글 많은 순 (시간이 지나면 조금씩 밀림)
@@ -67,23 +80,39 @@ export function NuxSpace({ eng, open }: { eng: EngineView; open: (t: string) => 
             ))}
           </div>
           <div className="nux-filters">
-            <select value={ticker} onChange={(e) => (setTicker(e.target.value), setShown(PAGE))} aria-label="종목">
-              <option value="">전체 종목</option>
+            <select value={ticker} onChange={(e) => (setTicker(e.target.value), setShown(PAGE))} aria-label="종목·원자재">
+              <option value="">전체</option>
               {COMPANIES.map((c) => (
                 <option key={c.ticker} value={c.ticker}>
                   {c.ticker} {c.name}
                 </option>
               ))}
+              {soon.length > 0 && (
+                <optgroup label="상장 예정">
+                  {soon.map((l) => (
+                    <option key={l.company.ticker} value={l.company.ticker}>
+                      {l.company.ticker} {l.company.name}
+                    </option>
+                  ))}
+                </optgroup>
+              )}
+              <optgroup label="원자재">
+                {COMMODITIES.map((c) => (
+                  <option key={c.key} value={c.key}>
+                    {c.key} {c.name}
+                  </option>
+                ))}
+              </optgroup>
             </select>
             <input value={q} onChange={(e) => (setQ(e.target.value), setShown(PAGE))} placeholder="종목·글·닉네임 검색" aria-label="검색" />
           </div>
 
           {ticker && (
             <div className="nux-cur">
-              <b>{COMPANIES[TICKER_INDEX[ticker]].name}</b> <span className="mono dim">{ticker}</span>{' '}
-              <span className={`mono ${tone(snap.quotes[TICKER_INDEX[ticker]].chgPct)}`}>{pp(snap.quotes[TICKER_INDEX[ticker]].chgPct)}</span>
-              <button className="chip" onClick={() => open(ticker)}>
-                종목 화면 →
+              <b>{cm?.name ?? ALL_COMPANIES[ALL_INDEX[ticker]].name}</b> <span className="mono dim">{ticker}</span>{' '}
+              {curQ ? <span className={`mono ${tone(curQ.chgPct)}`}>{pp(curQ.chgPct)}</span> : <span className="dim">상장 예정</span>}
+              <button className="chip" onClick={() => (cm ? openCommodity(cm.key) : open(ticker))}>
+                {cm ? '차트 →' : curQ ? '종목 화면 →' : '상장 정보 →'}
               </button>
               <button className="chip" onClick={() => setTicker('')}>
                 ✕ 전체 보기

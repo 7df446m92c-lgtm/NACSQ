@@ -97,6 +97,7 @@ function Impacts({ n, open }: { n: NewsItem; open: (t: string) => void }) {
           {t} {pct(v / 100, 1)}
         </button>
       ))}
+      {n.impact.CL !== undefined && <span className={`chip ${tone(n.impact.CL)}`}>원유 {pct(n.impact.CL / 100, 1)}</span>}
       {n.impact.VIB !== undefined && <span className={`chip ${tone(n.impact.VIB)}`}>VIB {pct(n.impact.VIB / 100, 1)}</span>}
       {n.impact.UNO !== undefined && <span className={`chip ${tone(n.impact.UNO)}`}>UNO {pct(n.impact.UNO / 100, 1)}</span>}
     </div>
@@ -234,6 +235,13 @@ export function Brief({ eng, open }: { eng: EngineView; open: (t: string) => voi
               <div className="bf-card">
                 <h3>[원자재 · 금리]</h3>
                 <ul className="bf-lines mono">
+                  {b.oil && (
+                    <li>
+                      <span>원유 CL</span>
+                      <b>{price(b.oil.close)}</b>
+                      <em className={tone(b.oil.chg)}>{pp(b.oil.chg)}</em>
+                    </li>
+                  )}
                   <li>
                     <span>비브라늄 VIB</span>
                     <b>{price(b.vib.close)}</b>

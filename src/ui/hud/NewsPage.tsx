@@ -6,6 +6,8 @@ import { isMajorNews } from '../../engine/newsLevel';
 import type { NewsItem } from '../../engine/types';
 import type { EngineView } from '../useEngine';
 import { ago, hm, int, pp, tone } from '../format';
+import { upcomingListings } from '../../engine/listings';
+import { COMMODITIES, commodityOf, commodityQuote, openCommodity } from '../commodity';
 import { shortName } from '../../engine/data/nicknames';
 import { PageTop } from './Nav';
 import { CAT, useOpenNews } from './NewsDetail';
@@ -56,7 +58,7 @@ function useNewsPage(eng: EngineView, query: NewsQuery, deps: unknown): Page | n
 }
 
 /** 검색어가 종목(티커·회사 이름·약칭)을 가리키면 그 티커. 여러 회사에 걸리면 null */
-export function tickerFromQuery(q: string): string | null {
+export function tickerFromQuery(q: string, now: number): string | null {
   const s = q.trim();
   if (!s) return null;
   const up = s.toUpperCase();
@@ -67,7 +69,12 @@ export function tickerFromQuery(q: string): string | null {
   const exact = COMPANIES.filter((c) => norm(c.name) === k || norm(shortName(c.ticker, c.name)) === k);
   if (exact.length === 1) return exact[0].ticker;
   const part = COMPANIES.filter((c) => norm(c.name).includes(k) || norm(shortName(c.ticker, c.name)).includes(k) || c.ticker.toLowerCase().startsWith(k));
-  return part.length === 1 ? part[0].ticker : null;
+  if (part.length) return part.length === 1 ? part[0].ticker : null;
+  // 원자재(원유·비브라늄·언옵테늄)와 상장을 앞둔 회사
+  const cm = COMMODITIES.find((c) => norm(c.name) === k || c.key.toLowerCase() === k);
+  if (cm) return cm.key;
+  const soon = upcomingListings(now).filter((l) => [l.company.ticker, l.company.name, l.nick, ...l.aliases].some((x) => norm(x) === k));
+  return soon.length === 1 ? soon[0].company.ticker : null;
 }
 
 export function NewsPage({ eng, open }: { eng: EngineView; open: (t: string) => void }) {
@@ -77,7 +84,9 @@ export function NewsPage({ eng, open }: { eng: EngineView; open: (t: string) => 
   const [cat, setCat] = useState<NewsItem['category'] | ''>('');
   const [q, setQ] = useState('');
   // 검색칸에 티커나 종목 이름을 넣으면 그 종목 기사만, 아니면 제목·본문 검색
-  const ticker = tickerFromQuery(q) ?? '';
+  const ticker = tickerFromQuery(q, snap.now) ?? '';
+  const cur = commodityOf(ticker);
+  const curQ = cur ? commodityQuote(snap, cur.key) : snap.quotes[TICKER_INDEX[ticker]];
   const [limit, setLimit] = useState(PAGE);
   // 새 기사가 들어오면 다시 불러온다
   const latest = eng.news[0]?.id ?? '';
@@ -120,14 +129,14 @@ export function NewsPage({ eng, open }: { eng: EngineView; open: (t: string) => 
             ))}
           </div>
           <div className="nux-filters">
-            <input value={q} onChange={(e) => (setQ(e.target.value), reset())} placeholder="티커·종목 이름·제목·본문 검색 (예: KUAT, 웨인)" aria-label="검색" />
+            <input value={q} onChange={(e) => (setQ(e.target.value), reset())} placeholder="티커·종목 이름·제목·본문 검색 (예: KUAT, 웨인, 원유)" aria-label="검색" />
           </div>
           {ticker && (
             <div className="nux-cur">
-              <b>{COMPANIES[TICKER_INDEX[ticker]].name}</b> <span className="mono dim">{ticker}</span>{' '}
-              <span className={`mono ${tone(snap.quotes[TICKER_INDEX[ticker]].chgPct)}`}>{pp(snap.quotes[TICKER_INDEX[ticker]].chgPct)}</span>
-              <button className="chip" onClick={() => open(ticker)}>
-                종목 화면 →
+              <b>{cur ? cur.name : shortName(ticker, ticker)}</b> <span className="mono dim">{ticker}</span>{' '}
+              {curQ ? <span className={`mono ${tone(curQ.chgPct)}`}>{pp(curQ.chgPct)}</span> : <span className="dim">상장 예정</span>}
+              <button className="chip" onClick={() => (cur ? openCommodity(cur.key) : open(ticker))}>
+                {cur ? '차트 →' : curQ ? '종목 화면 →' : '상장 정보 →'}
               </button>
               <button className="chip" onClick={() => (setQ(''), reset())}>
                 ✕ 전체 보기
@@ -164,10 +173,12 @@ export function NewsPage({ eng, open }: { eng: EngineView; open: (t: string) => 
                                 className={`chip ${tone(v)}`}
                                 onClick={(e) => {
                                   e.stopPropagation();
-                                  if (t in TICKER_INDEX) open(t);
+                                  const cm = commodityOf(t);
+                                  if (cm) openCommodity(cm.key);
+                                  else open(t);
                                 }}
                               >
-                                {t} {pp(v, 1)}
+                                {commodityOf(t)?.name ?? t} {pp(v, 1)}
                               </button>
                             ))}
                           </div>
@@ -206,7 +217,7 @@ export function NewsPage({ eng, open }: { eng: EngineView; open: (t: string) => 
                         {t && (
                           <em className={`mono ${tone(v)}`}>
                             {' '}
-                            {t} {pp(v, 1)}
+                            {commodityOf(t)?.name ?? t} {pp(v, 1)}
                           </em>
                         )}
                       </span>

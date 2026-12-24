@@ -152,6 +152,11 @@
 .cg-halo.down {
   fill: rgba(76, 141, 255, 0.24);
 }
+.cg-soon {
+  fill: #202027;
+  stroke-width: 2;
+  stroke-dasharray: 3 2.5;
+}
 .cg-ring {
   fill: none;
   stroke: #f2f2f4;
@@ -386,6 +391,10 @@
 .cp-legend .lg-stock {
   border-radius: 50%;
   background: #3182f6;
+}
+.cp-legend .lg-soon {
+  border: 1.5px dashed #3182f6;
+  border-radius: 50%;
 }
 .cp-legend .lg-mat {
   background: #f5c451;

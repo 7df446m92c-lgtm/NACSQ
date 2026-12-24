@@ -3,8 +3,9 @@
 // 두 손가락 벌리기/모으기·휠로 확대 축소, 빈 곳 두 번 눌러 원래대로.
 // 배치는 시드 고정이라 열 때마다 같은 모양이다.
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { COMPANIES, SECTORS, SECTOR_LIST, TICKER_INDEX, type SectorCode } from '../../engine/data/companies';
+import { COMPANIES, SECTORS, SECTOR_LIST, TICKER_INDEX, type Company, type SectorCode } from '../../engine/data/companies';
 import { CHAIN, MATERIALS, OUTSIDE, TIERS, type ChainLink, type ChainType, type Tier } from '../../engine/data/chiral';
+import { upcomingListings } from '../../engine/listings';
 import type { Quote } from '../../engine/engine';
 import { tone } from '../format';
 
@@ -34,6 +35,8 @@ export interface GNode {
   color: string;
   tier: Tier;
   sector?: SectorCode;
+  /** 상장 예정 (아직 시세 없음) */
+  soon?: boolean;
 }
 export interface GEdge {
   a: number;
@@ -57,8 +60,8 @@ export const W = 1000;
 export const H = 640;
 const TIER_X: Record<Tier, number> = { raw: 70, up: 280, mid: 500, down: 720, end: 930 };
 
-/** 노드·연결과 두 가지 배치를 만든다 */
-export function buildGraph(): { nodes: GNode[]; edges: GEdge[]; idx: Map<string, number>; pos: Record<Layout, { x: number; y: number }[]> } {
+/** 노드·연결과 두 가지 배치를 만든다. soon은 상장을 앞둔 회사 */
+export function buildGraph(soon: Company[] = []): { nodes: GNode[]; edges: GEdge[]; idx: Map<string, number>; pos: Record<Layout, { x: number; y: number }[]> } {
   const nodes: GNode[] = [];
   const edges: GEdge[] = [];
   const idx = new Map<string, number>();
@@ -72,9 +75,10 @@ export function buildGraph(): { nodes: GNode[]; edges: GEdge[]; idx: Map<string,
   COMPANIES.forEach((c) =>
     add({ id: c.ticker, kind: 'stock', label: c.ticker, name: c.name, r: 6 + Math.sqrt(c.capT / maxCap) * 13, color: SECTOR_COLOR[c.sector] ?? '#ff8a3d', tier: TIERS[c.ticker]?.tier ?? 'mid', sector: c.sector }),
   );
+  soon.forEach((c) => add({ id: c.ticker, kind: 'stock', label: c.ticker, name: c.name, r: 8, color: SECTOR_COLOR[c.sector] ?? '#ff8a3d', tier: TIERS[c.ticker]?.tier ?? 'mid', sector: c.sector, soon: true }));
   MATERIALS.forEach((m) => add({ id: m.id, kind: 'material', label: m.name, name: m.name, r: 9, color: MAT_COLOR, tier: 'raw' }));
   OUTSIDE.forEach((o) => add({ id: o.id, kind: 'outside', label: o.name.split(' ')[0] === 'NUCA' ? 'NUCA 정부' : o.name.replace(' 비브라늄 수출청', ' 수출청').replace(' 시민·기업', ''), name: o.name, r: 8, color: OUT_COLOR, tier: o.tier }));
-  COMPANIES.forEach((c) => edges.push({ a: idx.get(c.ticker)!, b: idx.get(`sec:${c.sector}`)!, type: 'sector', label: '업종', w: 0.3 }));
+  [...COMPANIES, ...soon].forEach((c) => edges.push({ a: idx.get(c.ticker)!, b: idx.get(`sec:${c.sector}`)!, type: 'sector', label: '업종', w: 0.3 }));
   CHAIN.forEach((l: ChainLink) => {
     const a = idx.get(l.from);
     const b = idx.get(l.to);
@@ -151,13 +155,16 @@ export function buildGraph(): { nodes: GNode[]; edges: GEdge[]; idx: Map<string,
   return { nodes, edges, idx, pos: { net, chain } };
 }
 
-let cached: (ReturnType<typeof buildGraph> & { n: number }) | null = null;
-/** 상장 종목 수가 바뀌면 다시 만든다 */
-export function graphOnce() {
-  return cached?.n === COMPANIES.length ? cached : (cached = { ...buildGraph(), n: COMPANIES.length });
+let cached: (ReturnType<typeof buildGraph> & { key: string }) | null = null;
+/** 상장 종목이나 상장 예정 회사가 바뀌면 다시 만든다 */
+export function graphOnce(now: number) {
+  const soon = upcomingListings(now).map((l) => l.company).filter((c) => !(c.ticker in TICKER_INDEX));
+  const key = `${COMPANIES.length}|${soon.map((c) => c.ticker).join()}`;
+  return cached?.key === key ? cached : (cached = { ...buildGraph(soon), key });
 }
 
 interface Props {
+  now: number;
   quotes: Quote[];
   /** 원자재 등락 (%) */
   mats?: Record<string, number>;
@@ -187,9 +194,9 @@ function useNarrow(): boolean {
   return m;
 }
 
-export function ChiralGraph({ quotes, mats = {}, preview, layout = 'net', sel = null, onSel, types, hideSectors, labels = true, focus = 0 }: Props) {
+export function ChiralGraph({ now, quotes, mats = {}, preview, layout = 'net', sel = null, onSel, types, hideSectors, labels = true, focus = 0 }: Props) {
   const narrow = useNarrow();
-  const g = graphOnce();
+  const g = graphOnce(now);
   const svgRef = useRef<SVGSVGElement>(null);
   const [view, setView] = useState({ x: 0, y: 0, k: 1 });
   const [moved, setMoved] = useState<Record<string, { x: number; y: number }>>({});
@@ -300,7 +307,7 @@ export function ChiralGraph({ quotes, mats = {}, preview, layout = 'net', sel = 
     });
     return { s, es };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [selIdx, layout, types, hideSectors]);
+  }, [g, selIdx, layout, types, hideSectors]);
 
   // ── 손가락·마우스 ──
   const startPinch = () => {
@@ -463,7 +470,7 @@ export function ChiralGraph({ quotes, mats = {}, preview, layout = 'net', sel = 
           const glow = c != null ? Math.min(1, Math.abs(c) / 4) : 0;
           const dim = selIdx != null && !lit.s.has(i);
           const r = n.r * rk;
-          const showLabel = labels && (preview ? bigOnes.has(n.id) || n.kind === 'material' : n.kind !== 'sector' || layout === 'net');
+          const showLabel = labels && (preview ? bigOnes.has(n.id) || n.soon || n.kind === 'material' : n.kind !== 'sector' || layout === 'net');
           return (
             <g key={n.id} className={`cg-n n-${n.kind} ${i === selIdx ? 'sel' : ''} ${dim ? 'dim' : ''}`} transform={`translate(${p.x},${p.y})`} onPointerDown={(e) => onDown(e, i)} onPointerMove={onMove} onPointerUp={onUp} onPointerCancel={onUp}>
               {c != null && glow > 0.2 && <circle r={r + 7 * glow} className={`cg-halo ${tone(c)}`} />}
@@ -473,6 +480,8 @@ export function ChiralGraph({ quotes, mats = {}, preview, layout = 'net', sel = 
                 <rect x={-r} y={-r} width={r * 2} height={r * 2} rx={3} transform="rotate(45)" fill="none" stroke={n.color} strokeWidth={2} />
               ) : n.kind === 'sector' ? (
                 <circle r={r} fill="none" stroke={n.color} strokeWidth={2} />
+              ) : n.soon ? (
+                <circle r={r} className="cg-soon" stroke={n.color} />
               ) : (
                 <circle r={r} fill={n.color} />
               )}

@@ -1,8 +1,12 @@
 // Chiral Network 탭 (#/chiral): 공급망·기업 관계도를 크게 보고 만져 본다.
 // 배치 두 가지: 관계망(힘 배치) / 공급망(원자재 → 상류 → 중류 → 하류 → 최종 고객 열).
 import { useMemo, useState } from 'react';
-import { COMPANIES, SECTORS, SECTOR_LIST, TICKER_INDEX } from '../../engine/data/companies';
+import { ALL_COMPANIES, ALL_INDEX, SECTORS, SECTOR_LIST, TICKER_INDEX } from '../../engine/data/companies';
 import { CHAIN_KO, MATERIALS, OUTSIDE, TIERS, TIER_KO } from '../../engine/data/chiral';
+import { cmExposure } from '../../engine/futures';
+import { listingOf } from '../../engine/listings';
+import { STAGE_INFO } from '../../engine/listings/schedule';
+import { commodityMoves, commodityQuote, openCommodity } from '../commodity';
 import type { EngineView } from '../useEngine';
 import { big, pp, price, tone } from '../format';
 import { PageTop } from '../hud/Nav';
@@ -22,7 +26,7 @@ const TYPE_GROUPS: { k: string; label: string; types: string[] }[] = [
 
 export function ChiralPage({ eng, open }: { eng: EngineView; open: (t: string) => void }) {
   const snap = eng.snap!;
-  const g = graphOnce();
+  const g = graphOnce(snap.now);
   const [layout, setLayout] = useState<Layout>('net');
   const [sel, setSel] = useState<string | null>(null);
   const [offTypes, setOffTypes] = useState<Set<string>>(new Set());
@@ -36,7 +40,7 @@ export function ChiralPage({ eng, open }: { eng: EngineView; open: (t: string) =
   };
 
   const types = useMemo(() => new Set(TYPE_GROUPS.filter((t) => !offTypes.has(t.k)).flatMap((t) => t.types)), [offTypes]);
-  const mats = { VIB: snap.vib.chgPct, UNO: snap.uno.chgPct };
+  const mats = commodityMoves(snap);
   const toggle = (s: Set<string>, k: string, set: (v: Set<string>) => void) => {
     const n = new Set(s);
     if (n.has(k)) n.delete(k);
@@ -119,11 +123,16 @@ export function ChiralPage({ eng, open }: { eng: EngineView; open: (t: string) =
 
         <div className="cp-main">
           <div className="cp-graph">
-            <ChiralGraph quotes={snap.quotes} mats={mats} layout={layout} sel={sel} onSel={setSel} types={types} hideSectors={hideSec} labels={labels} focus={focus} />
+            <ChiralGraph now={snap.now} quotes={snap.quotes} mats={mats} layout={layout} sel={sel} onSel={setSel} types={types} hideSectors={hideSec} labels={labels} focus={focus} />
             <div className="cp-legend mono" aria-hidden>
               <span>
                 <i className="lg-stock" /> 종목 (크기 = 시총)
               </span>
+              {g.nodes.some((n) => n.soon) && (
+                <span>
+                  <i className="lg-soon" /> 상장 예정
+                </span>
+              )}
               <span>
                 <i className="lg-mat" /> 원자재
               </span>
@@ -142,16 +151,28 @@ export function ChiralPage({ eng, open }: { eng: EngineView; open: (t: string) =
   );
 }
 
+/** 원유 의존도: 유가가 움직일 때 실적이 얼마나 영향을 받는가 (비브라늄·언옵테늄과 같은 세 단계) */
+function oilLevel(ticker: string): string {
+  const x = Math.abs(cmExposure(ALL_INDEX[ticker]).CL ?? 0);
+  return x >= 0.1 ? '높음' : x >= 0.05 ? '중간' : '낮음';
+}
+
+function kstDay(t: number): string {
+  const d = new Date(t + 9 * 3600_000);
+  return `${d.getUTCMonth() + 1}월 ${d.getUTCDate()}일`;
+}
+
 function Summary({ hubs, setSel, eng }: { hubs: [number, number][]; setSel: (id: string) => void; eng: EngineView }) {
-  const g = graphOnce();
   const snap = eng.snap!;
+  const g = graphOnce(snap.now);
+  const soon = g.nodes.filter((n) => n.soon);
   // 원자재마다 연결된 상장 종목 수
   const users = (id: string) => {
     const i = g.idx.get(id);
     if (i === undefined) return 0;
     const set = new Set<number>();
     for (const e of g.edges) if (e.type !== 'sector' && (e.a === i || e.b === i)) set.add(e.a === i ? e.b : e.a);
-    return [...set].filter((k) => g.nodes[k].kind === 'stock').length;
+    return [...set].filter((k) => g.nodes[k].kind === 'stock' && !g.nodes[k].soon).length;
   };
   return (
     <div className="cp-detail">
@@ -170,35 +191,54 @@ function Summary({ hubs, setSel, eng }: { hubs: [number, number][]; setSel: (id:
       </ul>
       <h5>원자재</h5>
       <ul className="cp-list">
-        {MATERIALS.map((m) => (
+        {MATERIALS.map((m) => {
+          const mq = m.quoted ? commodityQuote(snap, m.quoted) : null;
+          return (
           <li key={m.id}>
             <button onClick={() => setSel(m.id)}>
               <b>{m.name}</b> <span>{m.origin}</span>
-              {m.quoted ? (
-                <i className={`mono ${tone(snap[m.quoted].chgPct)}`}>
-                  {price(snap[m.quoted].price)} {pp(snap[m.quoted].chgPct)}
+              {mq ? (
+                <i className={`mono ${tone(mq.chgPct)}`}>
+                  {price(mq.price)} {pp(mq.chgPct)}
                 </i>
               ) : (
                 <em className="mono">종목 {users(m.id)}곳</em>
               )}
             </button>
           </li>
-        ))}
+          );
+        })}
       </ul>
+      {soon.length > 0 && (
+        <>
+          <h5>상장 예정</h5>
+          <ul className="cp-list">
+            {soon.map((n) => (
+              <li key={n.id}>
+                <button onClick={() => setSel(n.id)}>
+                  <b>{n.id}</b> <span>{n.name}</span>
+                  <em>{SECTORS[n.sector!]}</em>
+                </button>
+              </li>
+            ))}
+          </ul>
+        </>
+      )}
     </div>
   );
 }
 
 function Detail({ id, eng, setSel, open }: { id: string; eng: EngineView; setSel: (id: string | null) => void; open: (t: string) => void }) {
   const snap = eng.snap!;
-  const g = graphOnce();
+  const g = graphOnce(snap.now);
   const i = g.idx.get(id)!;
   const n = g.nodes[i];
-  const c = n.kind === 'stock' ? COMPANIES[TICKER_INDEX[n.id]] : null;
+  const c = n.kind === 'stock' ? ALL_COMPANIES[ALL_INDEX[n.id]] : null;
+  const ipo = n.soon ? snap.ipos.find((v) => v.ticker === n.id) : undefined;
   const qv = n.kind === 'stock' ? snap.quotes[TICKER_INDEX[n.id]] : null;
   const mat = MATERIALS.find((m) => m.id === id);
   const out = OUTSIDE.find((o) => o.id === id);
-  const matQ = mat?.quoted ? snap[mat.quoted] : null;
+  const matQ = mat?.quoted ? commodityQuote(snap, mat.quoted) : null;
 
   const rel = (pred: (e: GEdge) => boolean, other: (e: GEdge) => number) =>
     g.edges.filter((e) => e.type !== 'sector' && pred(e)).map((e) => ({ e, o: g.nodes[other(e)] }));
@@ -223,6 +263,7 @@ function Detail({ id, eng, setSel, open }: { id: string; eng: EngineView; setSel
                     <em className={`ty t-${e.type}`}>{CHAIN_KO[e.type as keyof typeof CHAIN_KO] ?? e.type}</em>
                     <b>{o.kind === 'stock' ? o.id : o.label}</b>
                     <span>{e.label}</span>
+                    {o.soon && <i className="dim">상장 예정</i>}
                     {oq && <i className={`mono ${tone(oq.chgPct)}`}>{pp(oq.chgPct)}</i>}
                     <u style={{ width: `${Math.round(e.w * 100)}%` }} aria-hidden />
                   </button>
@@ -245,7 +286,7 @@ function Detail({ id, eng, setSel, open }: { id: string; eng: EngineView; setSel
       </h4>
       <dl className="mono">
         <dt>종류</dt>
-        <dd>{{ stock: '상장 종목', material: '원자재', outside: '비상장 세력', sector: '업종' }[n.kind]}</dd>
+        <dd>{{ stock: n.soon ? '상장 예정 회사' : '상장 종목', material: '원자재', outside: '비상장 세력', sector: '업종' }[n.kind]}</dd>
         {n.kind !== 'sector' && (
           <>
             <dt>단계</dt>
@@ -263,8 +304,23 @@ function Detail({ id, eng, setSel, open }: { id: string; eng: EngineView; setSel
             <dd>{TIERS[c.ticker]?.makes ?? c.role}</dd>
             <dt>원자재</dt>
             <dd>
-              비브라늄 {c.vib} · 언옵테늄 {c.uno}
+              비브라늄 {c.vib} · 언옵테늄 {c.uno} · 원유 {oilLevel(c.ticker)}
             </dd>
+          </>
+        )}
+        {ipo && (
+          <>
+            <dt>상장</dt>
+            <dd>
+              첫 거래 {kstDay(ipo.stages.find((s) => s.stage === 'cross')!.time)}
+              {ipo.stage && <span className="dim"> · 지금 {STAGE_INFO[ipo.stage].name} 단계</span>}
+            </dd>
+          </>
+        )}
+        {ipo && (ipo.offer ?? ipo.range) && (
+          <>
+            <dt>공모가</dt>
+            <dd>{ipo.offer ? `${price(ipo.offer)} NUD` : `희망 범위 ${ipo.range![0]}~${ipo.range![1]} NUD`}</dd>
           </>
         )}
         {qv && (
@@ -305,7 +361,12 @@ function Detail({ id, eng, setSel, open }: { id: string; eng: EngineView; setSel
       <List title="경쟁·대체·위기 수요" items={sides} />
       {c && (
         <button className="rg-open" onClick={() => open(c.ticker)}>
-          {c.ticker} 종목 화면 열기 →
+          {n.soon ? `${listingOf(c.ticker)!.nick} 상장 정보 보기 →` : `${c.ticker} 종목 화면 열기 →`}
+        </button>
+      )}
+      {mat?.quoted && (
+        <button className="rg-open" onClick={() => openCommodity(mat.quoted!)}>
+          {mat.name} 차트 보기 →
         </button>
       )}
     </div>

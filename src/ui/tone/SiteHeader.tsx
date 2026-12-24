@@ -1,9 +1,11 @@
 // 모든 화면 위쪽 머리 (토스증권 PC 웹처럼): 로고 · 탭 글자 · 오른쪽에 장 상태·시각 · 종목 검색 · 밝은/어두운 화면.
 // 종목 검색은 돋보기나 키보드 "/"로 연다. 이름·티커·별명 어느 것으로도 찾는다.
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { COMPANIES, SECTORS, TICKER_INDEX } from '../../engine/data/companies';
+import { ALL_COMPANIES, ALL_INDEX, COMPANIES, SECTORS, TICKER_INDEX } from '../../engine/data/companies';
+import { upcomingListings } from '../../engine/listings';
 import { NICKS } from '../../engine/data/nicknames';
 import type { EngineView } from '../useEngine';
+import { COMMODITIES, commodityOf, commodityQuote, findCommodities, openCommodity } from '../commodity';
 import { countdown, pp, price, tone } from '../format';
 import { NacsqMark } from '../components/Logo';
 import { CompanyLogo } from '../components/CompanyLogo';
@@ -80,7 +82,9 @@ export function SiteHeader({ eng, page, open }: { eng: EngineView; page: Page; o
   );
 }
 
-/** 종목 검색 창 */
+type Hit = { kind: 'stock' | 'soon' | 'cm'; id: string };
+
+/** 검색 창: 상장 종목, 상장 예정 회사, 원자재 */
 function StockSearch({ eng, close, open }: { eng: EngineView; close: () => void; open: (t: string) => void }) {
   const snap = eng.snap!;
   const [q, setQ] = useState('');
@@ -89,20 +93,21 @@ function StockSearch({ eng, close, open }: { eng: EngineView; close: () => void;
   useEffect(() => input.current?.focus(), []);
   const list = useMemo(() => {
     const s = q.trim().toLowerCase().replace(/\s+/g, '');
-    const all = COMPANIES.map((c) => c.ticker);
-    if (!s) return [...snap.quotes].sort((a, b) => b.value - a.value).map((x) => x.ticker).slice(0, 8);
-    return all.filter((t) => {
-      const c = COMPANIES[TICKER_INDEX[t]];
-      return [c.ticker, c.name, NICKS[t] ?? ''].some((x) => x.toLowerCase().replace(/\s+/g, '').includes(s));
-    });
+    const cm = (xs: typeof COMMODITIES): Hit[] => xs.map((c) => ({ kind: 'cm', id: c.key }));
+    const soon = upcomingListings(snap.now).map((l) => l.company).filter((c) => !(c.ticker in TICKER_INDEX));
+    const asSoon = (xs: typeof soon): Hit[] => xs.map((c) => ({ kind: 'soon', id: c.ticker }));
+    if (!s) return [...[...snap.quotes].sort((a, b) => b.value - a.value).slice(0, 8).map((x): Hit => ({ kind: 'stock', id: x.ticker })), ...asSoon(soon), ...cm(COMMODITIES)];
+    const match = (c: { ticker: string; name: string }) => [c.ticker, c.name, NICKS[c.ticker] ?? ''].some((x) => x.toLowerCase().replace(/\s+/g, '').includes(s));
+    return [...COMPANIES.filter(match).map((c): Hit => ({ kind: 'stock', id: c.ticker })), ...asSoon(soon.filter(match)), ...cm(findCommodities(q))];
   }, [q, snap.quotes]);
-  const go = (t: string) => {
+  const go = (h: Hit) => {
     close();
-    open(t);
+    if (h.kind === 'cm') openCommodity(h.id as 'CL');
+    else open(h.id);
   };
   return (
     <div className="srch-back" onMouseDown={close}>
-      <div className="srch" role="dialog" aria-label="종목 검색" onMouseDown={(e) => e.stopPropagation()}>
+      <div className="srch" role="dialog" aria-label="종목·원자재 검색" onMouseDown={(e) => e.stopPropagation()}>
         <div className="srch-input">
           <svg width="20" height="20" viewBox="0 0 24 24" aria-hidden>
             <circle cx="10.5" cy="10.5" r="6.5" fill="none" stroke="currentColor" strokeWidth="2.2" />
@@ -111,7 +116,7 @@ function StockSearch({ eng, close, open }: { eng: EngineView; close: () => void;
           <input
             ref={input}
             value={q}
-            placeholder="종목 이름이나 티커를 검색하세요"
+            placeholder="종목 이름, 티커, 원자재를 검색하세요"
             onChange={(e) => {
               setQ(e.target.value);
               setSel(0);
@@ -127,30 +132,49 @@ function StockSearch({ eng, close, open }: { eng: EngineView; close: () => void;
             닫기
           </button>
         </div>
-        <div className="srch-cap">{q.trim() ? `검색 결과 ${list.length}개` : '지금 거래가 많은 종목'}</div>
+        <div className="srch-cap">{q.trim() ? `검색 결과 ${list.length}개` : '지금 거래가 많은 종목 · 상장 예정 · 원자재'}</div>
         <ul className="srch-list">
-          {list.map((t, i) => {
-            const c = COMPANIES[TICKER_INDEX[t]];
-            const x = snap.quotes[TICKER_INDEX[t]];
+          {list.map((h, i) => {
+            const c = h.kind === 'cm' ? null : ALL_COMPANIES[ALL_INDEX[h.id]];
+            const x = h.kind === 'cm' ? commodityQuote(snap, h.id as 'CL') : h.kind === 'stock' ? snap.quotes[TICKER_INDEX[h.id]] : null;
             return (
-              <li key={t} className={i === sel ? 'on' : ''} onMouseEnter={() => setSel(i)} onClick={() => go(t)}>
-                <CompanyLogo ticker={t} size={36} />
+              <li key={h.id} className={i === sel ? 'on' : ''} onMouseEnter={() => setSel(i)} onClick={() => go(h)}>
+                {c ? <CompanyLogo ticker={h.id} size={36} /> : <CommodityMark id={h.id} />}
                 <span className="srch-name">
-                  <b>{c.name}</b>
+                  <b>{c ? c.name : commodityOf(h.id)!.name}</b>
                   <i>
-                    {t} · {SECTORS[c.sector]}
+                    {h.id} · {c ? SECTORS[c.sector] : '원자재'}
                   </i>
                 </span>
                 <span className="srch-px tnum">
-                  {price(x.price)}
-                  <em className={tone(x.chgPct)}>{pp(x.chgPct, 1)}</em>
+                  {x ? (
+                    <>
+                      {price(x.price)}
+                      <em className={tone(x.chgPct)}>{pp(x.chgPct, 1)}</em>
+                    </>
+                  ) : (
+                    <em>상장 예정</em>
+                  )}
                 </span>
               </li>
             );
           })}
-          {!list.length && <li className="srch-empty">찾는 종목이 없어요</li>}
+          {!list.length && <li className="srch-empty">찾는 종목이나 원자재가 없어요</li>}
         </ul>
       </div>
     </div>
+  );
+}
+
+/** 원자재 표시: 로고 자리에 넣는 육각형 */
+function CommodityMark({ id }: { id: string }) {
+  const c = commodityOf(id)!;
+  return (
+    <svg width="36" height="36" viewBox="0 0 36 36" aria-hidden style={{ flex: 'none' }}>
+      <path d="M18 2.5 31.5 10.2v15.6L18 33.5 4.5 25.8V10.2Z" fill={c.color} />
+      <text x="18" y="22" textAnchor="middle" fontSize="11" fontWeight="700" fill="#fff">
+        {id}
+      </text>
+    </svg>
   );
 }

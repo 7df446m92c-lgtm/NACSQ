@@ -6,6 +6,7 @@ import { articleComments } from '../../engine/articleComments';
 import { newsArticle } from '../../engine/newsArticle';
 import { eventsBetween } from '../../engine/events';
 import type { NewsItem } from '../../engine/types';
+import { COMMODITIES, commodityQuote, openCommodity } from '../commodity';
 import type { EngineView } from '../useEngine';
 import { ago, hm, pp, price, tone } from '../format';
 import { CommentList } from './CommentList';
@@ -36,6 +37,7 @@ export function NewsDetail({ n, eng, open, close }: { n: NewsItem; eng: EngineVi
     .filter(([t]) => t in TICKER_INDEX)
     .sort((a, b) => Math.abs(b[1]) - Math.abs(a[1]))
     .slice(0, 8);
+  const cms = COMMODITIES.filter((c) => n.impact[c.key] !== undefined);
   const ev = useMemo(() => (n.eventId ? eventsBetween(n.time - 3 * DAY, n.time + 3 * DAY).find((e) => e.id === n.eventId) : undefined), [n]);
   const related = useMemo(() => {
     // 같은 종목이 주인공인 기사, 경제 기사면 다른 경제 기사
@@ -129,6 +131,29 @@ export function NewsDetail({ n, eng, open, close }: { n: NewsItem; eng: EngineVi
               </span>
               ›
             </button>
+          </section>
+        )}
+
+        {cms.length > 0 && (
+          <section className="nd-stocks">
+            <h4>이 뉴스와 관련된 원자재</h4>
+            {cms.map((c) => {
+              const q = commodityQuote(snap, c.key);
+              return (
+                <button key={c.key} className="nd-stock" onClick={() => close(() => openCommodity(c.key))}>
+                  <span className="nd-sn">
+                    <b>{c.name}</b>
+                    <i className="mono dim">{c.key} · 원자재</i>
+                  </span>
+                  {q && (
+                    <span className="mono r">
+                      {price(q.price)} <em className={tone(q.chgPct)}>{pp(q.chgPct)}</em>
+                    </span>
+                  )}
+                  <span className="nd-go">›</span>
+                </button>
+              );
+            })}
           </section>
         )}
 

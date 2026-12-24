@@ -1,9 +1,9 @@
 // 종목 정보 (토스증권 종목 상세 구성 참고): 투자 지표 · 실적 · 애널리스트 의견 · 기업 개요 · 일정 · 관련 종목
-import { listingOf } from '../../engine/listings';
+import { listingOf, upcomingListings } from '../../engine/listings';
 import { ipoTimes } from '../../engine/listings/schedule';
 import { PROFILES } from '../../engine/data/profiles';
 import { useEffect, useMemo, useState } from 'react';
-import { COMPANIES, SECTORS, TICKER_INDEX } from '../../engine/data/companies';
+import { ALL_COMPANIES, ALL_INDEX, COMPANIES, SECTORS, TICKER_INDEX } from '../../engine/data/companies';
 import { EARN_STYLE } from '../../engine/data/earningsStyle';
 import { RELATIONS, type RelType } from '../../engine/data/world';
 import { eventsBetween, upcomingFor } from '../../engine/events';
@@ -72,6 +72,7 @@ export function StockInfo({ eng, q, news, open }: { eng: EngineView; q: Quote; n
   // 발표한 바로 그 순간부터 실적 탭이 새 분기로 바뀐다
   const lastEv = pastEarn[0] ? eventsBetween(pastEarn[0].time - 60_000, pastEarn[0].time + 60_000).find((e) => e.id === pastEarn[0].eventId) : undefined;
   const nextEarn = upcomingFor(q.ticker, snap.now).find((e) => e.kind === 'earnings');
+  const soon = new Set(upcomingListings(snap.now).map((l) => l.company.ticker));
   const rels = RELATIONS.filter((r) => r.from === q.ticker || r.to === q.ticker).map((r) => ({ other: r.from === q.ticker ? r.to : r.from, type: r.type }));
   const peers = snap.quotes.filter((o) => o.ticker !== q.ticker && COMPANIES[TICKER_INDEX[o.ticker]].sector === c.sector).sort((a, b) => b.cap - a.cap);
 
@@ -334,10 +335,18 @@ export function StockInfo({ eng, q, news, open }: { eng: EngineView; q: Quote; n
           </h3>
           <div className="si-peer-list">
             {[...rels.map((r) => ({ t: r.other, why: REL[r.type] })), ...peers.slice(0, 4).map((p) => ({ t: p.ticker, why: '같은 산업' }))]
-              .filter((v, k, arr) => arr.findIndex((o) => o.t === v.t) === k && v.t in TICKER_INDEX)
+              .filter((v, k, arr) => arr.findIndex((o) => o.t === v.t) === k && (v.t in TICKER_INDEX || soon.has(v.t)))
               .slice(0, 8)
               .map(({ t, why }) => {
                 const oq = snap.quotes[TICKER_INDEX[t]];
+                if (!oq)
+                  return (
+                    <button key={t} className="si-peer" onClick={() => open(t)}>
+                      <span className="dim small">{why}</span>
+                      <b>{ALL_COMPANIES[ALL_INDEX[t]].name}</b>
+                      <span className="small dim">상장 예정</span>
+                    </button>
+                  );
                 return (
                   <button key={t} className="si-peer" onClick={() => open(t)}>
                     <span className="dim small">{why}</span>

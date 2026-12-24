@@ -1,6 +1,7 @@
 // 종목 로고 바꾸기: 종목마다 기기에 있는 그림을 골라 덮어쓴다. 그림은 이 기기 안에만 저장된다.
 import { useEffect, useRef, useState } from 'react';
 import { COMPANIES } from '../../engine/data/companies';
+import { upcomingListings } from '../../engine/listings';
 import { CompanyLogo } from '../components/CompanyLogo';
 import { clearLogos, customLogos, exportLogos, importLogos, onLogosChanged, removeLogo, setLogoFromFile, type ImportResult } from '../logoStore';
 
@@ -33,7 +34,9 @@ function PendingRow({ item, onPick }: { item: ImportResult['pending'][number]; o
   );
 }
 
-export function LogoEditor({ close }: { close: () => void }) {
+export function LogoEditor({ now, close }: { now: number; close: () => void }) {
+  // 상장을 앞둔 회사 로고도 미리 바꿀 수 있다
+  const companies = [...COMPANIES, ...upcomingListings(now).map((l) => l.company).filter((c) => !COMPANIES.includes(c))];
   const [set, setSet] = useState(() => Object.keys(customLogos()));
   const [err, setErr] = useState('');
   const [res, setRes] = useState<ImportResult | null>(null);
@@ -147,7 +150,7 @@ export function LogoEditor({ close }: { close: () => void }) {
           }}
         />
         <ul className="lg-list">
-          {COMPANIES.map((c) => {
+          {companies.map((c) => {
             const own = set.includes(c.ticker);
             return (
               <li key={c.ticker}>
