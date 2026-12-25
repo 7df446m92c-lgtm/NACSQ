@@ -13,12 +13,13 @@ import { CompanyLogo } from '../components/CompanyLogo';
 import { ThemeToggle, type Page } from '../hud/Nav';
 import { HeaderMenu } from './HeaderMenu';
 
+// 순서: 시세(순위 · 히트맵) → 정보(뉴스 · 캘린더) → 커뮤니티. 메인 화면의 칸 순서, 설정의 시작 화면 목록과 맞춘다
 const TABS: { k: Exclude<Page, 'stock'>; label: string; hash: string }[] = [
   { k: 'rank', label: '실시간 순위', hash: '#/rank' },
-  { k: 'news', label: '뉴스', hash: '#/news' },
-  { k: 'nux', label: '커뮤니티', hash: '#/nux' },
   { k: 'map', label: '히트맵', hash: '#/map' },
+  { k: 'news', label: '뉴스', hash: '#/news' },
   { k: 'cal', label: '캘린더', hash: '#/cal' },
+  { k: 'nux', label: '커뮤니티', hash: '#/nux' },
 ];
 
 export function SiteHeader({ eng, page, open }: { eng: EngineView; page: Page; open: (t: string) => void }) {

@@ -217,6 +217,11 @@ scripts/calibrate.ts  장기 보정
 - 고른 곳을 가운데 놓고 위에 공급사, 아래에 고객, 양옆에 경쟁 상대를 보여 준다(`src/ui/chiral/ChiralPage.tsx`, 색·모양은 `focus.css`). 처음에는 연결이 가장 많은 회사가 나온다. 전체 그물망은 메인 화면 미리보기(`ChiralGraph.tsx`)에만 있다
 - 관계는 `relationsOf`가 `src/engine/data/chiral.ts`의 연결에서 뽑는다. 원자재나 비상장 세력을 더하면 `NodeIcon.tsx`에 아이콘도 함께 넣는다
 
+## 탭과 메인 화면의 순서
+
+- 위쪽 탭: 실시간 순위 · 히트맵 · 뉴스 · 캘린더 · 커뮤니티 (시세 → 정보 → 커뮤니티). 순서는 `src/ui/tone/SiteHeader.tsx`의 `TABS`에서 바꾸고, 시작 화면 목록(`src/ui/toss/prefs.ts`의 `START_PAGES`)도 맞춘다
+- 메인: 지수 줄·지표 띠·실시간 이슈 → 지수·선물 → 실시간 차트 → 뉴스·캘린더·시장 리포트 → 업종 흐름·등락 분포 → 커뮤니티·시세 → 전체 종목. 좁은 화면에서도 같은 순서로 한 줄씩 쌓인다
+
 ## 메뉴 버튼과 설정
 
 - 위쪽 머리 오른쪽 끝 메뉴 버튼(`src/ui/tone/HeaderMenu.tsx`)에 카이랄 네트워크·신규상장·매크로·리포트·설정이 있다. 메인 화면의 카이랄 네트워크 미리보기는 뺐다
