@@ -8,6 +8,8 @@ import type { Tag } from './data/world';
 import { BAR_MS, DAY, HOUR, MIN, etToUtc, etWall, ymdKey, type Session, type YMD } from './calendar';
 import { kernelFor, propagate } from './propagate';
 import { Rng, STREAM } from './rng';
+import { REST_FROM, restDayAt } from './restDay';
+import { stepRestNews } from './restNews';
 import { processScheduled } from './scheduled';
 import { stepPresident } from './president';
 import { CM_TARGET, Y_TARGET, type CmKey } from './futures';
@@ -85,6 +87,8 @@ export const RIVAL_KERNEL = { J: 0.5, tau: 2 * HOUR, R: 1, tauR: 12 * DAY };
 /** 뉴스를 만들고 6채널로 퍼뜨려 가격 충격(impulse)을 쌓는다. */
 export function emit(ctx: NewsContext, spec: EmitSpec): NewsItem {
   const { state } = ctx;
+  // 쉬는 날에는 공시가 접수되지 않는다. 회사가 언론에 알린 소식으로 낸다
+  if (spec.source === 'NACSQ 공시' && restDayAt(spec.time)) spec = { ...spec, source: '브리지스 카이랄 속보', certainty: '보도' };
   const reading = spec.read ? readNews(state, { ...spec, ...spec.read, A: spec.direct?.[spec.read.ticker] ?? 0 }) : undefined;
   if (reading) spec = { ...spec, direct: { ...spec.direct, [spec.read!.ticker]: spec.direct![spec.read!.ticker] * reading.own }, kernel: reading.kernel ?? spec.kernel };
   const direct = new Map<number, number>();
@@ -160,8 +164,13 @@ export function emit(ctx: NewsContext, spec: EmitSpec): NewsItem {
 }
 
 // ── 발생률 ──
+/** 쉬는 날 돌발 기사(사고·유출·시위 …)의 비중. 나머지는 restNews.ts의 읽을거리가 채운다 */
+const REST_WEIGHT = 0.3;
 function timeWeight(t: number, session: Session): number {
+  if (restDayAt(t)) return REST_WEIGHT;
   const et = etWall(t);
+  // 일요일 밤 데이마켓이 열리면 평일 밤과 같다
+  if (et.dow === 0 && session === 'day' && t >= REST_FROM) return 0.8;
   if (et.dow === 0 || et.dow === 6) return 0.25;
   switch (session) {
     case 'regular':
@@ -200,17 +209,21 @@ export { SPOKES };
  * (좋은 기사는 더 자주, 나쁜 기사는 드물지만 크게. 길게 보면 뉴스가 한쪽으로 쌓이지 않는다)
  */
 const poolCache = new Map<string, { pos: CompanyTemplate[]; neg: CompanyTemplate[]; pPos: number }>();
-function poolOf(ticker: string) {
-  let v = poolCache.get(ticker);
+/** 관청·법원·거래소·이사회가 움직여야 나오는 소식. 쉬는 날에는 쓰지 않는다 */
+const OFFICE_HOURS = /계약|수주|납품|발주|협상|자사주|연금|신용등급|소송|승소|패소|승인|허가|인증|면허|통과|분할|인수|합의|조달|공매도|NSEC|유상증자|청문회|갱신|반려|보류|탈락|배당|영장|증언|청원|재조사|조사 착수|연장|논의|채택|구독|주문|착공|개편|구조조정|사임|이직|가동률|매출|이익|임상|수율|특검|위원회|표준|리콜|회수|지분|매장량|보조금|예산|입찰|이사회|감사|상향|고객사|등록|안전 등급|선정|협약|독점 공급|지정|가입자|단속|경쟁 심화|신공정|경비 인력|회원 급증|하역량|판매 시작/;
+function poolOf(ticker: string, rest = false) {
+  const key = rest ? `${ticker}|rest` : ticker;
+  let v = poolCache.get(key);
   if (!v) {
-    const all = [...GENERIC_COMPANY.filter((t) => fits(ticker, t.need, t.avoid)), ...(COMPANY_SPECIFIC[ticker] ?? []), ...(COMPANY_SPECIFIC[ticker] ?? [])];
+    const all = [...GENERIC_COMPANY.filter((t) => fits(ticker, t.need, t.avoid)), ...(COMPANY_SPECIFIC[ticker] ?? []), ...(COMPANY_SPECIFIC[ticker] ?? [])].filter((t) => !rest || !OFFICE_HOURS.test(t.h));
     const pos = all.filter((t) => t.sign > 0);
     const neg = all.filter((t) => t.sign < 0);
     const mean = (xs: CompanyTemplate[]) => xs.reduce((a, t) => a + (t.mag[0] + t.mag[1]) / 2, 0) / xs.length;
     const mp = mean(pos);
     const mn = mean(neg);
-    v = { pos, neg, pPos: mn / (mp + mn) };
-    poolCache.set(ticker, v);
+    // 한쪽 기사만 남는 회사는 기대 충격을 맞출 수 없으므로 비워 둔다
+    v = pos.length && neg.length ? { pos, neg, pPos: mn / (mp + mn) } : { pos: [], neg: [], pPos: 0.5 };
+    poolCache.set(key, v);
   }
   return v;
 }
@@ -271,7 +284,7 @@ function companyNews(ctx: NewsContext, rng: Rng, time: number) {
   // 이야기가 이미 둘 이상 진행 중인 회사에는 새 일을 벌이지 않는다
   for (let k = 0; k < 4 && openStories(state, COMPANIES[i].ticker) >= 2; k++) i = rng.int(0, N - 1);
   const c = COMPANIES[i];
-  const pool = poolOf(c.ticker);
+  const pool = poolOf(c.ticker, !!restDayAt(time));
   const seen = (state.recentHeads ??= {});
   const busy = eventsBetween(time - 15 * DAY, time + 40 * DAY).some((e) => e.kind === 'hearing' && e.tickers[0] === c.ticker);
   const list = young(state, c.ticker, rng.chance(pool.pPos) ? pool.pos : pool.neg).filter(
@@ -614,6 +627,7 @@ export function generateBarNews(ctx: NewsContext): void {
   const t1 = t0 + BAR_MS;
   const rng = Rng.of(state.seed, STREAM.news, bar);
   const w = timeWeight(t0, session);
+  const rest = restDayAt(t0);
   const weekend = (() => {
     const d = etWall(t0).dow;
     return d === 0 || d === 6;
@@ -623,8 +637,9 @@ export function generateBarNews(ctx: NewsContext): void {
 
   const nCompany = rng.poisson((NEW_COMPANY / BARS_PER_DAY) * w);
   for (let k = 0; k < nCompany; k++) companyNews(ctx, rng, at());
-  if (rng.chance((1.5 / BARS_PER_DAY) * w)) sectorNews(ctx, rng, at());
-  if (!weekend && rng.chance((0.7 / BARS_PER_DAY) * w)) macroNews(ctx, rng, at());
+  // 업종 기사는 관보, 거시 기사는 정부 통계라 쉬는 날에는 나오지 않는다
+  if (!rest && rng.chance((1.5 / BARS_PER_DAY) * w)) sectorNews(ctx, rng, at());
+  if (!weekend && !rest && rng.chance((0.7 / BARS_PER_DAY) * w)) macroNews(ctx, rng, at());
   if (rng.chance((1.0 / BARS_PER_DAY) * w)) commodityNews(ctx, rng, at());
 
   wakanda(ctx, rng, t0, t1);
@@ -634,6 +649,7 @@ export function generateBarNews(ctx: NewsContext): void {
   processScheduled(ctx, t0, t1);
   if (state.futures) processFuturesNews(ctx, t0);
   stepPresident(ctx);
+  stepRestNews(ctx, rest);
   ctx.items.sort((a, b) => a.time - b.time);
 }
 

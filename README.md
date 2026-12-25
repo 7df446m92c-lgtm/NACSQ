@@ -209,3 +209,9 @@ scripts/calibrate.ts  장기 보정
 
 - 고른 곳을 가운데 놓고 위에 공급사, 아래에 고객, 양옆에 경쟁 상대를 보여 준다(`src/ui/chiral/ChiralPage.tsx`, 색·모양은 `focus.css`). 처음에는 연결이 가장 많은 회사가 나온다. 전체 그물망은 메인 화면 미리보기(`ChiralGraph.tsx`)에만 있다
 - 관계는 `relationsOf`가 `src/engine/data/chiral.ts`의 연결에서 뽑는다. 원자재나 비상장 세력을 더하면 `NodeIcon.tsx`에 아이콘도 함께 넣는다
+
+## 쉬는 날 뉴스와 커뮤니티
+
+- 규칙은 `src/engine/restDay.ts`의 `REST_FROM`(뉴욕 2026-12-26 0시)부터 뉴스에 적용한다. 그 전 뉴스와 시세는 바뀌지 않아 `WORLD.version`을 올리지 않았다. 그 뒤를 예전 규칙으로 이미 계산한 기기는 계좌를 남기고 시장만 다시 계산한다(`Meta.rest`)
+- 주말·휴장일에는 공시, 관보, 경제 지표, 채권 기사가 나오지 않는다. 회사 기사는 사고·유출·시위 같은 돌발만 남고(`news.ts` `OFFICE_HOURS`), 인터뷰·현장·기획·도시 소식(`data/restNews.ts`, 충격 0)과 토요일 한 주 정리, 일요일 다음 주 일정, 휴장 안내가 나온다(`restNews.ts`). 하루 기사 수는 평일의 3분의 1쯤이다
+- 커뮤니티는 쉬는 동안 `talk/restTalk.ts` 대본을 쓴다. 읽을거리 종류(`RestKind`)를 더하면 같은 이름의 대본도 넣는다

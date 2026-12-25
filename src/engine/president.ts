@@ -36,6 +36,7 @@ import {
 import { BAR_MS, DAY, HOUR, etWall } from './calendar';
 import { eventRng, eventsBetween, type CalEvent } from './events';
 import { FRESH_OTHER, emit, pickFresh, type EmitSpec, type NewsContext } from './news';
+import { restDayAt } from './restDay';
 import { Rng, strKey } from './rng';
 import type { MarketState, NewsItem } from './types';
 
@@ -91,7 +92,7 @@ const HOUR_SUM = HOUR_W.reduce((a, b) => a + b, 0) / 24;
 function hourWeight(t: number): number {
   const w = etWall(t);
   const base = HOUR_W[w.hh] / HOUR_SUM;
-  return w.dow === 0 || w.dow === 6 ? base * 0.3 : base;
+  return w.dow === 0 || w.dow === 6 || restDayAt(t) ? base * 0.3 : base;
 }
 
 /** 받침에 맞는 조사 (영문·숫자로 끝나면 받침 있음으로 본다) */

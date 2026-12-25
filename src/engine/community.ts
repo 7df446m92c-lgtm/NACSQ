@@ -13,11 +13,12 @@ import { rankIssues } from './issues';
 import { seasoning } from './listings';
 import { writerFor } from './nick';
 import { indexTrend, marketMood } from './mood';
+import { breakAt, kstDayHour, type Break } from './restDay';
 import { Rng, STREAM } from './rng';
 import { fillLine, type Line, type Slots } from './talk/dsl';
 import { KINDS } from './talk/index';
 import { companySlots, newsSign, topicOf, type Topic } from './talk/kinds';
-import { buildThread, voiceLine, weightedPick } from './talk/thread';
+import { LIVE, buildThread, voiceLine, weightedPick } from './talk/thread';
 import type { Comment, MarketState, NewsItem, Post, TradeProof } from './types';
 
 export { indexTrend, marketMood };
@@ -30,10 +31,15 @@ const COMMENT_MEMORY = 700;
 /** 이슈별로 쓴 글 수를 기억하는 개수 */
 const TALLY = 80;
 
+/** 다시 열리기 전 이만큼(시간)은 개장 준비 이야기를 한다 */
+const EVE = 12;
+/** 쉬는 날 이야기 글은 이만큼 기억한다 (두세 주 치) */
+const REST_MEMORY = 400;
+
 /** 한 시간에 올라오는 글 수 */
-function ratePerHour(session: Session, t: number): number {
-  const d = etWall(t).dow;
-  if (d === 0 || d === 6) return 1.1;
+function ratePerHour(session: Session, rest: Break | null): number {
+  // 현실에서도 주말 글은 평일의 60% 안팎까지만 준다. 다시 열리기 전 반나절은 조금 붐빈다
+  if (rest) return rest.left <= EVE ? 2.1 : 1.7;
   return session === 'regular' ? 7.5 : session === 'pre' ? 3.2 : session === 'day' ? 4 : 2;
 }
 
@@ -101,6 +107,7 @@ export function generatePosts(inp: CommunityInput): Post[] {
   const { state, bar, t0, session } = inp;
   const rng = Rng.of(state.seed, STREAM.community, bar);
   const open = session !== 'closed';
+  const rest = breakAt(t0);
   const changes = state.stocks.map((s) => (s.prevClose > 0 ? s.display / s.prevClose - 1 : 0));
   const { day, week } = indexTrend(state);
   const mood = marketMood(state);
@@ -110,7 +117,7 @@ export function generatePosts(inp: CommunityInput): Post[] {
   const caps = COMPANIES.map((c) => Math.pow(c.capT, 0.55));
   const busy = COMPANIES.reduce((a, _, i) => a + caps[i] * Math.max(0.2, act[i]), 0) / caps.reduce((a, b) => a + b, 0);
   const heat = open ? Math.max(0.7, Math.min(1.8, Math.pow(busy, 0.5) * (1 + 12 * Math.abs(day)))) : 1;
-  const count = rng.poisson((ratePerHour(session, t0) / 12) * heat);
+  const count = rng.poisson((ratePerHour(session, rest) / 12) * heat);
 
   const seenPosts = (state.recentPostKeys ??= []);
   const seenComments = (state.recentCommentKeys ??= []);
@@ -141,10 +148,52 @@ export function generatePosts(inp: CommunityInput): Post[] {
   /** 아직 안 쓴 대본 가운데 채울 수 있는 것. 장 분위기와 같은 쪽 글이 더 잘 나온다 */
   const choose = (lines: Line[], slots: Slots, k: number): Line | undefined =>
     weightedPick(
-      lines.filter((l) => !postUsed.has(l.key) && fillLine(l.text, slots, new Rng(1)) !== null),
+      lines.filter((l) => !postUsed.has(l.key) && !(rest && LIVE.test(l.text)) && fillLine(l.text, slots, new Rng(1)) !== null),
       (l) => Math.exp(k * mood * l.s),
       rng,
     );
+
+  /** 쉬는 날 이야기: 심심함, 휴장, 다음 개장 걱정과 기대. 마지막 장과 쉬는 동안 나온 소식에 맞춰 고른다 */
+  const seenRest = (state.recentRestKeys ??= []);
+  const restDraft = (): Draft | null => {
+    if (!rest) return null;
+    const last = state.futures?.dayChg ?? 0;
+    const bad = loadIssues().find((x) => x.topic.sign < 0 && x.n.importance >= 2 && x.topic.slots.subj);
+    const at = kstDayHour(rest.opens);
+    const slots: Slots = {
+      again: at.dow,
+      opens: `${at.dow} ${at.hour}`,
+      left: String(rest.left),
+      hol: rest.holiday ?? undefined,
+      ldn: last < -0.004 ? pctText(last).slice(1) : undefined,
+      lup: last > 0.004 ? pctText(last).slice(1) : undefined,
+      wk: (last < 0 ? week < -0.003 : week > 0.003) ? pctText(week) : undefined,
+      iss: bad?.topic.slots.subj,
+    };
+    const scenes: [string, number][] = [
+      ['restday', 1],
+      ['restwk', rest.weekend && !rest.today ? 0.6 : 0],
+      ['resthol', rest.today ? 1.4 : 0],
+      ['restlong', rest.days >= 3 ? 0.6 : 0],
+      ['resteve', rest.left <= EVE ? 2.2 : 0],
+      ['restdown', last < -0.004 ? 0.5 + Math.min(1.5, -60 * last) : 0],
+      ['restup', last > 0.004 ? 0.5 + Math.min(1, 40 * last) : 0],
+      ['restbad', bad ? 0.7 : 0],
+    ];
+    const live = scenes.filter(([, w]) => w > 0);
+    const fresh = (k: string) => KINDS[k].posts.filter((l) => !seenRest.includes(l.key) && fillLine(l.text, slots, new Rng(1)) !== null);
+    const left = live.map(([k, w]) => ({ k, w, lines: fresh(k) })).filter((x) => x.lines.length);
+    const scene = weightedPick(left, (x) => x.w * Math.min(1, x.lines.length / 3), rng);
+    if (!scene) {
+      // 다 썼으면 오래된 절반을 잊는다. 이번에는 다른 글감으로 넘어간다
+      seenRest.splice(0, Math.ceil(seenRest.length / 2));
+      return null;
+    }
+    const line = weightedPick(scene.lines, (l) => Math.exp(0.35 * mood * l.s), rng)!;
+    seenRest.push(line.key);
+    if (seenRest.length > REST_MEMORY) seenRest.splice(0, seenRest.length - REST_MEMORY);
+    return { line, topic: { kind: scene.k, sign: 0, slots, rumor: false }, tag: line.q ? '질문' : '잡담', talk: 6 };
+  };
 
   /** 실시간 이슈 글 */
   const issueDraft = (): Draft | null => {
@@ -173,6 +222,8 @@ export function generatePosts(inp: CommunityInput): Post[] {
 
   /** 장 분위기 글 */
   const marketDraft = (): Draft | null => {
+    // 쉬는 날에는 restDraft가 대신한다 (장 분위기 대본은 장이 열린 날의 말이다)
+    if (rest) return null;
     const scenes = marketScenes(state);
     const order = [...changes.keys()].sort((a, b) => changes[b] - changes[a]);
     const best = order[0];
@@ -258,7 +309,7 @@ export function generatePosts(inp: CommunityInput): Post[] {
     const w = writerFor(text, d.ticker, rng);
     const time = t0 + rng.int(0, 299) * 1000;
     const total = Math.max(2, Math.min(18, rng.poisson(d.talk * (0.8 + 0.2 * heat))));
-    const thread = buildThread({ rng, topic: d.topic, post: line, also: d.also, mood, count: total, used: (k) => commentUsed.has(k) || postUsed.has(k) });
+    const thread = buildThread({ rng, topic: d.topic, post: line, also: d.also, mood, count: total, used: (k) => commentUsed.has(k) || postUsed.has(k), quiet: !!rest && !d.topic.kind.startsWith('rest') });
     const comments: Comment[] = [];
     // 댓글은 글이 올라온 뒤 시간을 두고 달린다. 장중에는 빨리, 밤에는 천천히
     const gap = (session === 'regular' ? 5 : session === 'pre' ? 8 : 14) * MIN;
@@ -314,7 +365,12 @@ export function generatePosts(inp: CommunityInput): Post[] {
 
   // 글감 비율: 실시간 이슈 > 장 분위기 > 움직인 종목 > 인증·회사 이야기. 장이 한쪽으로 기울수록 장 얘기가 는다
   const wMarket = 0.16 + 0.07 * Math.min(1.5, Math.abs(mood));
-  const makers: [number, () => Draft | null][] = [
+  // 쉬는 날에는 쉬는 이야기와 이슈가 반반이고, 회사를 차분히 뜯어보는 글이 는다
+  const makers: [number, () => Draft | null][] = rest ? [
+    [0.52, issueDraft],
+    [0.36, restDraft],
+    [0.12, companyDraft],
+  ] : [
     [0.62, issueDraft],
     [wMarket, marketDraft],
     [0.1, moverDraft],

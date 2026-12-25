@@ -248,6 +248,8 @@ export interface MarketState {
   recentPostKeys?: number[];
   /** 최근 NUX Space 댓글 키 (다른 글에 같은 댓글이 겹치지 않게) */
   recentCommentKeys?: number[];
+  /** 쉬는 날 이야기 글 키. 주말마다 같은 글이 나오지 않게 몇 주 치를 따로 기억한다 */
+  recentRestKeys?: number[];
   /** 이슈(기사 id)·종목별로 올라온 글 수 */
   talkTally?: [string, number][];
 }
@@ -339,6 +341,8 @@ export interface NewsItem {
   post?: string;
   /** 시장의 해석 (시황 기사에는 그 기사가 다루는 해석) */
   read?: NewsRead;
+  /** 주말·휴장일에만 나오는 기사의 종류 (커뮤니티 사안 이름, data/restNews.ts) */
+  rest?: string;
   /** 이어지는 이야기: 같은 id끼리 한 줄거리. n = 몇 번째 기사(0은 첫 기사), s = 방향, kind = 커뮤니티 사안, v = 기사에 나온 임원 */
   story?: { id: string; n: number; s?: 1 | -1 | 0; kind?: string; v?: Record<string, string> };
 }

@@ -1,0 +1,110 @@
+import { beforeAll, describe, expect, it } from 'vitest';
+import { DAY, HOUR, barOf, etWall, holidayName, isTradingDay } from '../src/engine/calendar';
+import { COMPANY_FEATURES } from '../src/engine/data/restNews';
+import { Engine, worldStart } from '../src/engine/engine';
+import { buildCtx, createInitialState } from '../src/engine/model';
+import { MemoryKV } from '../src/engine/persist';
+import { REST_FROM, breakAt, restDayAt } from '../src/engine/restDay';
+import { simulateBar } from '../src/engine/sim';
+import { topicOf } from '../src/engine/talk/kinds';
+import type { NewsItem, Post } from '../src/engine/types';
+
+const et = (s: string) => Date.parse(`${s}-05:00`);
+
+describe('쉬는 때 판정', () => {
+  it('주말·휴장일만 쉬는 날이고, 평일 저녁과 일요일 밤 데이마켓은 아니다', () => {
+    expect(restDayAt(et('2026-12-26T12:00:00'))).toMatchObject({ holiday: null });
+    expect(restDayAt(et('2027-01-01T12:00:00'))).toMatchObject({ holiday: '신년' });
+    expect(restDayAt(et('2026-12-27T21:00:00'))).toBeNull();
+    expect(restDayAt(et('2026-12-29T18:00:00'))).toBeNull();
+    // 규칙이 시작되기 전은 예전 그대로
+    expect(restDayAt(et('2026-12-19T12:00:00'))).toBeNull();
+  });
+  it('쉬는 동안 낀 휴장일과 다시 열리는 때를 안다', () => {
+    expect(breakAt(et('2026-12-29T18:00:00'))).toBeNull();
+    expect(breakAt(et('2026-12-25T12:00:00'))).toMatchObject({ holiday: '성탄절', today: true, weekend: true, days: 3, opens: et('2026-12-27T20:00:00') });
+    expect(breakAt(et('2027-01-09T20:00:00'))).toMatchObject({ holiday: null, today: false, days: 2, left: 24 });
+    expect(breakAt(et('2027-01-17T21:00:00'))).toMatchObject({ holiday: '시민권의 날', today: true });
+  });
+});
+
+describe('쉬는 날 뉴스와 커뮤니티', () => {
+  const news: NewsItem[] = [];
+  const posts: Post[] = [];
+  const start = worldStart().time;
+  const end = start + 36 * DAY;
+  beforeAll(() => {
+    const ctx = buildCtx();
+    const state = createInitialState(20261215, start, ctx);
+    for (let b = state.bar; b < barOf(end); b++) {
+      const t = b * 300_000;
+      const r = simulateBar(state, ctx, b, { light: true, community: t > REST_FROM, recentNews: t > REST_FROM ? news.filter((n) => n.time > t - DAY) : [], tenYearReturn: () => null });
+      news.push(...r.news);
+      posts.push(...r.posts);
+    }
+  }, 120_000);
+  const resting = () => news.filter((n) => restDayAt(n.time));
+
+  it('하루 기사 수가 평일의 4분의 1에서 2분의 1 사이다', () => {
+    const count = (rest: boolean) => {
+      let days = 0;
+      for (let t = REST_FROM; t < end - DAY; t += DAY) if (!isTradingDay(etWall(t + 12 * HOUR)) === rest) days++;
+      return news.filter((n) => n.time >= REST_FROM && n.time < end - DAY && n.category !== 'market' && !isTradingDay(etWall(n.time)) === rest).length / days;
+    };
+    const ratio = count(true) / count(false);
+    expect(ratio).toBeGreaterThan(0.25);
+    expect(ratio).toBeLessThan(0.5);
+  });
+  it('공시·경제 지표는 나오지 않고, 읽을거리는 주가를 움직이지 않는다', () => {
+    expect(resting().length).toBeGreaterThan(60);
+    for (const n of resting()) {
+      expect(n.source, n.headline).not.toBe('NACSQ 공시');
+      if (n.category === 'macro' && !n.rest) expect(n.eventPhase, n.headline).toBe('preview');
+      if (!n.rest) continue;
+      expect(n.impact).toEqual({});
+      expect(topicOf(n)?.kind, n.headline).toBe(n.rest);
+      expect(`${n.headline}${n.body}`).not.toMatch(/[{}]|undefined|청와|청가|주가|증시/);
+      if (holidayName(etWall(n.time)) && n.category !== 'market' && n.category !== 'macro') expect(`${n.headline}${n.body}`, n.headline).not.toMatch(/주말|토요일|일요일/);
+    }
+  });
+  it('한 주 정리, 다음 주 일정, 휴장 안내가 때맞춰 나온다', () => {
+    for (const k of ['weekrecap', 'weekahead']) expect(news.filter((n) => n.rest === k).length, k).toBeGreaterThanOrEqual(3);
+    expect(news.filter((n) => n.rest === 'holnotice').map((n) => n.headline.split(' NACSQ')[0])).toEqual(['신년', '시민권의 날']);
+  });
+  it('쉬는 날 글은 쉬는 이야기와 이슈이고, 장중에만 할 수 있는 말이 없다', () => {
+    const rest = posts.filter((p) => breakAt(p.time));
+    expect(rest.length).toBeGreaterThan(200);
+    expect(rest.filter((p) => p.proof)).toEqual([]);
+    for (const p of rest) expect(p.text).not.toMatch(/[{}]|undefined|장중|방금 샀/);
+    // 한 주말 안에서는 쉬는 이야기가 되풀이되지 않는다
+    const plain = (s: string) => s.replace(/[\s.…!?~ㅋㅎㅠ]|\d/g, '');
+    for (const from of [REST_FROM, REST_FROM + 14 * DAY]) {
+      const texts = rest.filter((p) => p.time >= from && p.time < from + 2 * DAY).map((p) => plain(p.text));
+      expect(new Set(texts).size).toBe(texts.length);
+    }
+  });
+  it('읽을거리 틀마다 커뮤니티 대본이 있다', () => {
+    expect(new Set(COMPANY_FEATURES.map((f) => f.kind))).toEqual(new Set(['featpeople', 'featfield', 'featdeep', 'featcity']));
+  });
+});
+
+describe('예전 규칙으로 계산해 둔 기기', () => {
+  it('규칙이 시작된 뒤를 다시 계산하고 계좌는 남긴다', async () => {
+    const now = REST_FROM + 6 * HOUR;
+    const kv = new MemoryKV();
+    const a = await Engine.open(kv, { now });
+    const want = a.news.map((n) => n.headline);
+    // 예전 앱이 저장한 것처럼 표시를 지우고 기사를 비운다
+    const { rest: _, ...old } = a.meta;
+    await kv.set('meta', old);
+    for (const m of (await kv.get<string[]>('newsMonths'))!) await kv.set(`news:${m}`, []);
+    const account = (await kv.get<{ cash: number }>('account'))!;
+    await kv.set('account', { ...account, cash: 12345 });
+    const b = await Engine.open(kv, { now });
+    expect(b.account.cash).toBe(12345);
+    expect(b.meta.rest).toBe(true);
+    expect(b.news.map((n) => n.headline)).toEqual(want);
+    const c = await Engine.open(kv, { now });
+    expect(c.account.cash).toBe(12345);
+  }, 120_000);
+});
