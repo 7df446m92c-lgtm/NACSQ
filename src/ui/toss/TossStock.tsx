@@ -81,7 +81,9 @@ export function TossStock({ eng, ticker, back, open }: { eng: EngineView; ticker
 
   // 머리 가격: 차트를 누르고 있으면 그 시점 값
   // 가격은 정규장 기준: 정규장 중에는 지금 가격, 그 밖에는 지난 정규장 종가. 데이·프리마켓 시세는 해 모양 탭에서만 보인다
-  const now = tab === 'chart' && range === 'pre' ? q.price : snap.session === 'regular' ? q.price : q.prev;
+  // 데이·프리마켓 중에만 q.prev가 지난 정규장 종가다. 장이 닫혀 있으면 q.price가 마지막 종가다
+  const extended = snap.session === 'day' || snap.session === 'pre';
+  const now = extended && !(tab === 'chart' && range === 'pre') ? q.prev : q.price;
   const shown = hover ? hover.bar.close : now;
   // 등락은 고른 기간 시작 전 거래일의 정규장 종가와 비교한다. 기간을 바꿔 새 기준가를 받기 전에는 비워 둔다
   const base = hover ? hover.base : ref?.ticker === ticker && ref.range === range ? ref.base : null;

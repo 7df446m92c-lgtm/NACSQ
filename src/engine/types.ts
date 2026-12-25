@@ -58,6 +58,8 @@ export interface CommodityState {
   volMul: number;
   display: number;
   prevClose: number;
+  /** 그 앞 거래 시간의 종가. 거래가 쉬는 동안 마지막 등락을 보여 줄 때 쓴다 */
+  priorClose?: number;
   /** 하루 시작가 (뉴욕 18:00 기준) */
   dayOpen: number;
 }
