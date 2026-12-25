@@ -37,7 +37,7 @@
   border-top-color: var(--orange);
 }
 .mc-arc.st-정점 {
-  border-top-color: var(--up);
+  border-top-color: var(--tz-red);
 }
 .mc-arc header {
   display: flex;
@@ -237,7 +237,7 @@
   color: var(--text);
 }
 .mc-threats li.k-mega {
-  border-left-color: var(--up);
+  border-left-color: var(--tz-red);
 }
 .mc-threats li span {
   color: var(--muted);
@@ -295,7 +295,7 @@
   background: var(--purple);
 }
 .mc-grade.g-S {
-  background: var(--up);
+  background: var(--tz-red);
 }
 @media (max-width: 900px) {
   .mc-arcs,

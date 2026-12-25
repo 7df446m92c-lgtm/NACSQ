@@ -75,6 +75,24 @@ export const ICONS: Record<string, ReactNode> = {
       <path d="M11 13c4 1 5 4 8 4s2 4 5 5 1 6-2 7M27 9c-1 3 1 5 4 5" stroke="#bff2fb" strokeWidth="2.4" strokeLinecap="round" fill="none" />
     </svg>
   ),
+  ipo: (
+    <svg viewBox="0 0 40 40">
+      <rect x="5" y="5" width="30" height="30" rx="9" fill="#8b5cf6" />
+      <path d="M12 26 18 19l4 4 7-9" stroke="#fff" strokeWidth="3" strokeLinecap="round" strokeLinejoin="round" fill="none" />
+      <path d="M23 13h6.5v6.5" stroke="#fff" strokeWidth="3" strokeLinecap="round" strokeLinejoin="round" fill="none" />
+    </svg>
+  ),
+  set: (
+    <svg viewBox="0 0 40 40">
+      <g fill="#8b95a1">
+        <circle cx="20" cy="20" r="12" />
+        {[0, 45, 90, 135].map((a) => (
+          <rect key={a} x="16.5" y="4" width="7" height="32" rx="2.5" transform={`rotate(${a} 20 20)`} />
+        ))}
+      </g>
+      <circle cx="20" cy="20" r="5.5" fill="#fff" />
+    </svg>
+  ),
   brief: (
     <svg viewBox="0 0 40 40">
       <rect x="8" y="4" width="24" height="32" rx="5" fill="#ff8a3d" />

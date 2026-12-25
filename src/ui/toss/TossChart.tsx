@@ -371,7 +371,7 @@ function SunIcon() {
 function LineIcon() {
   return (
     <svg width="26" height="18" viewBox="0 0 26 18" aria-hidden>
-      <path d="M2 15 L9 8 L14 12 L24 3" fill="none" stroke="#f04452" strokeWidth="2.6" strokeLinecap="round" strokeLinejoin="round" />
+      <path d="M2 15 L9 8 L14 12 L24 3" fill="none" stroke="var(--t-up)" strokeWidth="2.6" strokeLinecap="round" strokeLinejoin="round" />
     </svg>
   );
 }
@@ -379,10 +379,10 @@ function LineIcon() {
 function CandleIcon() {
   return (
     <svg width="26" height="18" viewBox="0 0 26 18" aria-hidden>
-      <line x1="7" y1="1" x2="7" y2="17" stroke="#f04452" strokeWidth="1.4" />
-      <rect x="4" y="4" width="6" height="9" rx="1" fill="#f04452" />
-      <line x1="18" y1="2" x2="18" y2="16" stroke="#3182f6" strokeWidth="1.4" />
-      <rect x="15" y="6" width="6" height="6" rx="1" fill="#3182f6" />
+      <line x1="7" y1="1" x2="7" y2="17" stroke="var(--t-up)" strokeWidth="1.4" />
+      <rect x="4" y="4" width="6" height="9" rx="1" fill="var(--t-up)" />
+      <line x1="18" y1="2" x2="18" y2="16" stroke="var(--t-down)" strokeWidth="1.4" />
+      <rect x="15" y="6" width="6" height="6" rx="1" fill="var(--t-down)" />
     </svg>
   );
 }

@@ -1,6 +1,6 @@
 // 한 노드를 가운데 놓고 볼 때의 관계: 공급사(이 회사에 대 주는 곳) · 고객(이 회사가 대 주는 곳) · 경쟁(경쟁·대체재·위기 수요)
 import type { ChainType } from '../../engine/data/chiral';
-import { FLOW, type GEdge, type GNode } from './ChiralGraph';
+import { FLOW, type GEdge, type GNode } from './graph';
 
 export type Side = 'in' | 'out' | 'rival';
 export interface Relation {

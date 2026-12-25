@@ -121,7 +121,7 @@
   border-radius: 0 14px 14px 0;
 }
 :root[data-theme] .cv-d.closed span {
-  color: var(--tz-up);
+  color: var(--tz-red);
 }
 :root[data-theme] .cv-d.today span {
   color: #ffffff;
@@ -135,7 +135,7 @@
   color: var(--tz-sub);
 }
 :root[data-theme] .cv-d.closed em {
-  color: var(--tz-up);
+  color: var(--tz-red);
 }
 :root[data-theme] .cv-d i,
 :root[data-theme] .cv-legend i {
@@ -148,7 +148,7 @@
   margin-top: 4px;
 }
 :root[data-theme] .cv i.big {
-  background: var(--tz-up);
+  background: var(--tz-red);
 }
 :root[data-theme] .cv i.earn {
   background: var(--tz-blue);
@@ -337,8 +337,8 @@
   background: var(--tz-fill);
 }
 :root[data-theme] .cv-tag.big {
-  color: var(--tz-up);
-  background: color-mix(in srgb, var(--tz-up) 12%, transparent);
+  color: var(--tz-red);
+  background: color-mix(in srgb, var(--tz-red) 12%, transparent);
 }
 :root[data-theme] .cv-chips {
   display: flex;
@@ -375,8 +375,8 @@
   margin-top: 0;
 }
 :root[data-theme] .cv-notice.closed :is(.cv-ico, .cv-tag) {
-  color: var(--tz-up);
-  background: color-mix(in srgb, var(--tz-up) 12%, transparent);
+  color: var(--tz-red);
+  background: color-mix(in srgb, var(--tz-red) 12%, transparent);
 }
 :root[data-theme] .cv-note {
   margin: 16px 4px 0;

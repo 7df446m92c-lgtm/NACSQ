@@ -12,7 +12,7 @@ import type { Snapshot } from '../../engine/engine';
 import type { EngineView } from '../useEngine';
 import { big, pp, price, tone } from '../format';
 import { PageTop } from '../hud/Nav';
-import { graphOnce, type GNode } from './ChiralGraph';
+import { graphOnce, type GNode } from './graph';
 import { NodeIcon } from './NodeIcon';
 import { relationsOf, type Relation, type Side } from './relations';
 import './focus.css';

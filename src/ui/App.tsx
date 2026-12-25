@@ -1,4 +1,4 @@
-// 화면: 메인 퀀트 터미널(#/), 카이랄 네트워크(#/chiral), 실시간 순위(#/rank), 히트맵(#/map), 뉴스(#/news), 커뮤니티(#/nux), 캘린더(#/cal), 리포트(#/brief), 신규상장(#/ipo), 매크로(#/macro), 종목 상세(#/s/티커).
+// 화면: 메인 퀀트 터미널(#/), 카이랄 네트워크(#/chiral), 실시간 순위(#/rank), 히트맵(#/map), 뉴스(#/news), 커뮤니티(#/nux), 캘린더(#/cal), 리포트(#/brief), 신규상장(#/ipo), 매크로(#/macro), 설정(#/set), 종목 상세(#/s/티커).
 // 매매(주문·계좌)는 이번 버전에서 화면에서 뺐다. 엔진과 컴포넌트(OrderPanel·AccountPanel)는 남겨 두고 다듬은 뒤 다시 붙인다.
 import { useCallback, useEffect, useState } from 'react';
 import type { NewsItem } from '../engine/types';
@@ -18,11 +18,14 @@ import { Brief } from './brief/Brief';
 import { Macro } from './macro/Macro';
 import { IpoPage } from './ipo/IpoPage';
 import { ChiralPage } from './chiral/ChiralPage';
+import { Settings } from './settings/Settings';
+import { useAwayOn, useLook, useSystemTheme } from './toss/prefs';
 import { SiteHeader } from './tone/SiteHeader';
 import './hud/hud.css';
 import './term/term.css';
 import './brief/brief.css';
 import './tone/tone.css';
+import './tone/updown.css';
 
 let internalNav = false;
 
@@ -33,9 +36,9 @@ function readRoute(): string | null {
   return t && t in ALL_INDEX ? t : null;
 }
 
-type Top = 'main' | 'chiral' | 'rank' | 'map' | 'news' | 'nux' | 'cal' | 'brief' | 'macro' | 'ipo';
+type Top = 'main' | 'chiral' | 'rank' | 'map' | 'news' | 'nux' | 'cal' | 'brief' | 'macro' | 'ipo' | 'set';
 function readPage(): Top {
-  const m = /^#\/(chiral|rank|map|news|nux|cal|brief|macro|ipo)/.exec(location.hash);
+  const m = /^#\/(chiral|rank|map|news|nux|cal|brief|macro|ipo|set)/.exec(location.hash);
   return (m?.[1] as Top) ?? 'main';
 }
 
@@ -43,6 +46,9 @@ const readIpo = () => /^#\/ipo\/([A-Za-z0-9]+)/.exec(location.hash)?.[1].toUpper
 
 export function App() {
   const eng = useEngine();
+  useLook();
+  useSystemTheme();
+  const [awayOn] = useAwayOn();
   const [ticker, setTicker] = useState<string | null>(readRoute);
   const [page, setPage] = useState(readPage);
   // 뉴스 상세는 화면 위에 겹쳐 띄운다. 뒤로 가기로 닫힌다
@@ -115,12 +121,14 @@ export function App() {
         <Brief eng={eng} open={open} />
       ) : page === 'macro' ? (
         <Macro eng={eng} open={open} />
+      ) : page === 'set' ? (
+        <Settings eng={eng} open={open} />
       ) : (
         <Terminal eng={eng} open={open} />
       )}
       {news && <NewsDetail n={news} eng={eng} open={open} close={closeNews} />}
       <AlertWatcher eng={eng} open={open} />
-      {eng.away && <AwayModal away={eng.away} onClose={eng.dismissAway} />}
+      {eng.away && awayOn && <AwayModal away={eng.away} onClose={eng.dismissAway} />}
     </NewsOpen.Provider>
   );
 }

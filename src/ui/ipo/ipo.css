@@ -89,8 +89,8 @@
   color: var(--tz-blue);
 }
 .ipo-badge.st-quote {
-  background: color-mix(in srgb, var(--tz-up) 14%, transparent);
-  color: var(--tz-up);
+  background: color-mix(in srgb, var(--tz-red) 14%, transparent);
+  color: var(--tz-red);
 }
 .ipo-live {
   display: grid;

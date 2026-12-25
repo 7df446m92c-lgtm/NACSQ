@@ -1,7 +1,7 @@
 // 위쪽 탭 (토스증권처럼 홈 · 카이랄 네트워크 · 순위 · 히트맵 · 뉴스 · 커뮤니티 · 캘린더 · 매크로 · 리포트)
 import { useEffect, type ReactNode } from 'react';
-import { applyTheme, useTheme } from '../toss/prefs';
-export type Page = 'main' | 'chiral' | 'rank' | 'map' | 'news' | 'nux' | 'cal' | 'brief' | 'macro' | 'ipo' | 'stock';
+import { applyTheme, useTheme, useThemeAuto } from '../toss/prefs';
+export type Page = 'main' | 'chiral' | 'rank' | 'map' | 'news' | 'nux' | 'cal' | 'brief' | 'macro' | 'ipo' | 'set' | 'stock';
 
 const TABS: { k: Exclude<Page, 'stock'>; label: string; hash: string }[] = [
   { k: 'main', label: '홈', hash: '#/' },
@@ -32,13 +32,14 @@ export function Nav({ page }: { page: Page }) {
 /** 밝은/어두운 모드 전환 (모든 화면 한 번에) */
 export function ThemeToggle() {
   const [theme, setTheme] = useTheme();
+  const [, setAuto] = useThemeAuto();
   useEffect(() => applyTheme(theme), [theme]);
   const next = theme === 'dark' ? 'light' : 'dark';
   return (
     <button
       type="button"
       className={`theme-toggle ${theme}`}
-      onClick={() => setTheme(next)}
+      onClick={() => (setAuto(false), setTheme(next))}
       aria-label={next === 'light' ? '밝은 화면으로' : '어두운 화면으로'}
       title={next === 'light' ? '밝은 화면으로' : '어두운 화면으로'}
     >

@@ -245,7 +245,7 @@
   font-variant-numeric: tabular-nums;
 }
 .al-in button {
-  background: var(--t-down) !important;
+  background: var(--tz-blue) !important;
   color: #fff !important;
   border-radius: 10px;
   padding: 0 16px;
@@ -407,7 +407,7 @@
 }
 .ts-sess.s-regular {
   background: rgba(240, 68, 82, 0.1);
-  color: var(--t-up);
+  color: var(--tz-red);
 }
 .ts-sess.s-pre,
 .ts-sess.s-day {
@@ -424,7 +424,7 @@
   padding: 3px 8px;
   border-radius: 6px;
   background: rgba(240, 68, 82, 0.12);
-  color: var(--t-up);
+  color: var(--tz-red);
   font-size: 13px;
 }
 .ts-tags {
@@ -517,14 +517,14 @@
   transform: rotate(-45deg) translate(1px, -1px);
 }
 .ts-detail input:checked + i {
-  background: var(--t-down);
-  border-color: var(--t-down);
+  background: var(--tz-blue);
+  border-color: var(--tz-blue);
 }
 .ts-detail input:checked + i::after {
   border-color: #fff;
 }
 .ts-detail input:focus-visible + i {
-  outline: 2px solid var(--t-down);
+  outline: 2px solid var(--tz-blue);
   outline-offset: 2px;
 }
 .ts-detailed .chart-panel {
@@ -983,7 +983,7 @@
 }
 .sl-rank {
   width: 18px;
-  color: var(--t-down);
+  color: var(--tz-blue);
   font-weight: 700;
   font-size: 14px;
 }
@@ -1158,7 +1158,7 @@
   background: var(--t-fill2);
 }
 .toss .ts-sec.info .si-colbar i.last {
-  background: var(--t-down);
+  background: var(--tz-blue);
 }
 .toss .ts-sec.info .si-bar {
   background: linear-gradient(90deg, rgba(49, 130, 246, 0.35), rgba(240, 68, 82, 0.35));

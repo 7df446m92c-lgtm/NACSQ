@@ -1,7 +1,7 @@
 // 원자재·비상장 세력 아이콘. 회사는 둥근 사각 로고(CompanyLogo), 나머지는 동그란 아이콘이라 모양으로 구분된다.
 import type { ReactNode } from 'react';
 import { CompanyLogo } from '../components/CompanyLogo';
-import type { GNode } from './ChiralGraph';
+import type { GNode } from './graph';
 
 const ICONS: Record<string, { bg: string; g: ReactNode }> = {
   VIB: {

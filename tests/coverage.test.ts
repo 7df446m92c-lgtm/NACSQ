@@ -4,7 +4,7 @@ import { CHAIN, MATERIALS, OUTSIDE, TIERS } from '../src/engine/data/chiral';
 import { ALL_COMPANIES, BASE_N, setListedCount } from '../src/engine/data/companies';
 import { LISTINGS, upcomingListings } from '../src/engine/listings';
 import { ipoTimes } from '../src/engine/listings/schedule';
-import { graphOnce } from '../src/ui/chiral/ChiralGraph';
+import { graphOnce } from '../src/ui/chiral/graph';
 import { relationsOf } from '../src/ui/chiral/relations';
 import { COMMODITIES, findCommodities } from '../src/ui/commodity';
 import { tickerFromQuery } from '../src/ui/hud/NewsPage';
