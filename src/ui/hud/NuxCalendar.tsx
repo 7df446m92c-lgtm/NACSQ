@@ -49,10 +49,10 @@ function monthOf(t: number): { y: number; m: number } {
   const d = kstDate(t);
   return { y: d.getUTCFullYear(), m: d.getUTCMonth() };
 }
-function mondayOf(t: number): number {
+/** 그 주의 일요일 (한 주는 일요일부터 토요일까지) */
+function sundayOf(t: number): number {
   const d = kstMidnight(t);
-  const w = kstDate(d).getUTCDay();
-  return d - ((w + 6) % 7) * DAY;
+  return d - kstDate(d).getUTCDay() * DAY;
 }
 
 const ymdOf = (kstMid: number): YMD => {
@@ -91,9 +91,9 @@ export function useEventNews(eng: EngineView): Map<string, EvNews> {
 
 export function NuxCalendar({ eng, open }: { eng: EngineView; open: (t: string) => void }) {
   const snap = eng.snap!;
-  const [week, setWeekRaw] = useState(() => mondayOf(snap.now));
+  const [week, setWeekRaw] = useState(() => sundayOf(snap.now));
   // 왼쪽 달력에 보이는 달은 따로 둔다. 주(週)에서 달을 거꾸로 구하면 월말·월초가 걸친 주에서 지난달·다음달 단추가 같은 달에 머문다
-  const [month, setMonth] = useState(() => monthOf(mondayOf(snap.now) + 3 * DAY));
+  const [month, setMonth] = useState(() => monthOf(sundayOf(snap.now) + 3 * DAY));
   const setWeek = (w: number) => {
     setWeekRaw(w);
     setMonth(monthOf(w + 3 * DAY));
@@ -106,13 +106,13 @@ export function NuxCalendar({ eng, open }: { eng: EngineView; open: (t: string) 
     const now = kstMidnight(snap.now);
     const end = Date.UTC(y, m + 1, 1) - KST;
     // 이번 달이면 오늘이 든 주, 아니면 그 달 1일이 든 주
-    setWeekRaw(mondayOf(now >= first && now < end ? now : first));
+    setWeekRaw(sundayOf(now >= first && now < end ? now : first));
   };
   const evNews = useEventNews(eng);
   const weekRef = useRef<HTMLElement>(null);
   /** 날짜를 고르면 그 주로 옮기고 그날 일정이 보이게 한다 */
   const pick = (d: number) => {
-    setWeekRaw(mondayOf(d));
+    setWeekRaw(sundayOf(d));
     setMonth(monthOf(d));
     requestAnimationFrame(() => weekRef.current?.querySelector(`[data-day="${d}"]`)?.scrollIntoView({ block: 'nearest', behavior: 'smooth' }));
   };
@@ -125,7 +125,7 @@ export function NuxCalendar({ eng, open }: { eng: EngineView; open: (t: string) 
   const monthStart = Date.UTC(month.y, month.m, 1) - KST;
   const monthEnd = Date.UTC(month.y, month.m + 1, 1) - KST;
   const monthEvents = useMemo(() => eventsBetween(monthStart, monthEnd), [monthStart]).filter(filt);
-  const gridStart = mondayOf(monthStart);
+  const gridStart = sundayOf(monthStart);
   const cells = Math.ceil((monthEnd - gridStart) / DAY / 7) * 7;
   const today = kstMidnight(snap.now);
   const notices = useMemo(() => upcomingNotices(ymdOf(today), 5), [today]);
@@ -158,7 +158,7 @@ export function NuxCalendar({ eng, open }: { eng: EngineView; open: (t: string) 
                 {month.y}년 {month.m + 1}월
               </h2>
               <div className="cv-nav">
-                <button className="cv-today" onClick={() => setWeek(mondayOf(snap.now))}>
+                <button className="cv-today" onClick={() => setWeek(sundayOf(snap.now))}>
                   오늘
                 </button>
                 <Arrow dir="prev" label="지난달" onClick={() => goMonth(-1)} />
@@ -166,7 +166,7 @@ export function NuxCalendar({ eng, open }: { eng: EngineView; open: (t: string) 
               </div>
             </header>
             <div className="cv-month">
-              {['월', '화', '수', '목', '금', '토', '일'].map((w) => (
+              {WD.map((w) => (
                 <b key={w}>{w}</b>
               ))}
               {Array.from({ length: cells }, (_, k) => {
@@ -239,7 +239,7 @@ export function NuxCalendar({ eng, open }: { eng: EngineView; open: (t: string) 
               {md(week)} ~ {monthOf(week).m === monthOf(week + 6 * DAY).m ? `${kstDate(week + 6 * DAY).getUTCDate()}일` : md(week + 6 * DAY)}
             </h2>
             <div className="cv-nav">
-              <button className="cv-today" onClick={() => setWeek(mondayOf(snap.now))}>
+              <button className="cv-today" onClick={() => setWeek(sundayOf(snap.now))}>
                 이번 주
               </button>
               <Arrow dir="prev" label="지난주" onClick={() => setWeek(week - 7 * DAY)} />
