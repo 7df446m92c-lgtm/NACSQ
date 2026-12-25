@@ -84,6 +84,7 @@ export function kindOf(n: NewsItem): string | undefined {
   const h = n.headline.replace(/^\[루머\] /, '');
   const sign = newsSign(n);
   const id = n.eventId ?? '';
+  if (n.rest) return n.rest;
   if (n.category === 'market' && n.read) return n.read.kind;
   if (n.story?.kind) return n.story.kind;
   if (n.ipo) {

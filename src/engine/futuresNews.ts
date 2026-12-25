@@ -8,6 +8,7 @@ import { COMPANIES, sharesOf } from './data/companies';
 import { BAR_MS, DAY, HOUR, MIN, addDays, dow, etToUtc, etWall, isCommodityOpen, isTradingDay, regularCloseMin, ymdKey, type YMD } from './calendar';
 import { FUT_DEFS, ensureOpexPlan, fmtShareT, frontContract, opexDayOf, type CmKey } from './futures';
 import { emit, pickFresh, FRESH_OTHER, type NewsContext } from './news';
+import { restDayAt } from './restDay';
 import { Rng, strKey } from './rng';
 import { processOilShocks } from './commodityShock';
 
@@ -195,7 +196,8 @@ const BOND_NEWS: { h: string; b: string; y2: number; y10: number }[] = [
 ];
 
 function bondNews(ctx: NewsContext, t0: number) {
-  if (!isCommodityOpen(t0)) return;
+  // 채권 시장도 휴장일에는 쉰다. 구간 돌파는 다음 거래일에 본다
+  if (!isCommodityOpen(t0) || restDayAt(t0)) return;
   const r = Rng.of(ctx.state.seed, STREAM_FNEWS, ctx.bar, 7);
   // 하루 약 0.5건
   if (r.chance(0.5 / 276)) {

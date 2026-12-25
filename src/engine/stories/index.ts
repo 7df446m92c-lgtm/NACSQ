@@ -1,6 +1,7 @@
 // 뉴스 줄거리 진행. 첫 기사가 나오면 줄거리를 하나 열어 두고, 며칠에 걸쳐 다음 기사를 내며 결말까지 간다.
 // 줄거리는 상태(stories)에 남으므로 껐다 켜도 이어지고, 난수는 (시드, 줄거리, 몇 번째)로 정해져 언제 계산해도 같다.
-import { BAR_MS, DAY, HOUR, etToUtc, etWall } from '../calendar';
+import { BAR_MS, DAY, HOUR, etToUtc, etWall, isTradingDay } from '../calendar';
+import { REST_FROM, restDayAt } from '../restDay';
 import { COMPANIES, TICKER_INDEX } from '../data/companies';
 import { SPOKES, traitsOf } from '../data/companyTraits';
 import { shortName } from '../data/nicknames';
@@ -57,12 +58,12 @@ export function companyVars(ticker: string): Record<string, string> {
   return { name: shortName(ticker, c.name), t: ticker, who: SPOKES[ticker] ?? '회사 대변인', city: c.home.split(',')[0], item: tr.item, unit: tr.unit, site: tr.site, client: tr.client, rival: tr.rival };
 }
 
-/** 하루 안에 이어지는 속보가 아니면 뉴욕 평일 낮으로 옮긴다 */
+/** 하루 안에 이어지는 속보가 아니면 뉴욕 거래일 낮으로 옮긴다 (REST_FROM 전에는 평일이면 휴장일에도 냈다) */
 function slot(t: number, urgent: boolean, rng: Rng): number {
   if (urgent) return t;
   let at = t;
   let w = etWall(at);
-  while (w.dow === 0 || w.dow === 6) w = etWall((at += DAY));
+  while (w.dow === 0 || w.dow === 6 || (at >= REST_FROM && !isTradingDay(w))) w = etWall((at += DAY));
   if (w.hh >= 7 && w.hh < 18) return at;
   // 밤이면 그날 낮으로, 이미 지난 시각이 되지 않게 새벽은 같은 날 낮·늦은 밤은 조금 이른 시각으로
   return Math.max(etToUtc({ y: w.y, m: w.m, d: w.d }, rng.int(7 * 60, 17 * 60 + 50)), t - 12 * HOUR);
@@ -103,6 +104,8 @@ export function openStory(state: MarketState, item: NewsItem, o: Opening): void 
     const rng = Rng.of(state.seed, STREAM_STORY, strKey(st.id));
     st.check = { headline: item.headline.replace(/^\[루머\] /, ''), A: o.rumor, deny: rng.chance(0.45) };
     st.at = item.time + rng.range(2, 40) * HOUR;
+    // 쉬는 날에는 공시가 접수되지 않으므로 다음 거래일 낮에 확인된다
+    if (restDayAt(st.at)) st.at = slot(st.at, false, rng);
     (state.stories ??= []).push(st);
     return;
   }

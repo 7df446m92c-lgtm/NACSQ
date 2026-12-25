@@ -22,6 +22,9 @@ export interface Branch extends Remark {
 /** 방향이 없거나 절차만 알리는 사안: 장 분위기·회사 한마디를 붙이면 어색하다 */
 const PLAIN = new Set(['deny', 'confirm', 'option', 'earnpre', 'datapre', 'ratepre', 'review', 'transcript', 'hearing', 'fair', 'ops0', 'agm', 'datamid', 'routine']);
 
+/** 장이 열려 있어야 할 수 있는 말 */
+export const LIVE = /오늘 (?!휴장|장이 안|당직|은 무슨)|오늘은|방금|지금 (?:사|샀|산|팔|파는|매수|매도|들어가|주가|호가|오르|빠지)|장중|호가|개장|프장|프리마켓|데이마켓|체결|마감|내일/;
+
 /** 줄임말. 존댓말 글에는 쓰지 않는다 */
 const SLANG: [RegExp, string, number][] = [
   [/그냥 /g, '걍 ', 0.35],
@@ -65,6 +68,8 @@ export interface ThreadInput {
   count: number;
   /** 최근 다른 글에 쓴 말인가 */
   used: (key: number) => boolean;
+  /** 장이 쉬는 날: 거래가 열려 있어야 할 수 있는 말은 뺀다 */
+  quiet?: boolean;
 }
 
 export function buildThread(inp: ThreadInput): Branch[] {
@@ -74,7 +79,7 @@ export function buildThread(inp: ThreadInput): Branch[] {
   const texts = new Set<string>();
   const remark = (l: Line, slots: Slots = topic.slots): Remark | null => {
     const t = fillLine(l.text, slots, rng);
-    if (t === null || texts.has(t)) return null;
+    if (t === null || texts.has(t) || (inp.quiet && LIVE.test(t))) return null;
     texts.add(t);
     return { key: l.key, s: l.s, text: voiceLine(t, l.s, rng), op: l.op };
   };
