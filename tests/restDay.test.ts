@@ -76,6 +76,8 @@ describe('쉬는 날 뉴스와 커뮤니티', () => {
     expect(rest.length).toBeGreaterThan(200);
     expect(rest.filter((p) => p.proof)).toEqual([]);
     for (const p of rest) expect(p.text).not.toMatch(/[{}]|undefined|장중|방금 샀/);
+    // 게시판이 몇 시간씩 비지 않는다
+    for (let i = 1; i < rest.length; i++) if (rest[i].time - rest[i - 1].time < DAY) expect(rest[i].time - rest[i - 1].time).toBeLessThan(2 * HOUR);
     // 한 주말 안에서는 쉬는 이야기가 되풀이되지 않는다
     const plain = (s: string) => s.replace(/[\s.…!?~ㅋㅎㅠ]|\d/g, '');
     for (const from of [REST_FROM, REST_FROM + 14 * DAY]) {

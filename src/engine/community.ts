@@ -117,7 +117,9 @@ export function generatePosts(inp: CommunityInput): Post[] {
   const caps = COMPANIES.map((c) => Math.pow(c.capT, 0.55));
   const busy = COMPANIES.reduce((a, _, i) => a + caps[i] * Math.max(0.2, act[i]), 0) / caps.reduce((a, b) => a + b, 0);
   const heat = open ? Math.max(0.7, Math.min(1.8, Math.pow(busy, 0.5) * (1 + 12 * Math.abs(day)))) : 1;
-  const count = rng.poisson((ratePerHour(session, rest) / 12) * heat);
+  // 쉬는 날에는 글이 뜸해 우연히 몇 시간씩 비기도 한다. 게시판이 멈춘 것처럼 보이지 않게 한 시간 반이 지나면 하나는 올린다
+  const quiet = rest && t0 - (state.lastPostAt ?? t0) > 90 * MIN ? 1 : 0;
+  const count = Math.max(quiet, rng.poisson((ratePerHour(session, rest) / 12) * heat));
 
   const seenPosts = (state.recentPostKeys ??= []);
   const seenComments = (state.recentCommentKeys ??= []);
@@ -404,6 +406,8 @@ export function generatePosts(inp: CommunityInput): Post[] {
   if (seenPosts.length > POST_MEMORY) seenPosts.splice(0, seenPosts.length - POST_MEMORY);
   if (seenComments.length > COMMENT_MEMORY) seenComments.splice(0, seenComments.length - COMMENT_MEMORY);
   posts.sort((a, b) => a.time - b.time);
+  if (posts.length) state.lastPostAt = posts[posts.length - 1].time;
+  else state.lastPostAt ??= t0;
   return posts;
 }
 
