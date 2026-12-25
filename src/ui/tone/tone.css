@@ -17,6 +17,7 @@
   --tz-faint: #8b95a1;
   --tz-faint-2: #b0b8c1;
   --tz-up: #f04452;
+  --tz-red: #f04452;
   --tz-down: #3182f6;
   --tz-blue: #3182f6;
   --tz-blue-bg: #e8f3ff;
@@ -39,6 +40,7 @@
   --tz-faint: #7e7e88;
   --tz-faint-2: #5c5c66;
   --tz-up: #f04452;
+  --tz-red: #f04452;
   --tz-down: #4593fc;
   --tz-blue: #4593fc;
   --tz-blue-bg: rgba(69, 147, 252, 0.16);
@@ -249,6 +251,79 @@
 .gnb .theme-toggle {
   flex: none;
 }
+/* 메뉴 버튼과 펼침 목록 */
+.gm {
+  position: relative;
+  flex: none;
+}
+.gm-btn {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 40px;
+  height: 40px;
+  padding: 0;
+  border: 0;
+  border-radius: 12px;
+  background: none;
+  color: var(--tz-text-2);
+  cursor: pointer;
+}
+.gm-btn:hover,
+.gm-btn.on {
+  background: var(--tz-fill);
+}
+.gm-btn.on {
+  color: var(--tz-text);
+}
+.gm-pop {
+  position: absolute;
+  top: calc(100% + 8px);
+  right: 0;
+  z-index: 40;
+  width: min(300px, calc(100vw - 32px));
+  padding: 8px;
+  border-radius: 20px;
+  border: 1px solid var(--tz-line-2);
+  background: var(--tz-card);
+  box-shadow: var(--tz-shadow);
+}
+.gm-pop a {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  padding: 11px 12px;
+  border-radius: 14px;
+  color: var(--tz-text);
+  text-decoration: none;
+}
+.gm-pop a:hover,
+.gm-pop a.on {
+  background: var(--tz-fill);
+}
+.gm-ico svg {
+  display: block;
+  width: 32px;
+  height: 32px;
+}
+.gm-txt {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+}
+.gm-txt b {
+  font-size: 16px;
+  font-weight: 600;
+}
+.gm-txt i {
+  font-style: normal;
+  font-size: 13px;
+  color: var(--tz-sub);
+}
+.gm :is(button, a):focus-visible {
+  outline: 2px solid var(--tz-blue);
+  outline-offset: -2px;
+}
 @media (max-width: 1520px) {
   .gnb-search-hint {
     display: none;
@@ -290,8 +365,31 @@
     font-size: 15px;
     padding: 8px 10px;
   }
+  /* 로고 옆 한 줄에 머문다. 자리가 모자라면 장 상태 글자부터 줄인다 */
+  .gnb-right {
+    flex: 1 1 0;
+    min-width: 0;
+    justify-content: flex-end;
+    gap: 4px;
+  }
   .gnb-session {
+    display: block;
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    padding: 4px;
     font-size: 13px;
+  }
+  .gnb-session i {
+    display: inline-block;
+    margin-right: 5px;
+    vertical-align: 1px;
+  }
+  .gm-btn {
+    margin-right: -8px;
+  }
+  .gm-pop {
+    right: -8px;
   }
   .gnb .tt-label {
     display: none;

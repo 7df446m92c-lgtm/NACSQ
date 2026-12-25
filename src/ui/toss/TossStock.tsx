@@ -10,9 +10,9 @@ import { ago, big, countdown, int, pp, price, signed, tone } from '../format';
 import { PostCard } from '../hud/PostCard';
 import { StockInfo } from '../hud/StockInfo';
 import { CAT, useOpenNews } from '../hud/NewsDetail';
-import { TossChart, VS_LABEL, type ChartBase, type ChartKind } from './TossChart';
+import { TossChart, VS_LABEL, type ChartBase } from './TossChart';
 import { TossOptions } from './TossOptions';
-import { useAlerts, useStored, useTheme, useWatchlist } from './prefs';
+import { useAlerts, useBreakingOn, useChartKind, usePriceAlertOn, useTheme, useWatchlist } from './prefs';
 import './toss.css';
 
 // 호가 탭은 매매 기능을 붙일 때 다시 연다 (OrderBook은 남겨 둠)
@@ -34,7 +34,7 @@ export function TossStock({ eng, ticker, back, open }: { eng: EngineView; ticker
   const [tab, setTab] = useState<Tab>('chart');
   const [range, setRange] = useState<TossRange>('1d');
   const [ref, setRef] = useState<ChartBase | null>(null);
-  const [kind, setKind] = useStored<ChartKind>('nacsq.chartKind', 'candle');
+  const [kind, setKind] = useChartKind();
   const [hover, setHover] = useState<{ bar: ChartBar; base: number | null; label: string } | null>(null);
   const [watch, setWatch] = useWatchlist();
   const [menu, setMenu] = useState<'alert' | 'more' | 'search' | null>(null);
@@ -573,10 +573,21 @@ function SearchPop({ eng, open, close }: { eng: EngineView; open: (t: string) =>
 /** 가격 알림 감시: 어느 화면에 있든 알림 가격을 넘으면 토스트를 띄운다 */
 export function AlertWatcher({ eng, open }: { eng: EngineView; open: (t: string) => void }) {
   const [alerts, setAlerts] = useAlerts();
-  const [toast, setToast] = useState<{ ticker: string; text: string } | null>(null);
+  const [priceOn] = usePriceAlertOn();
+  const [breakingOn] = useBreakingOn();
+  const [toast, setToast] = useState<{ text: string; go: () => void } | null>(null);
+  const openNews = useOpenNews();
   const snap = eng.snap;
+  // 속보: 켜 둔 뒤 새로 나온 것만. 루머는 띄우지 않는다
+  const seen = useRef(snap?.now ?? 0);
   useEffect(() => {
-    if (!snap || !alerts.length) return;
+    const n = eng.news.find((x) => x.time > seen.current && x.importance >= 3 && x.certainty !== '루머');
+    seen.current = Math.max(seen.current, snap?.now ?? 0);
+    if (n && breakingOn) setToast({ text: `속보 · ${n.headline}`, go: () => openNews(n) });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [eng.news]);
+  useEffect(() => {
+    if (!snap || !priceOn || !alerts.length) return;
     const hit = alerts.find((a) => {
       const q = snap.quotes[TICKER_INDEX[a.ticker]];
       return q && (a.dir === 'up' ? q.price >= a.price : q.price <= a.price);
@@ -584,7 +595,7 @@ export function AlertWatcher({ eng, open }: { eng: EngineView; open: (t: string)
     if (!hit) return;
     setAlerts(alerts.filter((a) => a !== hit));
     const c = COMPANIES[TICKER_INDEX[hit.ticker]];
-    setToast({ ticker: hit.ticker, text: `${c.name} ${price(hit.price)} ${hit.dir === 'up' ? '돌파' : '하회'} · 지금 ${price(snap.quotes[TICKER_INDEX[hit.ticker]].price)}` });
+    setToast({ go: () => open(hit.ticker), text: `${c.name} ${price(hit.price)} ${hit.dir === 'up' ? '돌파' : '하회'} · 지금 ${price(snap.quotes[TICKER_INDEX[hit.ticker]].price)}` });
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [snap?.now]);
   useEffect(() => {
@@ -594,7 +605,7 @@ export function AlertWatcher({ eng, open }: { eng: EngineView; open: (t: string)
   }, [toast]);
   if (!toast) return null;
   return (
-    <button className="ts-toast" onClick={() => (open(toast.ticker), setToast(null))}>
+    <button className="ts-toast" onClick={() => (toast.go(), setToast(null))}>
       🔔 {toast.text}
     </button>
   );

@@ -395,7 +395,7 @@
   border-left-color: var(--amber);
 }
 .bf-post.imp-3 {
-  border-left-color: var(--up);
+  border-left-color: var(--tz-red);
 }
 .bf-post-top {
   color: var(--text);
@@ -493,8 +493,8 @@
   color: var(--muted);
 }
 .tag.hot {
-  color: var(--up);
-  border-color: var(--up);
+  color: var(--tz-red);
+  border-color: var(--tz-red);
 }
 .tag.pres {
   color: #ff6b5b;

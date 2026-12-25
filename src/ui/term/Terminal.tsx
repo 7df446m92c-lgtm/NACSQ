@@ -1,5 +1,5 @@
 // 메인 화면: 퀀트 터미널. 위쪽 지표 줄 → 지수·선물·금리·원자재 →
-// 업종 흐름·시세표 → Chiral Network 미리보기·NUX Space·시장 리포트 → 일정·분포·출력 로그 → 상태 줄.
+// 업종 흐름·시세표 → 커뮤니티·시장 리포트·일정 → 분포·뉴스 → 상태 줄.
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { COMPANIES, SECTORS, SECTOR_LIST, TICKER_INDEX } from '../../engine/data/companies';
 import { INDEX_NAME } from '../../engine/data/world';
@@ -13,11 +13,9 @@ import { KIND_LABEL } from '../hud/NuxCalendar';
 import { eventsBetween } from '../../engine/events';
 import { Avatar } from '../hud/Avatar';
 import { defaultRange } from '../toss/TossChart';
-import { commodityMoves } from '../commodity';
 import { MiniChart } from './MiniChart';
 import { FuturesPanel } from './Futures';
-import { ChiralGraph, SECTOR_COLOR, graphOnce } from '../chiral/ChiralGraph';
-import '../chiral/chiral.css';
+import { SECTOR_COLOR } from '../chiral/graph';
 import './term.css';
 
 const VERSION = 'v0.9';
@@ -97,38 +95,35 @@ export function Terminal({ eng, open }: { eng: EngineView; open: (ticker: string
         </Panel>
       </div>
 
-      {/* 3줄: Chiral Network 미리보기 · 커뮤니티 · 시장 리포트 */}
+      {/* 3줄: 커뮤니티 · 시장 리포트와 일정 */}
       <div className="tm-row tm-r3">
-        <Panel title="카이랄 네트워크" sub="공급망·기업 관계도 미리보기" badge="자세히" onBadge={() => (location.hash = '#/chiral')} className="cg-panel">
-          <ChiralPreview eng={eng} />
+        <Panel title="커뮤니티" sub="실시간" badge="더 보기" onBadge={() => (location.hash = '#/nux')}>
+          <ul className="tm-feed">
+            {eng.posts.slice(0, 7).map((p) => (
+              <li key={p.id} className={p.ticker ? 'link' : ''} onClick={() => p.ticker && open(p.ticker)}>
+                <Avatar name={p.author} size={24} />
+                <div>
+                  <div className="mono">
+                    <b className={p.fixed ? 'fixed' : ''}>@{p.author}</b> <span className={`tm-tag t-${p.tag}`}>{p.tag}</span>
+                    {p.ticker && <span className="dim"> {p.ticker}</span>}
+                  </div>
+                  <p>{p.text}</p>
+                </div>
+                {p.hold !== undefined && <span className={`mono ${tone(p.hold)}`}>{pp(p.hold, 1)}</span>}
+              </li>
+            ))}
+          </ul>
         </Panel>
         <div className="tm-stack">
-          <Panel title="커뮤니티" sub="실시간" badge="더 보기" onBadge={() => (location.hash = '#/nux')}>
-            <ul className="tm-feed">
-              {eng.posts.slice(0, 7).map((p) => (
-                <li key={p.id} className={p.ticker ? 'link' : ''} onClick={() => p.ticker && open(p.ticker)}>
-                  <Avatar name={p.author} size={24} />
-                  <div>
-                    <div className="mono">
-                      <b className={p.fixed ? 'fixed' : ''}>@{p.author}</b> <span className={`tm-tag t-${p.tag}`}>{p.tag}</span>
-                      {p.ticker && <span className="dim"> {p.ticker}</span>}
-                    </div>
-                    <p>{p.text}</p>
-                  </div>
-                  {p.hold !== undefined && <span className={`mono ${tone(p.hold)}`}>{pp(p.hold, 1)}</span>}
-                </li>
-              ))}
-            </ul>
-          </Panel>
           <Report eng={eng} adv={adv} dec={dec} />
+          <Panel title="캘린더" sub="7일 안의 주요 일정" badge="더 보기" onBadge={() => (location.hash = '#/cal')} className="grow">
+            <Upcoming now={snap.now} open={open} />
+          </Panel>
         </div>
       </div>
 
-      {/* 4줄: 일정 · 분포 · 출력 로그 */}
+      {/* 4줄: 분포 · 출력 로그 */}
       <div className="tm-row tm-r4">
-        <Panel title="캘린더" sub="7일 안의 주요 일정" badge="더 보기" onBadge={() => (location.hash = '#/cal')}>
-          <Upcoming now={snap.now} open={open} />
-        </Panel>
         <Panel title="등락 분포" sub="종목별 등락 · 업종 순">
           <Spectrum quotes={snap.quotes} open={open} />
           <Histogram quotes={snap.quotes} />
@@ -163,36 +158,6 @@ export function Terminal({ eng, open }: { eng: EngineView; open: (ticker: string
 
       <StatusBar eng={eng} boot={boot.current} />
     </div>
-  );
-}
-
-
-/** 메인 화면 Chiral Network 미리보기: 누르면 탭으로 */
-function ChiralPreview({ eng }: { eng: EngineView }) {
-  const snap = eng.snap!;
-  const g = graphOnce(snap.now);
-  const links = g.edges.filter((e) => e.type !== 'sector').length;
-  const supply = g.edges.filter((e) => e.type === 'raw' || e.type === 'supplier' || e.type === 'jv').length;
-  return (
-    <>
-      <div className="cg-stats mono">
-        <span>
-          노드 <b>{g.nodes.filter((n) => n.kind !== 'sector').length}</b>
-        </span>
-        <span>
-          연결 <b>{links}</b>
-        </span>
-        <span>
-          공급망 <b>{supply}</b>
-        </span>
-        <span>
-          원자재 <b>{g.nodes.filter((n) => n.kind === 'material').length}</b>
-        </span>
-      </div>
-      <button className="cg-open" onClick={() => (location.hash = '#/chiral')} aria-label="Chiral Network 탭 열기">
-        <ChiralGraph now={snap.now} quotes={snap.quotes} mats={commodityMoves(snap)} />
-      </button>
-    </>
   );
 }
 
@@ -428,7 +393,8 @@ function Output({ eng }: { eng: EngineView }) {
 function Tile({ q, onClick }: { q: Quote; onClick: () => void }) {
   const c = COMPANIES[TICKER_INDEX[q.ticker]];
   const heat = Math.min(1, Math.abs(q.chgPct) / 5);
-  const col = q.chgPct > 0 ? `rgba(255,93,108,${0.05 + heat * 0.3})` : q.chgPct < 0 ? `rgba(76,141,255,${0.05 + heat * 0.3})` : 'rgba(160,140,200,0.06)';
+  const tint = (v: string) => `color-mix(in srgb, var(${v}) ${(5 + heat * 30).toFixed(1)}%, transparent)`;
+  const col = q.chgPct > 0 ? tint('--up') : q.chgPct < 0 ? tint('--down') : 'rgba(160,140,200,0.06)';
   return (
     <button className="tm-tile" onClick={onClick} style={{ background: col }}>
       <div className="mono">

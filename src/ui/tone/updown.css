@@ -1,0 +1,100 @@
+/* 설정에서 고르는 것: 미국식 등락 색(상승 초록·하락 빨강)과 움직임 끄기.
+   한국식(기본)은 tone.css 그대로다. 색을 직접 적어 둔 곳만 여기서 다시 칠한다. */
+:root[data-updown='us'][data-theme='light'] {
+  --tz-up: #12a164;
+  --tz-down: #f04452;
+}
+:root[data-updown='us'][data-theme='dark'] {
+  --tz-up: #2fca73;
+  --tz-down: #f04452;
+}
+:root[data-updown='us'][data-theme] .toss {
+  --t-up: var(--tz-up);
+  --t-down: var(--tz-down);
+}
+:root[data-updown='us'][data-theme] .flash-up {
+  animation-name: fu-us;
+}
+:root[data-updown='us'][data-theme] .flash-down {
+  animation-name: fd-us;
+}
+@keyframes fu-us {
+  from {
+    box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--tz-up) 70%, transparent);
+    background: color-mix(in srgb, var(--tz-up) 12%, transparent);
+  }
+}
+@keyframes fd-us {
+  from {
+    box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--tz-down) 70%, transparent);
+    background: color-mix(in srgb, var(--tz-down) 12%, transparent);
+  }
+}
+:root[data-updown='us'][data-theme] .tm-flow i.up {
+  background: color-mix(in srgb, var(--tz-up) 80%, #000);
+}
+:root[data-updown='us'][data-theme] .tm-flow i.down {
+  background: color-mix(in srgb, var(--tz-down) 80%, #000);
+}
+:root[data-updown='us'][data-theme] .tm-spec i.up {
+  background: linear-gradient(0deg, color-mix(in srgb, var(--tz-up) 35%, transparent), var(--tz-up));
+}
+:root[data-updown='us'][data-theme] .tm-spec i.down {
+  background: linear-gradient(180deg, color-mix(in srgb, var(--tz-down) 35%, transparent), var(--tz-down));
+}
+:root[data-updown='us'][data-theme] .tm-hist i.up {
+  background: color-mix(in srgb, var(--tz-up) 55%, transparent);
+}
+:root[data-updown='us'][data-theme] .tm-hist i.down {
+  background: color-mix(in srgb, var(--tz-down) 55%, transparent);
+}
+:root[data-updown='us'][data-theme] .bf-spark.up .area {
+  fill: color-mix(in srgb, var(--tz-up) 10%, transparent);
+}
+:root[data-updown='us'][data-theme] .bf-spark.down .area {
+  fill: color-mix(in srgb, var(--tz-down) 10%, transparent);
+}
+:root[data-updown='us'][data-theme] .bf-gauge .seg.xf {
+  stroke: var(--tz-down);
+}
+:root[data-updown='us'][data-theme] .bf-gauge .seg.f {
+  stroke: color-mix(in srgb, var(--tz-down) 60%, #fff);
+}
+:root[data-updown='us'][data-theme] .bf-gauge .seg.g {
+  stroke: color-mix(in srgb, var(--tz-up) 60%, #fff);
+}
+:root[data-updown='us'][data-theme] .bf-gauge .seg.xg {
+  stroke: var(--tz-up);
+}
+:root[data-updown='us'][data-theme] .bf-parts .bf-track i {
+  background: linear-gradient(90deg, var(--tz-down), #9e9ea8 50%, var(--tz-up));
+}
+:root[data-updown='us'][data-theme] :is(.ts-rbar, .toss .ts-sec.info .si-bar) {
+  background: linear-gradient(90deg, color-mix(in srgb, var(--tz-down) 35%, transparent), color-mix(in srgb, var(--tz-up) 35%, transparent));
+}
+:root[data-updown='us'][data-theme] .op-tag.call {
+  background: color-mix(in srgb, var(--tz-up) 12%, transparent);
+}
+:root[data-updown='us'][data-theme] .op-tag.put {
+  background: color-mix(in srgb, var(--tz-down) 12%, transparent);
+}
+:root[data-updown='us'][data-theme] .op-chain td.itm-c {
+  background: color-mix(in srgb, var(--tz-up) 7%, transparent);
+}
+:root[data-updown='us'][data-theme] .op-chain td.itm-p {
+  background: color-mix(in srgb, var(--tz-down) 7%, transparent);
+}
+
+/* 움직임 끄기 */
+:root[data-motion='off'] *,
+:root[data-motion='off'] *::before,
+:root[data-motion='off'] *::after {
+  animation: none !important;
+  transition: none !important;
+}
+:root[data-motion='off'] .tk {
+  overflow-x: auto;
+}
+:root[data-motion='off'] .tk-item[aria-hidden] {
+  display: none;
+}

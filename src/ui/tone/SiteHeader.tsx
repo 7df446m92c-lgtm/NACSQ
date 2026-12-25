@@ -1,4 +1,4 @@
-// 모든 화면 위쪽 머리 (토스증권 PC 웹처럼): 로고 · 탭 글자 · 오른쪽에 장 상태·시각 · 종목 검색 · 밝은/어두운 화면.
+// 모든 화면 위쪽 머리 (토스증권 PC 웹처럼): 로고 · 탭 글자 · 오른쪽에 장 상태·시각 · 종목 검색 · 밝은/어두운 화면 · 메뉴 버튼.
 // 종목 검색은 돋보기나 키보드 "/"로 연다. 이름·티커·별명 어느 것으로도 찾는다.
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { ALL_COMPANIES, ALL_INDEX, COMPANIES, SECTORS, TICKER_INDEX } from '../../engine/data/companies';
@@ -11,17 +11,14 @@ import { countdown, pp, price, tone } from '../format';
 import { NacsqMark } from '../components/Logo';
 import { CompanyLogo } from '../components/CompanyLogo';
 import { ThemeToggle, type Page } from '../hud/Nav';
+import { HeaderMenu } from './HeaderMenu';
 
 const TABS: { k: Exclude<Page, 'stock'>; label: string; hash: string }[] = [
   { k: 'rank', label: '실시간 순위', hash: '#/rank' },
   { k: 'news', label: '뉴스', hash: '#/news' },
   { k: 'nux', label: '커뮤니티', hash: '#/nux' },
   { k: 'map', label: '히트맵', hash: '#/map' },
-  { k: 'chiral', label: '카이랄 네트워크', hash: '#/chiral' },
   { k: 'cal', label: '캘린더', hash: '#/cal' },
-  { k: 'ipo', label: '신규상장', hash: '#/ipo' },
-  { k: 'macro', label: '매크로', hash: '#/macro' },
-  { k: 'brief', label: '리포트', hash: '#/brief' },
 ];
 
 export function SiteHeader({ eng, page, open }: { eng: EngineView; page: Page; open: (t: string) => void }) {
@@ -77,6 +74,7 @@ export function SiteHeader({ eng, page, open }: { eng: EngineView; page: Page; o
             </span>
           </button>
           <ThemeToggle />
+          <HeaderMenu page={page} />
         </div>
       </div>
       {search && <StockSearch eng={eng} close={() => setSearch(false)} open={open} />}

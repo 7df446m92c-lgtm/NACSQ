@@ -2,7 +2,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { COMPANIES, SECTORS, SECTOR_LIST, TICKER_INDEX, type SectorCode } from '../../engine/data/companies';
 import type { Quote } from '../../engine/engine';
-import { useTheme } from '../toss/prefs';
+import { useTheme, useUpDown, type UpDown } from '../toss/prefs';
 import { COMMODITIES, commodityQuote, openCommodity } from '../commodity';
 import type { EngineView } from '../useEngine';
 import { big, pp, price, tone } from '../format';
@@ -65,13 +65,16 @@ function squarify(items: Item[], r: Rect): (Rect & { key: string })[] {
   return out;
 }
 
-/** 한국식: 오르면 빨강, 내리면 파랑. 0 근처는 어두운 남색(밝은 화면은 옅은 회색) */
-function colorOf(pct: number, light = false): string {
+/** 한국식은 오르면 빨강·내리면 파랑, 미국식은 오르면 초록·내리면 빨강. 0 근처는 어두운 남색(밝은 화면은 옅은 회색) */
+function colorOf(pct: number, light = false, ud: UpDown = 'kr'): string {
   const k = Math.max(-1, Math.min(1, pct / 3));
   const base = light ? [229, 232, 235] : [44, 44, 53];
   if (Math.abs(k) < 0.02) return `rgb(${base.join(',')})`;
   const a = Math.abs(k);
-  const to = k > 0 ? (light ? [240, 68, 82] : [228, 52, 74]) : light ? [49, 130, 246] : [44, 110, 235];
+  const red = light ? [240, 68, 82] : [228, 52, 74];
+  const blue = light ? [49, 130, 246] : [44, 110, 235];
+  const green = light ? [18, 161, 100] : [22, 150, 92];
+  const to = ud === 'us' ? (k > 0 ? green : red) : k > 0 ? red : blue;
   const m = (i: number) => Math.round(base[i] + (to[i] - base[i]) * Math.pow(a, 0.75));
   return `rgb(${m(0)},${m(1)},${m(2)})`;
 }
@@ -91,6 +94,7 @@ const sectorOf = (t: string): SectorCode => COMPANIES[TICKER_INDEX[t]].sector;
 export function Heatmap({ eng, open }: { eng: EngineView; open: (t: string) => void }) {
   const snap = eng.snap!;
   const light = useTheme()[0] === 'light';
+  const ud = useUpDown()[0];
   const [size, setSize] = useState<'cap' | 'value'>('cap');
   const box = useRef<HTMLDivElement>(null);
   const [dim, setDim] = useState({ w: 900, h: 560 });
@@ -145,7 +149,7 @@ export function Heatmap({ eng, open }: { eng: EngineView; open: (t: string) => v
   return (
     <div className="hud page">
       <div className="hud-bg" aria-hidden />
-      <PageTop page="map" title="히트맵" sub={`넓이 = ${size === 'cap' ? '시가총액' : '거래대금'} · 색 = 오늘 등락률 (빨강 상승, 파랑 하락)`} />
+      <PageTop page="map" title="히트맵" sub={`넓이 = ${size === 'cap' ? '시가총액' : '거래대금'} · 색 = 오늘 등락률 (${ud === 'us' ? '초록 상승, 빨강 하락' : '빨강 상승, 파랑 하락'})`} />
       <div className="map-grid">
         <section className="hud-panel map-panel">
           <div className="map-tools">
@@ -159,7 +163,7 @@ export function Heatmap({ eng, open }: { eng: EngineView; open: (t: string) => v
             </div>
             <div className="hm-scale mono" aria-label="색 기준: 오늘 등락률">
               <span>-3%</span>
-              <i style={{ background: `linear-gradient(90deg, ${[-3, -2, -1, 0, 1, 2, 3].map((v) => colorOf(v, light)).join(', ')})` }} />
+              <i style={{ background: `linear-gradient(90deg, ${[-3, -2, -1, 0, 1, 2, 3].map((v) => colorOf(v, light, ud)).join(', ')})` }} />
               <span>+3%</span>
             </div>
           </div>
@@ -185,7 +189,7 @@ export function Heatmap({ eng, open }: { eng: EngineView; open: (t: string) => v
                   <button
                     key={c.key}
                     className={`hm-cell ${hover === c.key ? 'hov' : ''}`}
-                    style={{ left: c.x, top: c.y, width: c.w, height: c.h, borderRadius: Math.min(14, Math.min(c.w, c.h) * 0.2), background: colorOf(q.chgPct, light), color: inkOf(q.chgPct, light) }}
+                    style={{ left: c.x, top: c.y, width: c.w, height: c.h, borderRadius: Math.min(14, Math.min(c.w, c.h) * 0.2), background: colorOf(q.chgPct, light, ud), color: inkOf(q.chgPct, light) }}
                     onClick={() => open(c.key)}
                     onMouseEnter={() => setHover(c.key)}
                     onMouseLeave={() => setHover(null)}
