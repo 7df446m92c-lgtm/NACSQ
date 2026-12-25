@@ -70,7 +70,7 @@ describe('NUCA 휴장일', () => {
   });
 
   it('대체 휴장과 지금 휴장 중인지', () => {
-    expect(marketNotice({ y: 2027, m: 7, d: 5 })).toMatchObject({ name: '재연결의 날', moved: true });
+    expect(marketNotice({ y: 2027, m: 7, d: 5 })).toMatchObject({ name: '연합의 날', moved: true });
     expect(marketNotice({ y: 2026, m: 12, d: 25 })).toMatchObject({ name: '성탄절', moved: false });
     expect(holidayNow(kst('2026-12-25T09:59:00'))).toBe(null); // 24일 조기 폐장 뒤
     expect(holidayNow(kst('2026-12-25T16:00:00'))).toBe('성탄절');
