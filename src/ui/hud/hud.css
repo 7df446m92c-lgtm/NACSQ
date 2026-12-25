@@ -1007,16 +1007,12 @@ body {
 }
 
 /* ── NUX Space ── */
-.nux-grid,
-.cal-grid {
+.nux-grid {
   display: grid;
   grid-template-columns: minmax(0, 1fr) 320px;
   gap: 16px;
   margin-top: 14px;
   align-items: start;
-}
-.cal-grid {
-  grid-template-columns: 320px minmax(0, 1fr);
 }
 .nux-tabs {
   display: flex;
@@ -1025,8 +1021,6 @@ body {
   margin-bottom: 8px;
 }
 .nux-tabs button,
-.week-nav button,
-.month-nav button,
 .more {
   background: rgba(158, 158, 168, 0.05);
   border: 1px solid var(--hud-faint);
@@ -1045,8 +1039,7 @@ body {
   margin-bottom: 8px;
 }
 .nux-filters select,
-.nux-filters input,
-.cal-filters select {
+.nux-filters input {
   background: rgba(23, 23, 28, 0.8);
   border: 1px solid var(--hud-faint);
   color: #d6d6dc;
@@ -1167,136 +1160,6 @@ body {
   line-height: 1.6;
 }
 
-/* ── NUX Calendar ── */
-.cal-side {
-  display: flex;
-  flex-direction: column;
-  gap: 14px;
-}
-.month {
-  display: grid;
-  grid-template-columns: repeat(7, 1fr);
-  gap: 2px;
-  text-align: center;
-  font-size: 12px;
-}
-.month > b {
-  font-weight: 500;
-  color: var(--hud-dim);
-  padding: 2px 0;
-}
-.mday {
-  position: relative;
-  background: rgba(158, 158, 168, 0.03);
-  border: 1px solid transparent;
-  color: #d6d6dc;
-  padding: 6px 0 14px;
-  font-family: var(--mono);
-}
-.mday.out {
-  opacity: 0.35;
-}
-.mday.wk {
-  border-color: var(--hud-dim);
-  background: rgba(158, 158, 168, 0.1);
-}
-.mday.today {
-  color: var(--amber);
-  font-weight: 700;
-}
-.mday i {
-  position: absolute;
-  left: 0;
-  right: 0;
-  bottom: 1px;
-  font-style: normal;
-  font-size: 9.5px;
-  color: var(--hud);
-}
-.mday i.earn {
-  color: var(--amber);
-}
-.mday i.big {
-  color: #ff8fb1;
-}
-.month-nav,
-.week-nav {
-  display: flex;
-  gap: 6px;
-  margin-top: 8px;
-  align-items: center;
-  flex-wrap: wrap;
-}
-.week-nav {
-  margin: 0 0 10px;
-}
-.week-nav b {
-  font-family: var(--mono);
-  margin: 0 8px;
-}
-.cal-filters {
-  display: flex;
-  flex-direction: column;
-  gap: 6px;
-  font-size: 12.5px;
-}
-.cal-day {
-  border: 1px solid var(--hud-faint);
-  border-radius: 2px;
-  margin-bottom: 8px;
-  background: rgba(23, 23, 28, 0.2);
-}
-.cal-day.today {
-  border-color: var(--amber);
-}
-.cal-date {
-  padding: 6px 10px;
-  border-bottom: 1px solid var(--hud-faint);
-  display: flex;
-  gap: 6px;
-  align-items: center;
-}
-.cal-day ul {
-  list-style: none;
-  margin: 0;
-  padding: 0;
-}
-.cal-empty {
-  padding: 6px 10px;
-}
-.ev {
-  display: grid;
-  grid-template-columns: 46px auto minmax(0, 1fr);
-  gap: 8px;
-  align-items: start;
-  padding: 7px 10px;
-  border-bottom: 1px dashed rgba(158, 158, 168, 0.07);
-  font-size: 13px;
-}
-.ev.done {
-  opacity: 0.8;
-}
-.ev.imp-3 .ev-title {
-  font-weight: 600;
-  color: #fff;
-}
-.ev-time {
-  font-size: 12px;
-  color: #cfcfd6;
-}
-.ev-title em {
-  font-style: normal;
-  font-weight: 400;
-}
-.ev-tk {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 4px;
-  margin-top: 3px;
-  align-items: center;
-  font-size: 12px;
-}
-
 @media (max-width: 900px) {
   .hud-top {
     grid-template-columns: 1fr auto;
@@ -1320,8 +1183,7 @@ body {
     font-size: 11px;
     letter-spacing: 0.04em;
   }
-  .nux-grid,
-  .cal-grid {
+  .nux-grid {
     grid-template-columns: minmax(0, 1fr);
   }
   .nux-side {
@@ -1338,18 +1200,11 @@ body {
     display: none;
   }
   .nux-filters select,
-  .nux-filters input,
-  .cal-filters select {
+  .nux-filters input {
     font-size: 16px;
   }
   .page-top .hud-nav {
     order: 3;
-  }
-  .ev {
-    grid-template-columns: 40px minmax(0, 1fr);
-  }
-  .ev .ev-kind {
-    display: none;
   }
 }
 @media (max-width: 900px) {
@@ -2340,16 +2195,6 @@ body {
   gap: 6px;
   align-items: center;
 }
-.ev-news {
-  font: inherit;
-  color: #c9c9d0;
-  background: none;
-  border: 0;
-  padding: 0;
-  text-align: left;
-  cursor: pointer;
-}
-.ev-news:hover,
 .news h4.link:hover {
   color: #fff;
   text-decoration: underline;

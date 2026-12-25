@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { formatKst, holidayName, isEarlyClose, isTradingDay, sessionAt } from '../src/engine/calendar';
+import { formatKst, HOLIDAY_REASON, addDays, holidayName, holidayNow, holidaysOf, isEarlyClose, isTradingDay, marketNotice, sessionAt, ymdKey } from '../src/engine/calendar';
 
 const kst = (s: string) => Date.parse(s + '+09:00');
 
@@ -46,6 +46,36 @@ describe('NUCA 휴장일', () => {
   it('성금요일·헌장의 날', () => {
     expect(holidayName({ y: 2027, m: 3, d: 26 })).toBe('성금요일');
     expect(holidayName({ y: 2027, m: 2, d: 15 })).toBe('헌장의 날');
+  });
+
+  it('휴장·조기 폐장 날짜가 NYSE 공식 일정(2026~2028)과 같다', () => {
+    const closed: Record<number, string[]> = {
+      2026: ['01-01', '01-19', '02-16', '04-03', '05-25', '06-19', '07-03', '09-07', '11-26', '12-25'],
+      2027: ['01-01', '01-18', '02-15', '03-26', '05-31', '06-18', '07-05', '09-06', '11-25', '12-24'],
+      2028: ['01-17', '02-21', '04-14', '05-29', '06-19', '07-04', '09-04', '11-23', '12-25'],
+    };
+    const early: Record<number, string[]> = { 2026: ['11-27', '12-24'], 2027: ['11-26'], 2028: ['07-03', '11-24'] };
+    for (const y of [2026, 2027, 2028]) {
+      const c: string[] = [];
+      const e: string[] = [];
+      for (let d = { y, m: 1, d: 1 }; d.y === y; d = addDays(d, 1)) {
+        const n = marketNotice(d);
+        if (n) (n.type === 'closed' ? c : e).push(ymdKey(d).slice(5));
+        expect(n?.type === 'early').toBe(isEarlyClose(d));
+      }
+      expect(c).toEqual(closed[y]);
+      expect(e).toEqual(early[y]);
+      for (const name of holidaysOf(y).values()) expect(HOLIDAY_REASON[name]).toBeTruthy();
+    }
+  });
+
+  it('대체 휴장과 지금 휴장 중인지', () => {
+    expect(marketNotice({ y: 2027, m: 7, d: 5 })).toMatchObject({ name: '재연결의 날', moved: true });
+    expect(marketNotice({ y: 2026, m: 12, d: 25 })).toMatchObject({ name: '성탄절', moved: false });
+    expect(holidayNow(kst('2026-12-25T09:59:00'))).toBe(null); // 24일 조기 폐장 뒤
+    expect(holidayNow(kst('2026-12-25T16:00:00'))).toBe('성탄절');
+    expect(holidayNow(kst('2026-12-26T05:59:00'))).toBe('성탄절');
+    expect(holidayNow(kst('2026-12-26T06:00:00'))).toBe(null);
   });
 
   it('RE 날짜 표기', () => {
