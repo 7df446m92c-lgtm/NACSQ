@@ -5,6 +5,7 @@ import { ALL_COMPANIES, BASE_N, setListedCount } from '../src/engine/data/compan
 import { LISTINGS, upcomingListings } from '../src/engine/listings';
 import { ipoTimes } from '../src/engine/listings/schedule';
 import { graphOnce } from '../src/ui/chiral/ChiralGraph';
+import { relationsOf } from '../src/ui/chiral/relations';
 import { COMMODITIES, findCommodities } from '../src/ui/commodity';
 import { tickerFromQuery } from '../src/ui/hud/NewsPage';
 
@@ -20,6 +21,16 @@ describe('카이랄 네트워크', () => {
   it('연결의 양 끝이 모두 있는 노드다', () => {
     const ids = new Set([...ALL_COMPANIES.map((c) => c.ticker), ...MATERIALS.map((m) => m.id), ...OUTSIDE.map((o) => o.id)]);
     for (const l of CHAIN) expect(ids.has(l.from) && ids.has(l.to), `${l.from}>${l.to}`).toBe(true);
+  });
+  it('한 회사 중심으로 볼 때 연결이 하나도 빠지지 않고 방향이 맞는다', () => {
+    const g = graphOnce(ipoTimes(LISTINGS[0]).draft - 1);
+    const seen = g.nodes.flatMap((n) => Object.values(relationsOf(g, n.id)).flat()).reduce((s, r) => s + r.labels.length, 0);
+    expect(seen).toBe(g.edges.filter((e) => e.type !== 'sector').length * 2);
+    const kuat = relationsOf(g, 'KUAT');
+    expect(kuat.in.map((r) => r.node.id)).toContain('UNO');
+    expect(kuat.out.map((r) => r.node.id)).toContain('X:NUCA');
+    expect(relationsOf(g, 'ARSK').rival.map((r) => r.node.id)).toContain('MLTC');
+    for (const l of [kuat.in, kuat.out]) expect(l.map((r) => r.w)).toEqual([...l.map((r) => r.w)].sort((a, b) => b - a));
   });
   it('상장 소식 전에는 없고, 알려지면 상장 예정, 첫 거래 뒤에는 상장 종목이다', () => {
     LISTINGS.forEach((l, k) => {
