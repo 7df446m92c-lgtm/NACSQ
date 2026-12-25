@@ -107,10 +107,10 @@ export function useLook(): void {
 export const START_PAGES = [
   { hash: '#/', label: '메인' },
   { hash: '#/rank', label: '실시간 순위' },
-  { hash: '#/news', label: '뉴스' },
-  { hash: '#/nux', label: '커뮤니티' },
   { hash: '#/map', label: '히트맵' },
+  { hash: '#/news', label: '뉴스' },
   { hash: '#/cal', label: '캘린더' },
+  { hash: '#/nux', label: '커뮤니티' },
   { hash: '#/chiral', label: '카이랄 네트워크' },
   { hash: '#/ipo', label: '신규상장' },
   { hash: '#/macro', label: '매크로' },

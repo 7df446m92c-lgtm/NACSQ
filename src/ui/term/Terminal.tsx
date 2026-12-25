@@ -1,5 +1,6 @@
 // 메인 화면: 퀀트 터미널. 위쪽 지표 줄 → 지수·선물·금리·원자재 →
-// 업종 흐름·시세표 → 커뮤니티·시장 리포트·일정 → 분포·뉴스 → 상태 줄.
+// 실시간 차트 → 뉴스·일정·시장 리포트 → 업종 흐름·분포 → 커뮤니티·시세 → 전체 종목 → 상태 줄.
+// 순서 기준: 증권 앱 홈처럼 지금 시세 → 움직인 까닭 → 시장 전체 → 다른 사람 의견 → 전체 목록.
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { COMPANIES, SECTORS, SECTOR_LIST, TICKER_INDEX } from '../../engine/data/companies';
 import { INDEX_NAME } from '../../engine/data/world';
@@ -85,18 +86,32 @@ export function Terminal({ eng, open }: { eng: EngineView; open: (ticker: string
 
       <LiveChart eng={eng} open={open} />
 
-      {/* 2줄: 업종 흐름 · 시세표 */}
+      {/* 2줄: 뉴스 · 일정과 시장 리포트 */}
       <div className="tm-row tm-r2">
+        <Panel title="뉴스" sub={`오늘 ${eng.news.filter((n) => n.time > snap.now - 86400_000).length}건 · 실시간`} badge="더 보기" onBadge={() => (location.hash = '#/news')}>
+          <Output eng={eng} />
+        </Panel>
+        <div className="tm-stack">
+          <Panel title="캘린더" sub="7일 안의 주요 일정" badge="더 보기" onBadge={() => (location.hash = '#/cal')} className="grow">
+            <Upcoming now={snap.now} open={open} />
+          </Panel>
+          <Report eng={eng} adv={adv} dec={dec} />
+        </div>
+      </div>
+
+      {/* 3줄: 업종 흐름 · 등락 분포 */}
+      <div className="tm-row tm-r3">
         <Panel title="업종 흐름" sub="업종별 거래대금 · 등락 · 대표 종목">
           <SectorFlow quotes={snap.quotes} open={open} />
         </Panel>
-        <Panel title="시세" sub="거래대금 상위" badge={`${snap.quotes.length} 종목`}>
-          <MarketTable list={byValue.slice(0, 9)} open={open} />
+        <Panel title="등락 분포" sub="종목별 등락 · 업종 순">
+          <Spectrum quotes={snap.quotes} open={open} />
+          <Histogram quotes={snap.quotes} />
         </Panel>
       </div>
 
-      {/* 3줄: 커뮤니티 · 시장 리포트와 일정 */}
-      <div className="tm-row tm-r3">
+      {/* 4줄: 커뮤니티 · 시세표 (바로 아래 전체 종목과 이어진다) */}
+      <div className="tm-row tm-r4">
         <Panel title="커뮤니티" sub="실시간" badge="더 보기" onBadge={() => (location.hash = '#/nux')}>
           <ul className="tm-feed">
             {eng.posts.slice(0, 7).map((p) => (
@@ -114,22 +129,8 @@ export function Terminal({ eng, open }: { eng: EngineView; open: (ticker: string
             ))}
           </ul>
         </Panel>
-        <div className="tm-stack">
-          <Report eng={eng} adv={adv} dec={dec} />
-          <Panel title="캘린더" sub="7일 안의 주요 일정" badge="더 보기" onBadge={() => (location.hash = '#/cal')} className="grow">
-            <Upcoming now={snap.now} open={open} />
-          </Panel>
-        </div>
-      </div>
-
-      {/* 4줄: 분포 · 출력 로그 */}
-      <div className="tm-row tm-r4">
-        <Panel title="등락 분포" sub="종목별 등락 · 업종 순">
-          <Spectrum quotes={snap.quotes} open={open} />
-          <Histogram quotes={snap.quotes} />
-        </Panel>
-        <Panel title="뉴스" sub={`오늘 ${eng.news.filter((n) => n.time > snap.now - 86400_000).length}건 · 실시간`} badge="더 보기" onBadge={() => (location.hash = '#/news')}>
-          <Output eng={eng} />
+        <Panel title="시세" sub="거래대금 상위" badge={`${snap.quotes.length} 종목`}>
+          <MarketTable list={byValue.slice(0, 9)} open={open} />
         </Panel>
       </div>
 

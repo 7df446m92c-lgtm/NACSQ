@@ -274,15 +274,13 @@ body {
   grid-template-columns: minmax(0, 1fr) minmax(0, 2.4fr);
 }
 .tm-row.tm-r2 {
-  grid-template-columns: minmax(0, 1.5fr) minmax(0, 1fr);
-}
-.tm-row.tm-r3 {
   grid-template-columns: minmax(0, 1.5fr) minmax(320px, 1fr);
 }
+.tm-row.tm-r3,
 .tm-row.tm-r4 {
-  grid-template-columns: minmax(0, 1fr) minmax(0, 1.4fr);
+  grid-template-columns: minmax(0, 1.5fr) minmax(0, 1fr);
 }
-/* 옆 칸보다 짧으면 마지막 카드가 남는 높이를 채운다 */
+/* 옆 칸보다 짧으면 grow 카드가 남는 높이를 채운다 */
 .tm-stack > .grow {
   flex: 1;
 }
