@@ -139,10 +139,20 @@ function easterSunday(y: number): YMD {
   return { y, m: month, d: day };
 }
 
-export interface Holiday {
-  key: string;
-  name: string;
-}
+/** 휴장 사유 (캘린더에 보여 준다). 날짜는 NYSE 휴장일과 같고, 명절이 아닌 날은 이름과 사유를 세계관에 맞춘다. */
+export const HOLIDAY_REASON: Record<string, string> = {
+  신년: '새해 첫날이라 쉬어요',
+  '시민권의 날': '구 미국이 무너진 뒤 모든 도시 주민이 똑같은 연합 시민권을 받은 것을 기념해요',
+  '헌장의 날': 'RE0 캐피털 노트 시티에서 도시들이 헌장에 서명해 NUCA가 태어난 것을 기념해요',
+  성금요일: '부활절 직전 금요일이라 쉬어요',
+  '추모의 날': '보이드아웃과 옴닉 사태로 희생된 사람들을 추모해요',
+  '해방의 날': '1차 옴닉 사태가 끝나고 도시들이 옴닉에게서 풀려난 것을 기념해요',
+  '재연결의 날': 'RE7 카이랄 네트워크가 완공돼 끊겼던 도시들이 다시 이어진 것을 기념해요',
+  '재건의 날': '무너진 도시를 다시 세운 재건 노동자와 배달부들에게 감사하는 날이에요',
+  감사절: '한 해를 감사하는 명절이라 쉬어요',
+  성탄절: '성탄절이라 쉬어요',
+  '대정전 임시 휴장': '블랙아웃 22로 전력망이 끊겨 거래소가 문을 닫았어요',
+};
 
 const holidayCache = new Map<number, Map<string, string>>();
 
@@ -166,8 +176,8 @@ export function holidaysOf(y: number): Map<string, string> {
   add(addDays(easterSunday(y), -2), '성금요일');
   add({ y, m: 5, d: lastWeekday(y, 5, 1) }, '추모의 날');
   add(observed({ y, m: 6, d: 19 }), '해방의 날');
-  add(observed({ y, m: 7, d: 4 }), '건국기념일');
-  add({ y, m: 9, d: nthWeekday(y, 9, 1, 1) }, '노동절');
+  add(observed({ y, m: 7, d: 4 }), '재연결의 날');
+  add({ y, m: 9, d: nthWeekday(y, 9, 1, 1) }, '재건의 날');
   add({ y, m: 11, d: nthWeekday(y, 11, 4, 4) }, '감사절');
   add(observed({ y, m: 12, d: 25 }), '성탄절');
   holidayCache.set(y, map);
@@ -191,13 +201,71 @@ export function isTradingDay(ymd: YMD): boolean {
   return holidayName(ymd) === null;
 }
 
-/** 조기 폐장: 감사절 다음 날, 12월 24일. 정규장이 3시간 일찍 끝난다. */
+/**
+ * 조기 폐장 사유. 감사절 다음 날, 성탄절 전날(12/24), 재연결의 날 전날(7/3). 그날이 휴장·주말이면 없다.
+ * 정규장이 3시간 일찍 끝난다 (NYSE와 같은 규칙).
+ */
+export function earlyCloseName(ymd: YMD): string | null {
+  if (!isTradingDay(ymd)) return null;
+  if (ymd.m === 11 && ymd.d === nthWeekday(ymd.y, 11, 4, 4) + 1) return '감사절 다음 날';
+  if (ymd.m === 12 && ymd.d === 24) return '성탄절 전날';
+  if (ymd.m === 7 && ymd.d === 3) return '재연결의 날 전날';
+  return null;
+}
+
 export function isEarlyClose(ymd: YMD): boolean {
-  if (!isTradingDay(ymd)) return false;
-  const thanks = nthWeekday(ymd.y, 11, 4, 4);
-  if (ymd.m === 11 && ymd.d === thanks + 1) return true;
-  if (ymd.m === 12 && ymd.d === 24) return true;
-  return false;
+  return earlyCloseName(ymd) !== null;
+}
+
+const EARLY_REASON: Record<string, string> = {
+  '감사절 다음 날': '감사절 연휴라 3시간 일찍 문을 닫아요',
+  '성탄절 전날': '성탄절을 앞두고 3시간 일찍 문을 닫아요',
+  '재연결의 날 전날': '재연결의 날을 앞두고 3시간 일찍 문을 닫아요',
+};
+
+/** 캘린더에 보여 줄 휴장·조기 폐장 */
+export interface MarketNotice {
+  /** 거래일(뉴욕 날짜) */
+  day: YMD;
+  type: 'closed' | 'early';
+  name: string;
+  reason: string;
+  /** 원래 날짜가 주말이라 옮겨 쉬는 날 */
+  moved: boolean;
+}
+
+/** 날짜가 고정된 휴장일 [월, 일]. 이 날짜가 아니면 대체 휴장이다 */
+const FIXED_DATE: Record<string, [number, number]> = { 신년: [1, 1], '해방의 날': [6, 19], '재연결의 날': [7, 4], 성탄절: [12, 25] };
+
+export function marketNotice(ymd: YMD): MarketNotice | null {
+  const w = dow(ymd);
+  if (w === 0 || w === 6) return null;
+  const name = holidayName(ymd);
+  if (name) {
+    const f = FIXED_DATE[name];
+    return { day: ymd, type: 'closed', name, reason: HOLIDAY_REASON[name], moved: !!f && (f[0] !== ymd.m || f[1] !== ymd.d) };
+  }
+  const early = earlyCloseName(ymd);
+  return early ? { day: ymd, type: 'early', name: early, reason: EARLY_REASON[early], moved: false } : null;
+}
+
+/** from 날짜부터 n개의 휴장·조기 폐장 */
+export function upcomingNotices(from: YMD, n: number): MarketNotice[] {
+  const out: MarketNotice[] = [];
+  for (let d = from, k = 0; k < 400 && out.length < n; k++, d = addDays(d, 1)) {
+    const x = marketNotice(d);
+    if (x) out.push(x);
+  }
+  return out;
+}
+
+/** 지금이 휴장일의 거래 시간대(전날 20:00 ~ 당일 16:00 ET)면 그 휴장일 이름 */
+export function holidayNow(utcMs: number): string | null {
+  const et = etWall(utcMs);
+  const today: YMD = { y: et.y, m: et.m, d: et.d };
+  const day = et.minuteOfDay >= DAY_OPEN_MIN ? addDays(today, 1) : today;
+  if (et.minuteOfDay >= REG_CLOSE_MIN && et.minuteOfDay < DAY_OPEN_MIN) return null;
+  return marketNotice(day)?.type === 'closed' ? holidayName(day) : null;
 }
 
 export const DAY_OPEN_MIN = 20 * 60; // 전날 20:00

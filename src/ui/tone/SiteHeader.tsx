@@ -2,6 +2,7 @@
 // 종목 검색은 돋보기나 키보드 "/"로 연다. 이름·티커·별명 어느 것으로도 찾는다.
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { ALL_COMPANIES, ALL_INDEX, COMPANIES, SECTORS, TICKER_INDEX } from '../../engine/data/companies';
+import { holidayNow } from '../../engine/calendar';
 import { upcomingListings } from '../../engine/listings';
 import { NICKS } from '../../engine/data/nicknames';
 import type { EngineView } from '../useEngine';
@@ -27,6 +28,7 @@ export function SiteHeader({ eng, page, open }: { eng: EngineView; page: Page; o
   const snap = eng.snap!;
   const [search, setSearch] = useState(false);
   const left = snap.sessionEnd - snap.now;
+  const holiday = snap.session === 'closed' ? holidayNow(snap.now) : null;
   const kst = new Date(snap.now + 9 * 3600_000);
   const pad = (n: number) => String(n).padStart(2, '0');
 
@@ -59,7 +61,7 @@ export function SiteHeader({ eng, page, open }: { eng: EngineView; page: Page; o
         <div className="gnb-right">
           <span className={`gnb-session s-${snap.session}`} title="NACSQ 장 상태 · 한국 시각">
             <i />
-            {snap.sessionLabel}
+            {holiday ? `휴장 · ${holiday}` : snap.sessionLabel}
             {left > 0 && snap.session !== 'closed' && <em className="tnum"> {countdown(left)}</em>}
             <span className="gnb-clock tnum">
               {pad(kst.getUTCHours())}:{pad(kst.getUTCMinutes())}

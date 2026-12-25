@@ -1,0 +1,416 @@
+/* 캘린더 탭 (토스증권 톤): 테두리 없는 둥근 칸, 큰 제목, 회색 단계 글자. 색은 tone.css의 --tz-* 변수만 쓴다 */
+:root[data-theme] .cv {
+  display: grid;
+  grid-template-columns: 360px minmax(0, 1fr);
+  gap: 16px;
+  align-items: start;
+  word-break: keep-all;
+}
+:root[data-theme] .cv button {
+  font: inherit;
+  color: inherit;
+  background: none;
+  border: 0;
+  padding: 0;
+  cursor: pointer;
+  text-align: inherit;
+}
+:root[data-theme] .cv button:focus-visible {
+  outline: 2px solid var(--tz-blue);
+  outline-offset: 2px;
+}
+:root[data-theme] .cv-side {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+:root[data-theme] .cv-card {
+  min-width: 0;
+  padding: 22px;
+  border-radius: 24px;
+  background: var(--tz-card);
+  border: 1px solid var(--tz-card-line);
+}
+:root[data-theme] .cv-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin-bottom: 14px;
+}
+:root[data-theme] .cv-head h2 {
+  margin: 0;
+  font-size: 20px;
+  font-weight: 700;
+  color: var(--tz-text);
+  white-space: nowrap;
+}
+:root[data-theme] .cv-nav {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+}
+:root[data-theme] .cv .cv-today {
+  margin-right: 4px;
+  padding: 7px 12px;
+  border-radius: 10px;
+  background: var(--tz-fill);
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--tz-sub);
+  white-space: nowrap;
+}
+:root[data-theme] .cv .cv-arrow {
+  display: grid;
+  place-items: center;
+  width: 34px;
+  height: 34px;
+  border-radius: 10px;
+  color: var(--tz-sub);
+}
+:root[data-theme] .cv .cv-arrow:hover {
+  background: var(--tz-hover);
+}
+
+/* 월 달력 */
+:root[data-theme] .cv-month {
+  display: grid;
+  grid-template-columns: repeat(7, 1fr);
+  row-gap: 4px;
+  text-align: center;
+}
+:root[data-theme] .cv-month > b {
+  padding: 4px 0 8px;
+  font-size: 13px;
+  font-weight: 500;
+  color: var(--tz-faint);
+}
+:root[data-theme] .cv .cv-d {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  height: 52px;
+  padding-top: 4px;
+  text-align: center;
+  color: var(--tz-text-2);
+}
+:root[data-theme] .cv-d span {
+  display: grid;
+  place-items: center;
+  width: 30px;
+  height: 30px;
+  border-radius: 50%;
+  font-size: 15px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+:root[data-theme] .cv-d:hover span {
+  background: var(--tz-fill);
+}
+:root[data-theme] .cv-d.out {
+  opacity: 0.35;
+}
+/* 고른 주는 옅은 띠로 */
+:root[data-theme] .cv-d.wk {
+  background: var(--tz-fill-2);
+}
+:root[data-theme] .cv-d.wk:nth-child(7n + 1) {
+  border-radius: 14px 0 0 14px;
+}
+:root[data-theme] .cv-d.wk:nth-child(7n) {
+  border-radius: 0 14px 14px 0;
+}
+:root[data-theme] .cv-d.closed span {
+  color: var(--tz-up);
+}
+:root[data-theme] .cv-d.today span {
+  color: #ffffff;
+  background: var(--tz-blue);
+}
+:root[data-theme] .cv-d em {
+  font-style: normal;
+  font-size: 10.5px;
+  font-weight: 600;
+  line-height: 14px;
+  color: var(--tz-sub);
+}
+:root[data-theme] .cv-d.closed em {
+  color: var(--tz-up);
+}
+:root[data-theme] .cv-d i,
+:root[data-theme] .cv-legend i {
+  width: 5px;
+  height: 5px;
+  border-radius: 50%;
+  background: var(--tz-faint-2);
+}
+:root[data-theme] .cv-d i {
+  margin-top: 4px;
+}
+:root[data-theme] .cv i.big {
+  background: var(--tz-up);
+}
+:root[data-theme] .cv i.earn {
+  background: var(--tz-blue);
+}
+:root[data-theme] .cv-legend {
+  display: flex;
+  justify-content: center;
+  gap: 16px;
+  margin-top: 12px;
+  font-size: 12.5px;
+  color: var(--tz-faint);
+}
+:root[data-theme] .cv-legend span {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+/* 다가오는 휴장일 */
+:root[data-theme] .cv-off {
+  list-style: none;
+  margin: 0 -10px -8px;
+  padding: 0;
+}
+:root[data-theme] .cv .cv-off button {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  width: 100%;
+  padding: 10px;
+  border-radius: 14px;
+}
+:root[data-theme] .cv-off button:hover {
+  background: var(--tz-hover);
+}
+:root[data-theme] .cv-off-main {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  font-size: 13.5px;
+  color: var(--tz-faint);
+}
+:root[data-theme] .cv-off-main b {
+  font-size: 16px;
+  font-weight: 600;
+  color: var(--tz-text);
+}
+:root[data-theme] .cv-dday {
+  flex: none;
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--tz-sub);
+  font-variant-numeric: tabular-nums;
+}
+:root[data-theme] .cv-dday.on {
+  color: var(--tz-blue);
+}
+
+/* 주간 일정 */
+:root[data-theme] .cv-day {
+  display: grid;
+  grid-template-columns: 52px minmax(0, 1fr);
+  gap: 14px;
+  padding: 14px 0;
+  scroll-margin: 16px;
+}
+:root[data-theme] .cv-day + .cv-day {
+  border-top: 1px solid var(--tz-line);
+}
+:root[data-theme] .cv-day:last-child {
+  padding-bottom: 0;
+}
+:root[data-theme] .cv-date {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 2px;
+}
+:root[data-theme] .cv-date span {
+  font-size: 13px;
+  color: var(--tz-faint);
+}
+:root[data-theme] .cv-date b {
+  display: grid;
+  place-items: center;
+  width: 36px;
+  height: 36px;
+  border-radius: 50%;
+  font-size: 19px;
+  font-weight: 700;
+  color: var(--tz-text);
+  font-variant-numeric: tabular-nums;
+}
+:root[data-theme] .cv-day.off .cv-date b {
+  color: var(--tz-faint);
+}
+:root[data-theme] .cv-day.today .cv-date b {
+  color: #ffffff;
+  background: var(--tz-blue);
+}
+:root[data-theme] .cv-day.today .cv-date span {
+  color: var(--tz-blue);
+  font-weight: 600;
+}
+:root[data-theme] .cv-list {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+}
+:root[data-theme] .cv-none {
+  margin: 0;
+  padding: 19px 0;
+  font-size: 15px;
+  color: var(--tz-faint-2);
+}
+:root[data-theme] .cv-ev {
+  display: flex;
+  align-items: flex-start;
+  gap: 14px;
+  padding: 10px 0;
+}
+:root[data-theme] .cv-ico {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 40px;
+  height: 40px;
+  border-radius: 50%;
+  color: var(--tz-sub);
+  background: var(--tz-fill);
+}
+:root[data-theme] .cv .cv-logo {
+  background: none;
+}
+:root[data-theme] .cv-ico:is(.k-rate, .k-minutes, .k-macro, .k-opex, .k-futexp) {
+  color: var(--tz-blue);
+  background: var(--tz-blue-bg);
+}
+:root[data-theme] .cv-main {
+  flex: 1;
+  min-width: 0;
+}
+:root[data-theme] .cv-meta {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 13px;
+  color: var(--tz-faint);
+  font-variant-numeric: tabular-nums;
+}
+:root[data-theme] .cv-title {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 8px;
+  margin-top: 2px;
+  font-size: 16px;
+  font-weight: 600;
+  line-height: 1.4;
+  color: var(--tz-text);
+}
+:root[data-theme] .cv-main p,
+:root[data-theme] .cv .cv-link {
+  display: block;
+  margin: 3px 0 0;
+  font-size: 14px;
+  line-height: 1.5;
+  color: var(--tz-sub);
+}
+:root[data-theme] .cv .cv-link:hover {
+  color: var(--tz-text);
+  text-decoration: underline;
+}
+:root[data-theme] .cv-link::after {
+  content: ' ›';
+}
+:root[data-theme] .cv-tag {
+  padding: 2px 7px;
+  border-radius: 6px;
+  font-size: 12px;
+  font-weight: 600;
+  line-height: 1.5;
+  color: var(--tz-sub);
+  background: var(--tz-fill);
+}
+:root[data-theme] .cv-tag.big {
+  color: var(--tz-up);
+  background: color-mix(in srgb, var(--tz-up) 12%, transparent);
+}
+:root[data-theme] .cv-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-top: 8px;
+}
+:root[data-theme] .cv .cv-chips button {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 5px 10px 5px 6px;
+  border-radius: 999px;
+  background: var(--tz-fill);
+  font-size: 13px;
+  font-weight: 500;
+  color: var(--tz-text-2);
+}
+:root[data-theme] .cv-move {
+  flex: none;
+  align-self: center;
+  font-size: 15px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+
+/* 휴장·조기 폐장 줄 */
+:root[data-theme] .cv-notice {
+  padding: 14px 16px;
+  border-radius: 16px;
+  background: var(--tz-fill-2);
+}
+:root[data-theme] .cv-notice .cv-title {
+  margin-top: 0;
+}
+:root[data-theme] .cv-notice.closed :is(.cv-ico, .cv-tag) {
+  color: var(--tz-up);
+  background: color-mix(in srgb, var(--tz-up) 12%, transparent);
+}
+:root[data-theme] .cv-note {
+  margin: 16px 4px 0;
+  font-size: 13px;
+  line-height: 1.6;
+  color: var(--tz-faint);
+}
+
+@media (max-width: 960px) {
+  :root[data-theme] .cv {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  /* 달력 → 주간 일정 → 다가오는 휴장일 */
+  :root[data-theme] .cv-side {
+    display: contents;
+  }
+  :root[data-theme] .cv-side .cv-card + .cv-card {
+    order: 2;
+  }
+  :root[data-theme] .cv-week {
+    order: 1;
+  }
+  :root[data-theme] .cv-card {
+    padding: 18px 16px;
+    border-radius: 20px;
+  }
+  :root[data-theme] .cv-day {
+    grid-template-columns: 38px minmax(0, 1fr);
+    gap: 12px;
+  }
+  :root[data-theme] .cv-ev {
+    gap: 12px;
+  }
+  :root[data-theme] .cv-notice {
+    padding: 12px;
+  }
+}

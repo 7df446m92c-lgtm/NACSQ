@@ -1110,7 +1110,7 @@
 }
 
 /* ── 토스식 칩·탭 버튼 (커뮤니티·뉴스·종목 정보·캘린더 등) ── */
-:root[data-theme] :is(.nux-tabs, .nw-cats, .pill-row, .rank-tabs, .si-tabs, .cp-seg, .tabs, .week-nav, .month-nav) button {
+:root[data-theme] :is(.nux-tabs, .nw-cats, .pill-row, .rank-tabs, .si-tabs, .cp-seg, .tabs) button {
   font-family: var(--sans);
   font-size: 15px;
   font-weight: 600;
