@@ -112,6 +112,7 @@ export const START_PAGES = [
   { hash: '#/cal', label: '캘린더' },
   { hash: '#/nux', label: '커뮤니티' },
   { hash: '#/chiral', label: '카이랄 네트워크' },
+  { hash: '#/inst', label: '기관 공시' },
   { hash: '#/ipo', label: '신규상장' },
   { hash: '#/macro', label: '매크로' },
   { hash: '#/brief', label: '리포트' },

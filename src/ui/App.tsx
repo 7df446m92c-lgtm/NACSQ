@@ -1,4 +1,4 @@
-// 화면: 메인 퀀트 터미널(#/), 카이랄 네트워크(#/chiral), 실시간 순위(#/rank), 히트맵(#/map), 뉴스(#/news), 커뮤니티(#/nux), 캘린더(#/cal), 리포트(#/brief), 신규상장(#/ipo), 매크로(#/macro), 설정(#/set), 종목 상세(#/s/티커).
+// 화면: 메인 퀀트 터미널(#/), 카이랄 네트워크(#/chiral), 실시간 순위(#/rank), 히트맵(#/map), 뉴스(#/news), 커뮤니티(#/nux), 캘린더(#/cal), 리포트(#/brief), 신규상장(#/ipo), 기관 공시(#/inst), 매크로(#/macro), 설정(#/set), 종목 상세(#/s/티커).
 // 매매(주문·계좌)는 이번 버전에서 화면에서 뺐다. 엔진과 컴포넌트(OrderPanel·AccountPanel)는 남겨 두고 다듬은 뒤 다시 붙인다.
 import { useCallback, useEffect, useState } from 'react';
 import type { NewsItem } from '../engine/types';
@@ -17,6 +17,7 @@ import { NewsDetail, NewsOpen } from './hud/NewsDetail';
 import { Brief } from './brief/Brief';
 import { Macro } from './macro/Macro';
 import { IpoPage } from './ipo/IpoPage';
+import { InstPage } from './inst/InstPage';
 import { ChiralPage } from './chiral/ChiralPage';
 import { Settings } from './settings/Settings';
 import { useAwayOn, useLook, useSystemTheme } from './toss/prefs';
@@ -36,13 +37,15 @@ function readRoute(): string | null {
   return t && t in ALL_INDEX ? t : null;
 }
 
-type Top = 'main' | 'chiral' | 'rank' | 'map' | 'news' | 'nux' | 'cal' | 'brief' | 'macro' | 'ipo' | 'set';
+type Top = 'main' | 'chiral' | 'rank' | 'map' | 'news' | 'nux' | 'cal' | 'brief' | 'macro' | 'ipo' | 'inst' | 'set';
 function readPage(): Top {
-  const m = /^#\/(chiral|rank|map|news|nux|cal|brief|macro|ipo|set)/.exec(location.hash);
+  const m = /^#\/(chiral|rank|map|news|nux|cal|brief|macro|ipo|inst|set)/.exec(location.hash);
   return (m?.[1] as Top) ?? 'main';
 }
 
 const readIpo = () => /^#\/ipo\/([A-Za-z0-9]+)/.exec(location.hash)?.[1].toUpperCase() ?? null;
+
+const readInst = () => /^#\/inst\/([A-Za-z0-9]+)/.exec(location.hash)?.[1] ?? null;
 
 export function App() {
   const eng = useEngine();
@@ -51,6 +54,7 @@ export function App() {
   const [awayOn] = useAwayOn();
   const [ticker, setTicker] = useState<string | null>(readRoute);
   const [page, setPage] = useState(readPage);
+  const [inst, setInst] = useState<string | null>(readInst);
   // 뉴스 상세는 화면 위에 겹쳐 띄운다. 뒤로 가기로 닫힌다
   const [news, setNews] = useState<NewsItem | null>(null);
   const openNews = useCallback((n: NewsItem) => {
@@ -78,6 +82,7 @@ export function App() {
     const on = () => {
       setTicker(readRoute());
       setPage(readPage());
+      setInst(readInst());
       window.scrollTo(0, 0);
     };
     window.addEventListener('hashchange', on);
@@ -121,6 +126,8 @@ export function App() {
         <Brief eng={eng} open={open} />
       ) : page === 'macro' ? (
         <Macro eng={eng} open={open} />
+      ) : page === 'inst' ? (
+        <InstPage eng={eng} id={inst} open={open} />
       ) : page === 'set' ? (
         <Settings eng={eng} open={open} />
       ) : (

@@ -14,6 +14,7 @@ import { big, hm, pp, price, tone } from '../format';
 import { fundamentals } from './fundamentals';
 import { EarnLatest } from './EarnLatest';
 import { KIND_LABEL } from './NuxCalendar';
+import { Holders } from '../inst/Holders';
 import { useOpenNews } from './NewsDetail';
 
 const REL: Record<RelType, string> = {
@@ -26,10 +27,11 @@ const REL: Record<RelType, string> = {
   risk_demand: '위기 수요',
 };
 
-type Tab = 'metric' | 'earn' | 'analyst' | 'about';
+type Tab = 'metric' | 'earn' | 'holders' | 'analyst' | 'about';
 const TABS: { k: Tab; label: string }[] = [
   { k: 'metric', label: '투자 지표' },
   { k: 'earn', label: '실적' },
+  { k: 'holders', label: '기관' },
   { k: 'analyst', label: '애널리스트 의견' },
   { k: 'about', label: '기업 개요' },
 ];
@@ -239,6 +241,8 @@ export function StockInfo({ eng, q, news, open }: { eng: EngineView; q: Quote; n
             )}
           </div>
         )}
+
+        {tab === 'holders' && <Holders eng={eng} ticker={q.ticker} name={c.name} />}
 
         {tab === 'analyst' && quiet && <p className="dim">상장한 지 25일이 지나야 증권사 분석이 나와요.</p>}
         {tab === 'analyst' && !quiet && (

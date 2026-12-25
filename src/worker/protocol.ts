@@ -7,6 +7,7 @@ import type { Brief } from '../engine/brief';
 import type { MacroView } from '../engine/macro';
 import type { FutChart, FutRange } from '../engine/engine';
 import type { OptionBoard } from '../engine/optionBoard';
+import type { FilingBoard, HoldersView, InstView } from '../engine/filings';
 import type { FutKey } from '../engine/futures';
 
 export interface InitOptions {
@@ -28,6 +29,9 @@ export type Request =
   | { kind: 'fchart'; key: FutKey; range: FutRange }
   | { kind: 'book'; ticker: string }
   | { kind: 'options'; ticker: string }
+  | { kind: 'filings' }
+  | { kind: 'inst'; key: string }
+  | { kind: 'holders'; ticker: string }
   | { kind: 'feed'; ticker: string | null; limit?: number }
   | { kind: 'brief'; day: string | null }
   | { kind: 'news'; query: NewsQuery }
@@ -46,6 +50,9 @@ export type Response =
   | { kind: 'fchart'; chart: FutChart }
   | { kind: 'book'; book: Book; price: number }
   | { kind: 'options'; board: OptionBoard | null }
+  | { kind: 'filings'; board: FilingBoard }
+  | { kind: 'inst'; view: InstView | null }
+  | { kind: 'holders'; view: HoldersView | null }
   | { kind: 'feed'; news: NewsItem[]; posts: Post[] }
   | { kind: 'brief'; days: string[]; brief: Brief | null; list: BriefEntry[] }
   | { kind: 'news'; page: NewsPage }

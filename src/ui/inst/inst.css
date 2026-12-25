@@ -1,0 +1,392 @@
+/* 기관 공시 화면과 종목정보 기관 탭. 색은 tone.css의 --tz-* 변수만 쓴다 */
+.inst {
+  max-width: 1200px;
+  margin: 0 auto;
+  padding: 0 24px 80px;
+}
+:is(.inst, .inst-in) :is(h1, h3, p, ul, ol, dl, dd) {
+  margin: 0;
+  padding: 0;
+}
+:is(.inst, .inst-in) :is(ul, ol) {
+  list-style: none;
+}
+:is(.inst, .inst-in) :is(i, em) {
+  font-style: normal;
+}
+.inst h3 {
+  font-size: 19px;
+  font-weight: 700;
+  line-height: 1.4;
+  color: var(--tz-text);
+}
+.in-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 340px;
+  gap: 48px;
+  align-items: start;
+}
+.in-grid > section {
+  min-width: 0;
+}
+.in-grid > aside {
+  display: grid;
+  gap: 36px;
+  min-width: 0;
+}
+.in-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px 16px;
+  margin-bottom: 8px;
+}
+.in-head > span {
+  font-size: 14px;
+  color: var(--tz-sub);
+}
+
+/* 목록 한 줄 */
+.in-list a,
+.in-hold :is(a, button),
+.in-moves button {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  width: calc(100% + 24px);
+  margin: 0 -12px;
+  padding: 12px;
+  border: 0;
+  border-radius: 12px;
+  background: none;
+  color: var(--tz-text);
+  font: inherit;
+  text-align: left;
+  text-decoration: none;
+  cursor: pointer;
+}
+:is(.in-list, .in-hold) :is(a, button):hover,
+.in-moves button:hover {
+  background: var(--tz-hover);
+}
+.in-name {
+  display: grid;
+  gap: 2px;
+  flex: 1;
+  min-width: 0;
+}
+.in-name b {
+  font-size: 16px;
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+.in-name i {
+  font-size: 13px;
+  color: var(--tz-sub);
+}
+.in-name u {
+  text-decoration: none;
+}
+.in-top {
+  display: flex;
+  gap: 4px;
+}
+.in-val {
+  display: grid;
+  gap: 2px;
+  width: 92px;
+  flex: none;
+  text-align: right;
+}
+.in-val b {
+  font-size: 16px;
+  font-weight: 600;
+}
+.in-val em {
+  font-size: 13px;
+  font-weight: 600;
+}
+:is(.inst, .inst-in) .flat {
+  color: var(--tz-sub);
+}
+.in-w {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 170px;
+  flex: none;
+}
+.in-w i {
+  height: 8px;
+  border-radius: 4px;
+  background: var(--tz-blue);
+}
+.in-w b {
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--tz-sub);
+}
+.in-moves {
+  margin-top: 6px !important;
+}
+.in-moves button {
+  padding: 9px 12px;
+}
+.in-moves b {
+  flex: 1;
+  min-width: 0;
+  font-size: 15px;
+  font-weight: 600;
+}
+.in-moves b em {
+  margin-left: 4px;
+  font-size: 13px;
+}
+.in-moves span {
+  display: flex;
+  gap: 8px;
+  flex: none;
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--tz-sub);
+}
+.in-more {
+  width: 100%;
+  margin-top: 8px;
+  padding: 13px;
+  border: 0;
+  border-radius: 12px;
+  background: var(--tz-fill);
+  color: var(--tz-text-2);
+  font: inherit;
+  font-weight: 600;
+  cursor: pointer;
+}
+.in-sub {
+  margin-top: 36px !important;
+}
+.in-sub:first-child {
+  margin-top: 0 !important;
+}
+.in-note {
+  margin-top: 6px !important;
+  font-size: 14px;
+  line-height: 1.6;
+  color: var(--tz-sub);
+  word-break: keep-all;
+}
+.in-note a {
+  color: var(--tz-blue);
+  text-decoration: none;
+}
+
+/* 옆 칸 */
+.in-next {
+  padding: 20px;
+  border-radius: 16px;
+  background: var(--tz-fill-2);
+}
+.in-next span,
+.in-next p {
+  font-size: 14px;
+  color: var(--tz-sub);
+}
+.in-next strong {
+  display: block;
+  margin: 2px 0;
+  font-size: 24px;
+  font-weight: 700;
+  color: var(--tz-text);
+}
+.in-next em {
+  font-weight: 600;
+}
+.in-help p {
+  margin-top: 8px;
+  font-size: 14px;
+  line-height: 1.65;
+  color: var(--tz-sub);
+  word-break: keep-all;
+}
+.in-bars {
+  display: grid;
+  grid-template-columns: repeat(6, 1fr);
+  gap: 8px;
+  align-items: end;
+  margin-top: 16px !important;
+}
+.in-bars li {
+  display: grid;
+  gap: 5px;
+  text-align: center;
+}
+.in-bars span,
+.in-bars b {
+  font-size: 11px;
+  font-weight: 500;
+  color: var(--tz-sub);
+  word-break: keep-all;
+}
+.in-bars i {
+  border-radius: 6px;
+  background: var(--tz-line-2);
+}
+.in-bars .on i {
+  background: var(--tz-blue);
+}
+.in-bars .on :is(span, b) {
+  font-weight: 700;
+  color: var(--tz-text);
+}
+.in-facts {
+  margin-top: 10px !important;
+}
+.in-facts div {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 7px 0;
+  font-size: 15px;
+}
+.in-facts dt {
+  color: var(--tz-sub);
+}
+.in-facts dd {
+  font-weight: 600;
+  text-align: right;
+}
+
+/* 기관 상세 머리 */
+.in-back {
+  display: inline-block;
+  padding: 24px 0 16px;
+  font-size: 15px;
+  font-weight: 600;
+  color: var(--tz-sub);
+  text-decoration: none;
+}
+.in-id {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+}
+.in-id h1 {
+  font-size: 26px;
+  font-weight: 700;
+  line-height: 1.3;
+  color: var(--tz-text);
+}
+.in-id p {
+  font-size: 15px;
+  color: var(--tz-sub);
+}
+.in-id button {
+  margin-left: 10px;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--tz-blue);
+  font: inherit;
+  font-weight: 600;
+  cursor: pointer;
+}
+.inst .in-about {
+  max-width: 680px;
+  margin: 16px 0 32px;
+  font-size: 16px;
+  line-height: 1.65;
+  color: var(--tz-text-2);
+  word-break: keep-all;
+}
+
+/* 종목정보 기관 탭 */
+.ih-sum {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 12px;
+}
+.ih-sum span {
+  display: block;
+  font-size: 13px;
+  color: var(--tz-sub);
+}
+.ih-sum b {
+  font-size: 22px;
+  font-weight: 700;
+}
+.ih-bar {
+  display: flex;
+  gap: 2px;
+  height: 10px;
+  margin: 14px 0 4px;
+  border-radius: 5px;
+  overflow: hidden;
+  background: var(--tz-fill);
+}
+.ih-bar i {
+  background: var(--tz-blue);
+}
+.ih-bar i.gov {
+  background: var(--tz-faint);
+}
+.in-hold.ih {
+  margin-top: 12px;
+}
+.ih-put {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin-top: 14px;
+  padding: 12px 14px;
+  border-radius: 14px;
+  background: var(--tz-fill-2);
+  color: var(--tz-text);
+  text-decoration: none;
+}
+.ih-put span {
+  display: grid;
+  flex: 1;
+}
+.ih-put b {
+  font-size: 15px;
+  font-weight: 600;
+}
+.ih-put i {
+  font-size: 13px;
+  color: var(--tz-sub);
+}
+
+@media (max-width: 960px) {
+  .in-grid {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 36px;
+  }
+  /* 좁은 화면에서는 요약 칸을 목록 위로 올린다 */
+  .in-grid > aside {
+    display: contents;
+  }
+  .in-next {
+    order: -1;
+  }
+}
+@media (max-width: 640px) {
+  .inst {
+    padding: 0 16px 60px;
+  }
+  .in-top,
+  .in-name u,
+  .in-w i {
+    display: none;
+  }
+  .in-w {
+    width: auto;
+  }
+  .in-list a,
+  .in-hold :is(a, button) {
+    gap: 12px;
+  }
+  .in-val {
+    width: 78px;
+  }
+}
