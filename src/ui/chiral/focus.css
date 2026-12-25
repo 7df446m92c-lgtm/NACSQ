@@ -1,0 +1,433 @@
+/* 카이랄 네트워크 탭: 한 회사 중심 관계도. :root를 붙인 규칙은 밝은 화면의 버튼 기본색보다 앞서게 하려는 것이다. 색은 tone.css의 --tz-* 변수로 넣어 밝은·어두운 화면에 함께 맞는다 */
+.chiral-page {
+  --cf-in: var(--tz-blue);
+  --cf-out: #12b886;
+  --cf-out-text: #087f5b;
+}
+:root[data-theme='dark'] .chiral-page {
+  --cf-out: #2ac594;
+  --cf-out-text: #4fd8ac;
+}
+.chiral-page button,
+.chiral-page input {
+  font: inherit;
+  letter-spacing: inherit;
+  color: inherit;
+  border: 0;
+  background: none;
+  padding: 0;
+}
+.chiral-page button {
+  cursor: pointer;
+}
+.cf-icon {
+  display: block;
+  flex: none;
+}
+
+/* ── 찾기·바로 보기 ── */
+.cf-top {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin-bottom: 16px;
+}
+.cf-search {
+  position: relative;
+  z-index: 5;
+  flex: 0 0 320px;
+}
+.cf-search label {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  height: 46px;
+  padding: 0 14px;
+  border-radius: 14px;
+  background: var(--tz-fill);
+  color: var(--tz-sub);
+}
+.cf-search label:focus-within {
+  box-shadow: 0 0 0 2px var(--tz-blue);
+}
+.chiral-page .cf-search input {
+  flex: 1;
+  min-width: 0;
+  font-size: 16px;
+  color: var(--tz-text);
+  outline: none;
+}
+.cf-search input::placeholder {
+  color: var(--tz-faint);
+}
+.cf-search ul {
+  position: absolute;
+  top: 52px;
+  left: 0;
+  right: 0;
+  margin: 0;
+  padding: 8px;
+  list-style: none;
+  border-radius: 16px;
+  background: var(--tz-card);
+  box-shadow: var(--tz-shadow);
+}
+.cf-search li button {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  height: 48px;
+  padding: 0 8px;
+  border-radius: 10px;
+  font-size: 15px;
+  font-weight: 600;
+  text-align: left;
+}
+.cf-search .co-logo {
+  border-radius: 8px;
+}
+.cf-quick {
+  display: flex;
+  gap: 6px;
+  min-width: 0;
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+.cf-quick::-webkit-scrollbar {
+  display: none;
+}
+.chiral-page .cf-quick button {
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  height: 44px;
+  padding: 0 14px 0 11px;
+  border-radius: 12px;
+  background: var(--tz-fill);
+  font-size: 15px;
+  font-weight: 600;
+  color: var(--tz-sub);
+}
+.chiral-page .cf-quick button.on {
+  background: var(--tz-blue-bg);
+  color: var(--tz-blue);
+}
+.cf-quick .co-logo {
+  border-radius: 6px;
+}
+
+/* ── 배치 ── */
+.cf-main {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 400px;
+  grid-template-areas: 'map links' 'info links';
+  grid-template-rows: auto 1fr;
+  gap: 16px;
+}
+.cf-card {
+  position: relative;
+  min-width: 0;
+  padding: 24px;
+  border: 1px solid var(--tz-card-line);
+  border-radius: 24px;
+  background: var(--tz-card);
+}
+.cf-map {
+  grid-area: map;
+}
+.cf-links {
+  grid-area: links;
+}
+.cf-info {
+  grid-area: info;
+}
+.cf-card h2 {
+  margin: 0;
+  font-size: 20px;
+  line-height: 28px;
+  font-weight: 700;
+  word-break: keep-all;
+  color: var(--tz-text);
+}
+
+/* ── 관계도 ── */
+:root .chiral-page .cf-back {
+  position: absolute;
+  z-index: 2;
+  top: 14px;
+  left: 14px;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  height: 40px;
+  padding: 0 10px;
+  border-radius: 10px;
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--tz-sub);
+}
+.cf-graph {
+  position: relative;
+}
+.cf-graph > svg {
+  position: absolute;
+  inset: 0;
+}
+.cf-graph > svg path {
+  fill: none;
+  stroke-linecap: round;
+  opacity: 0.55;
+}
+.cf-graph .l-in {
+  stroke: var(--cf-in);
+}
+.cf-graph .l-out {
+  stroke: var(--cf-out);
+}
+.cf-graph .l-rest {
+  stroke: var(--tz-faint-2);
+}
+.cf-graph .l-rival {
+  stroke: var(--tz-faint);
+  stroke-dasharray: 4 5;
+}
+.cf-cap {
+  position: absolute;
+  left: 0;
+  right: 0;
+  text-align: center;
+  font-size: 14px;
+  line-height: 20px;
+  font-weight: 600;
+  color: var(--tz-sub);
+}
+:root .chiral-page .cf-node {
+  position: absolute;
+  width: 66px;
+  margin: -24px 0 0 -33px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 5px;
+  font-size: 12px;
+  line-height: 15px;
+  font-weight: 600;
+  white-space: nowrap;
+  color: var(--tz-text);
+}
+.chiral-page .cf-node.side {
+  margin-top: -20px;
+}
+.cf-node .co-logo {
+  border-radius: 25%;
+}
+.cf-plus {
+  width: 48px;
+  height: 48px;
+  border-radius: 25%;
+  background: var(--tz-fill);
+  font-size: 16px;
+  line-height: 48px;
+  font-style: normal;
+  font-weight: 700;
+  color: var(--tz-sub);
+}
+.cf-center {
+  position: absolute;
+  left: 50%;
+  width: 190px;
+  margin: -36px 0 0 -95px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  pointer-events: none;
+}
+.cf-center b {
+  max-width: 100%;
+  margin-top: 8px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 16px;
+  line-height: 20px;
+  font-weight: 700;
+}
+.cf-chg {
+  flex: none;
+  font-size: 15px;
+  line-height: 20px;
+  font-weight: 600;
+}
+.cf-chg.none {
+  color: var(--tz-faint);
+}
+
+/* ── 관계 목록 ── */
+.cf-links header {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 12px;
+  margin-bottom: 14px;
+}
+.cf-seg {
+  display: flex;
+  padding: 4px;
+  margin-bottom: 8px;
+  border-radius: 14px;
+  background: var(--tz-fill);
+}
+.chiral-page .cf-seg button {
+  flex: 1;
+  height: 44px;
+  border-radius: 11px;
+  font-size: 15px;
+  font-weight: 600;
+  color: var(--tz-sub);
+}
+.chiral-page .cf-seg button.on {
+  background: var(--tz-thumb);
+  box-shadow: var(--tz-thumb-shadow);
+  color: var(--tz-text);
+}
+.chiral-page .cf-seg .s-in.on {
+  color: var(--cf-in);
+}
+.chiral-page .cf-seg .s-out.on {
+  color: var(--cf-out-text);
+}
+.cf-list {
+  margin: 0 -10px;
+  padding: 0;
+  list-style: none;
+}
+.chiral-page .cf-list button {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  width: 100%;
+  min-height: 68px;
+  padding: 8px 10px;
+  border-radius: 14px;
+  text-align: left;
+}
+.cf-list .co-logo {
+  border-radius: 11px;
+}
+.cf-row {
+  flex: 1;
+  min-width: 0;
+}
+.cf-row > * {
+  display: block;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.cf-row b {
+  font-size: 16px;
+  line-height: 22px;
+  font-weight: 600;
+}
+.cf-row span {
+  margin-top: 2px;
+  font-size: 14px;
+  line-height: 20px;
+  color: var(--tz-sub);
+}
+.cf-none {
+  margin: 0;
+  padding: 28px 0;
+  text-align: center;
+  font-size: 15px;
+  color: var(--tz-faint);
+}
+:root .chiral-page :is(.cf-more, .cf-open) {
+  width: 100%;
+  height: 48px;
+  margin-top: 8px;
+  border-radius: 14px;
+  background: var(--tz-fill);
+  font-size: 15px;
+  font-weight: 600;
+  color: var(--tz-sub);
+}
+:root .chiral-page .cf-open {
+  margin-top: 16px;
+  background: var(--tz-blue-bg);
+  color: var(--tz-blue);
+}
+
+/* ── 기본 정보 ── */
+.cf-info dl {
+  margin: 8px 0 0;
+}
+.cf-info dl > div {
+  display: flex;
+  justify-content: space-between;
+  gap: 20px;
+  padding: 9px 0;
+  font-size: 15px;
+  line-height: 22px;
+}
+.cf-info dt {
+  flex: none;
+  color: var(--tz-sub);
+}
+.cf-info dd {
+  margin: 0;
+  text-align: right;
+  font-weight: 500;
+  word-break: keep-all;
+  color: var(--tz-text);
+}
+
+@media (hover: hover) {
+  .cf-list button:hover,
+  .cf-search li button:hover,
+  :root .chiral-page .cf-back:hover {
+    background: var(--tz-hover);
+  }
+}
+
+/* 폰: 카드 테두리 없이 이어 붙이고 굵은 띠로 나눈다 */
+@media (max-width: 900px) {
+  .cf-top {
+    display: block;
+    margin-bottom: 20px;
+  }
+  .cf-quick {
+    margin: 12px -16px 0;
+    padding: 0 16px;
+  }
+  .cf-main {
+    display: block;
+  }
+  .cf-card {
+    padding: 0 4px;
+    border: 0;
+    border-radius: 0;
+    background: none;
+  }
+  .cf-links,
+  .cf-info {
+    margin-top: 24px;
+    padding-top: 32px;
+  }
+  .cf-links::before,
+  .cf-info::before {
+    content: '';
+    position: absolute;
+    top: 0;
+    left: -16px;
+    right: -16px;
+    height: 8px;
+    background: var(--tz-fill);
+  }
+  :root .chiral-page .cf-back {
+    top: -10px;
+    left: -6px;
+  }
+}

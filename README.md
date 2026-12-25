@@ -204,3 +204,8 @@ scripts/calibrate.ts  장기 보정
 
 - 신규상장(`#/ipo`): 상장 절차, 공모 조건, 첫날 예상 체결가, 기업 상세정보. 첫 회사는 사이버라이프(CYLF), 첫 거래 2027-01-22(뉴욕)
 - 회사 자료는 `src/engine/listings/`에 회사당 파일 하나, 진행은 `src/engine/ipo.ts`. 새 회사를 넣는 순서는 [docs/LISTING.md](docs/LISTING.md)
+
+## 카이랄 네트워크 탭 (한 회사 중심)
+
+- 고른 곳을 가운데 놓고 위에 공급사, 아래에 고객, 양옆에 경쟁 상대를 보여 준다(`src/ui/chiral/ChiralPage.tsx`, 색·모양은 `focus.css`). 처음에는 연결이 가장 많은 회사가 나온다. 전체 그물망은 메인 화면 미리보기(`ChiralGraph.tsx`)에만 있다
+- 관계는 `relationsOf`가 `src/engine/data/chiral.ts`의 연결에서 뽑는다. 원자재나 비상장 세력을 더하면 `NodeIcon.tsx`에 아이콘도 함께 넣는다

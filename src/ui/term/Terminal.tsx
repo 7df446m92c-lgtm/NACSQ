@@ -190,7 +190,7 @@ function ChiralPreview({ eng }: { eng: EngineView }) {
         </span>
       </div>
       <button className="cg-open" onClick={() => (location.hash = '#/chiral')} aria-label="Chiral Network 탭 열기">
-        <ChiralGraph now={snap.now} quotes={snap.quotes} mats={commodityMoves(snap)} preview />
+        <ChiralGraph now={snap.now} quotes={snap.quotes} mats={commodityMoves(snap)} />
       </button>
     </>
   );

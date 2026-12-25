@@ -1,152 +1,298 @@
-// Chiral Network 탭 (#/chiral): 공급망·기업 관계도를 크게 보고 만져 본다.
-// 배치 두 가지: 관계망(힘 배치) / 공급망(원자재 → 상류 → 중류 → 하류 → 최종 고객 열).
-import { useMemo, useState } from 'react';
+// 카이랄 네트워크 탭 (#/chiral): 고른 회사를 가운데 놓고 위에 공급사, 아래에 고객, 양옆에 경쟁사를 보여 준다.
+// 관계도의 노드를 누르면 그곳이 가운데로 온다.
+import { useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { ALL_COMPANIES, ALL_INDEX, SECTORS, SECTOR_LIST, TICKER_INDEX } from '../../engine/data/companies';
 import { CHAIN_KO, MATERIALS, OUTSIDE, TIERS, TIER_KO } from '../../engine/data/chiral';
+import { shortName } from '../../engine/data/nicknames';
 import { cmExposure } from '../../engine/futures';
 import { listingOf } from '../../engine/listings';
 import { STAGE_INFO } from '../../engine/listings/schedule';
-import { commodityMoves, commodityQuote, openCommodity } from '../commodity';
+import { commodityQuote, openCommodity } from '../commodity';
+import type { Snapshot } from '../../engine/engine';
 import type { EngineView } from '../useEngine';
 import { big, pp, price, tone } from '../format';
 import { PageTop } from '../hud/Nav';
-import { ChiralGraph, FLOW, SECTOR_COLOR, graphOnce, type GEdge, type Layout } from './ChiralGraph';
-import './chiral.css';
+import { graphOnce, type GNode } from './ChiralGraph';
+import { NodeIcon } from './NodeIcon';
+import { relationsOf, type Relation, type Side } from './relations';
+import './focus.css';
 
-const TYPE_GROUPS: { k: string; label: string; types: string[] }[] = [
-  { k: 'raw', label: '원자재', types: ['raw'] },
-  { k: 'supply', label: '부품·소재', types: ['supplier', 'jv'] },
-  { k: 'logistics', label: '물류', types: ['logistics'] },
-  { k: 'credit', label: '금융', types: ['credit'] },
-  { k: 'gov', label: '정부·고객', types: ['gov', 'customer'] },
-  { k: 'rival', label: '경쟁·대체', types: ['competition', 'substitution'] },
-  { k: 'risk', label: '위기 수요', types: ['risk_demand'] },
-  { k: 'sector', label: '업종 묶음', types: ['sector'] },
+const SIDES: { k: Side; label: string; none: string }[] = [
+  { k: 'in', label: '공급사', none: '공급사가 없어요' },
+  { k: 'out', label: '고객', none: '고객이 없어요' },
+  { k: 'rival', label: '경쟁', none: '경쟁 상대가 없어요' },
 ];
+/** 목록에 처음 보이는 줄 수 (폰 / PC) */
+const listSize = () => (matchMedia('(max-width: 900px)').matches ? 5 : 10);
+
+const nick = (n: GNode) => (n.kind === 'stock' ? shortName(n.id, n.name) : n.label);
+const firstSide = (r: Record<Side, Relation[]>): Side => SIDES.find((s) => r[s.k].length)?.k ?? 'in';
+
+/** 시세가 있으면 가격과 등락 */
+function quoteOf(snap: Snapshot, n: GNode): { price: number; chgPct: number } | null {
+  if (n.kind === 'stock') return snap.quotes[TICKER_INDEX[n.id]] ?? null;
+  const m = MATERIALS.find((x) => x.id === n.id);
+  return m?.quoted ? commodityQuote(snap, m.quoted) : null;
+}
+
+function Change({ snap, n }: { snap: Snapshot; n: GNode }) {
+  const q = quoteOf(snap, n);
+  if (q) return <span className={`cf-chg tnum ${tone(q.chgPct)}`}>{pp(q.chgPct)}</span>;
+  return <span className="cf-chg none">{n.soon ? '상장 예정' : n.kind === 'material' ? '원자재' : '비상장'}</span>;
+}
 
 export function ChiralPage({ eng, open }: { eng: EngineView; open: (t: string) => void }) {
   const snap = eng.snap!;
   const g = graphOnce(snap.now);
-  const [layout, setLayout] = useState<Layout>('net');
-  const [sel, setSel] = useState<string | null>(null);
-  const [offTypes, setOffTypes] = useState<Set<string>>(new Set());
-  const [hideSec, setHideSec] = useState<Set<string>>(new Set());
-  const [labels, setLabels] = useState(true);
-  const [q, setQ] = useState('');
-  const [focus, setFocus] = useState(0);
-  const pick = (id: string) => {
-    setSel(id);
-    setFocus((f) => f + 1);
-  };
 
-  const types = useMemo(() => new Set(TYPE_GROUPS.filter((t) => !offTypes.has(t.k)).flatMap((t) => t.types)), [offTypes]);
-  const mats = commodityMoves(snap);
-  const toggle = (s: Set<string>, k: string, set: (v: Set<string>) => void) => {
-    const n = new Set(s);
-    if (n.has(k)) n.delete(k);
-    else n.add(k);
-    set(n);
-  };
-
-  // 검색: 티커·이름·원자재·세력
-  const hits = useMemo(() => {
-    const t = q.trim().toLowerCase();
-    if (!t) return [];
-    return g.nodes.filter((n) => n.kind !== 'sector' && (n.id.toLowerCase().includes(t) || n.name.toLowerCase().includes(t))).slice(0, 6);
-  }, [q, g]);
-
-  // 연결이 가장 많은 곳 (아무것도 고르지 않았을 때 요약)
+  // 연결된 곳이 많은 순서
   const hubs = useMemo(() => {
-    const deg = new Map<number, number>();
-    for (const e of g.edges) {
-      if (e.type === 'sector') continue;
-      deg.set(e.a, (deg.get(e.a) ?? 0) + 1);
-      deg.set(e.b, (deg.get(e.b) ?? 0) + 1);
-    }
-    return [...deg.entries()].sort((a, b) => b[1] - a[1]).slice(0, 8);
+    const count = (n: GNode) => Object.values(relationsOf(g, n.id)).reduce((s, l) => s + l.length, 0);
+    return g.nodes
+      .filter((n) => n.kind === 'stock')
+      .map((n) => ({ n, c: count(n) }))
+      .sort((a, b) => b.c - a.c)
+      .map((x) => x.n);
   }, [g]);
 
+  // 지나온 곳. 맨 끝이 지금 가운데에 있는 곳
+  const [trail, setTrail] = useState<string[]>([]);
+  const sel = trail.length ? trail[trail.length - 1] : hubs[0].id;
+  const prev = trail.length > 1 ? trail[trail.length - 2] : null;
+  const node = g.nodes[g.idx.get(sel)!];
+  const rel = useMemo(() => relationsOf(g, sel), [g, sel]);
+  const [side, setSide] = useState<Side>(() => firstSide(rel));
+  const [all, setAll] = useState(false);
+  const [few] = useState(listSize);
+  const listRef = useRef<HTMLElement>(null);
+
+  const show = (next: string[]) => {
+    setTrail(next);
+    setSide(firstSide(relationsOf(g, next[next.length - 1])));
+    setAll(false);
+  };
+  const pick = (id: string) => {
+    if (id !== sel) show([...(trail.length ? trail : [sel]), id].slice(-20));
+  };
+  const more = (k: Side) => {
+    setSide(k);
+    setAll(true);
+    listRef.current?.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+  };
+
+  const list = rel[side];
   const nEdges = g.edges.filter((e) => e.type !== 'sector').length;
+  const quick = [...g.nodes.filter((n) => n.soon), ...hubs.filter((n) => !n.soon).slice(0, 8), ...g.nodes.filter((n) => n.kind === 'material')];
 
   return (
     <div className="hud page chiral-page">
       <div className="hud-bg" aria-hidden />
-      <PageTop page="chiral" title="카이랄 네트워크" sub={<>공급망·기업 관계도 · 노드 {g.nodes.length - SECTOR_LIST.length}개 · 연결 {nEdges}개</>} />
-
-      <section className="hud-panel cp-board">
-        <div className="cp-bar">
-          <div className="cp-seg" role="tablist" aria-label="배치">
-            <button className={layout === 'net' ? 'on' : ''} onClick={() => setLayout('net')}>
-              관계망
-            </button>
-            <button className={layout === 'chain' ? 'on' : ''} onClick={() => setLayout('chain')}>
-              공급망 단계
-            </button>
-          </div>
-          <div className="cp-search">
-            <input value={q} onChange={(e) => setQ(e.target.value)} placeholder="종목·원자재 찾기 (예: KUAT, 비브라늄)" aria-label="노드 찾기" />
-            {hits.length > 0 && (
-              <ul>
-                {hits.map((n) => (
-                  <li key={n.id}>
-                    <button
-                      onClick={() => {
-                        pick(n.id);
-                        setQ('');
-                      }}
-                    >
-                      <b className="mono">{n.kind === 'stock' ? n.id : ''}</b> {n.name}
-                    </button>
-                  </li>
-                ))}
-              </ul>
-            )}
-          </div>
-          <label className="cp-lab">
-            <input type="checkbox" checked={labels} onChange={(e) => setLabels(e.target.checked)} /> 이름
-          </label>
-        </div>
-        <div className="cp-chips" aria-label="연결 종류">
-          {TYPE_GROUPS.map((t) => (
-            <button key={t.k} className={`chip t-${t.k} ${offTypes.has(t.k) ? 'off' : 'on'}`} onClick={() => toggle(offTypes, t.k, setOffTypes)}>
-              <i /> {t.label}
+      <PageTop
+        page="chiral"
+        title="카이랄 네트워크"
+        sub={
+          <>
+            누른 회사가 가운데로 와요 · {g.nodes.length - SECTOR_LIST.length}곳, 연결 {nEdges}개
+          </>
+        }
+      />
+      <div className="cf-top">
+        <Search nodes={g.nodes} pick={pick} />
+        <div className="cf-quick" aria-label="바로 보기">
+          {quick.map((n) => (
+            <button key={n.id} className={n.id === sel ? 'on' : ''} aria-pressed={n.id === sel} onClick={() => pick(n.id)}>
+              <NodeIcon node={n} size={22} /> {nick(n)}
             </button>
           ))}
         </div>
-        <div className="cp-chips sec" aria-label="업종">
-          {SECTOR_LIST.map((s) => (
-            <button key={s} className={`chip ${hideSec.has(s) ? 'off' : 'on'}`} onClick={() => toggle(hideSec, s, setHideSec)}>
-              <i style={{ background: SECTOR_COLOR[s] }} /> {SECTORS[s]}
-            </button>
-          ))}
-        </div>
+      </div>
 
-        <div className="cp-main">
-          <div className="cp-graph">
-            <ChiralGraph now={snap.now} quotes={snap.quotes} mats={mats} layout={layout} sel={sel} onSel={setSel} types={types} hideSectors={hideSec} labels={labels} focus={focus} />
-            <div className="cp-legend mono" aria-hidden>
-              <span>
-                <i className="lg-stock" /> 종목 (크기 = 시총)
-              </span>
-              {g.nodes.some((n) => n.soon) && (
-                <span>
-                  <i className="lg-soon" /> 상장 예정
-                </span>
-              )}
-              <span>
-                <i className="lg-mat" /> 원자재
-              </span>
-              <span>
-                <i className="lg-out" /> 정부·기구 (비상장)
-              </span>
-              <span>
-                <i className="lg-flow" /> 공급 방향
-              </span>
-            </div>
+      <div className="cf-main">
+        <section className="cf-card cf-map" aria-label="관계도">
+          {prev && (
+            <button className="cf-back" onClick={() => show(trail.slice(0, -1))}>
+              <svg width="8" height="14" viewBox="0 0 8 14" aria-hidden>
+                <path d="M7 1 1 7l6 6" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" />
+              </svg>
+              {nick(g.nodes[g.idx.get(prev)!])}
+            </button>
+          )}
+          <FocusGraph node={node} rel={rel} snap={snap} pick={pick} more={more} />
+        </section>
+
+        <section className="cf-card cf-links" ref={listRef}>
+          <header>
+            <h2>{node.name}</h2>
+            <Change snap={snap} n={node} />
+          </header>
+          <div className="cf-seg" aria-label="관계 종류">
+            {SIDES.map((s) => (
+              <button
+                key={s.k}
+                className={`s-${s.k} ${side === s.k ? 'on' : ''}`}
+                aria-pressed={side === s.k}
+                onClick={() => {
+                  setSide(s.k);
+                  setAll(false);
+                }}
+              >
+                {s.label} {rel[s.k].length}
+              </button>
+            ))}
           </div>
-          <aside className="cp-side">{sel ? <Detail id={sel} eng={eng} setSel={(id) => (id ? pick(id) : setSel(null))} open={open} /> : <Summary hubs={hubs} setSel={pick} eng={eng} />}</aside>
-        </div>
-      </section>
+          {list.length === 0 && <p className="cf-none">{SIDES.find((s) => s.k === side)!.none}</p>}
+          <ul className="cf-list">
+            {(all ? list : list.slice(0, few)).map((r) => (
+              <li key={r.node.id}>
+                <button onClick={() => pick(r.node.id)}>
+                  <NodeIcon node={r.node} size={44} />
+                  <span className="cf-row">
+                    <b>{r.node.name}</b>
+                    <span>
+                      {side === 'rival' && `${r.types.map((t) => CHAIN_KO[t]).join('·')} · `}
+                      {r.labels.join(', ')}
+                    </span>
+                  </span>
+                  <Change snap={snap} n={r.node} />
+                </button>
+              </li>
+            ))}
+          </ul>
+          {!all && list.length > few && (
+            <button className="cf-more" onClick={() => setAll(true)}>
+              {list.length - few}곳 더 보기
+            </button>
+          )}
+        </section>
+
+        <Info node={node} snap={snap} open={open} />
+      </div>
+    </div>
+  );
+}
+
+/** 티커·이름·약칭으로 찾기 */
+function Search({ nodes, pick }: { nodes: GNode[]; pick: (id: string) => void }) {
+  const [q, setQ] = useState('');
+  const t = q.trim().toLowerCase();
+  const hits = t ? nodes.filter((n) => n.kind !== 'sector' && [n.id, n.name, nick(n)].some((s) => s.toLowerCase().includes(t))).slice(0, 6) : [];
+  const go = (id: string) => {
+    pick(id);
+    setQ('');
+  };
+  return (
+    <form
+      className="cf-search"
+      onSubmit={(e) => {
+        e.preventDefault();
+        if (hits[0]) go(hits[0].id);
+      }}
+    >
+      <label>
+        <svg width="18" height="18" viewBox="0 0 18 18" aria-hidden>
+          <circle cx="8" cy="8" r="5.6" fill="none" stroke="currentColor" strokeWidth="2" />
+          <path d="M12.3 12.3 16 16" stroke="currentColor" strokeWidth="2" strokeLinecap="round" />
+        </svg>
+        <input value={q} onChange={(e) => setQ(e.target.value)} placeholder="회사나 원자재 찾기" aria-label="회사나 원자재 찾기" />
+      </label>
+      {t && (
+        <ul>
+          {hits.map((n) => (
+            <li key={n.id}>
+              <button type="button" onClick={() => go(n.id)}>
+                <NodeIcon node={n} size={32} /> {n.name}
+              </button>
+            </li>
+          ))}
+          {hits.length === 0 && <li className="cf-none">찾는 곳이 없어요</li>}
+        </ul>
+      )}
+    </form>
+  );
+}
+
+const ROW_Y = 56;
+const MID_Y = 230;
+const LOW_Y = 398;
+const GRAPH_H = 492;
+
+/** 가운데 회사와 비중이 큰 상대들. 자리가 모자라면 나머지는 "+n"으로 묶는다 */
+function FocusGraph({ node, rel, snap, pick, more }: { node: GNode; rel: Record<Side, Relation[]>; snap: Snapshot; pick: (id: string) => void; more: (k: Side) => void }) {
+  const ref = useRef<HTMLDivElement>(null);
+  const [w, setW] = useState(350);
+  useLayoutEffect(() => {
+    const el = ref.current!;
+    const fit = () => setW(el.clientWidth || 350);
+    fit();
+    const ro = new ResizeObserver(fit);
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, []);
+
+  const cx = w / 2;
+  const slots = Math.min(7, Math.max(4, Math.floor(w / 66)));
+  const lines: ReactNode[] = [];
+  const spots: ReactNode[] = [];
+  const spot = (key: string, x: number, y: number, icon: ReactNode, label: string, onClick: () => void, aria: string, cls = '') =>
+    spots.push(
+      <button key={key} className={`cf-node ${cls}`} style={{ left: x, top: y }} onClick={onClick} aria-label={aria}>
+        {icon}
+        <span>{label}</span>
+      </button>,
+    );
+
+  (['in', 'out'] as const).forEach((k) => {
+    const items = rel[k];
+    const over = items.length > slots;
+    const shown = items.slice(0, over ? slots - 1 : slots);
+    const n = shown.length + (over ? 1 : 0);
+    const gap = Math.min(92, w / Math.max(1, n));
+    const y = k === 'in' ? ROW_Y : LOW_Y;
+    const at = (i: number) => cx + (i - (n - 1) / 2) * gap;
+    const curve = (x: number) => {
+      const y1 = k === 'in' ? y + 46 : y - 28;
+      const y2 = k === 'in' ? MID_Y - 40 : MID_Y + 86;
+      const m = (y1 + y2) / 2;
+      return `M${x} ${y1}C${x} ${m} ${cx} ${m} ${cx} ${y2}`;
+    };
+    shown.forEach((r, i) => {
+      lines.push(<path key={`${k}${r.node.id}`} className={`l-${k}`} d={curve(at(i))} strokeWidth={1.5 + r.w * 3} />);
+      spot(`${k}${r.node.id}`, at(i), y, <NodeIcon node={r.node} size={48} />, nick(r.node), () => pick(r.node.id), `${r.node.name}, ${r.labels.join(', ')}`);
+    });
+    if (over) {
+      const rest = items.length - shown.length;
+      lines.push(<path key={`${k}+`} className="l-rest" d={curve(at(n - 1))} strokeWidth={1.5} />);
+      spot(`${k}+`, at(n - 1), y, <i className="cf-plus tnum">+{rest}</i>, '더 보기', () => more(k), `${SIDES.find((s) => s.k === k)!.label} ${rest}곳 더 보기`);
+    }
+  });
+  rel.rival.slice(0, 2).forEach((r, i) => {
+    const x = i ? cx + Math.min(cx - 34, 190) : cx - Math.min(cx - 34, 190);
+    const d = i ? 1 : -1;
+    lines.push(<path key={`r${r.node.id}`} className="l-rival" d={`M${cx + d * 44} ${MID_Y}L${x - d * 26} ${MID_Y}`} strokeWidth={1.5} />);
+    spot(`r${r.node.id}`, x, MID_Y, <NodeIcon node={r.node} size={40} />, nick(r.node), () => pick(r.node.id), `${r.node.name}, ${r.labels.join(', ')}`, 'side');
+  });
+
+  const cap = (k: 'in' | 'out') => {
+    const s = SIDES.find((x) => x.k === k)!;
+    return rel[k].length ? `${s.label} ${rel[k].length}` : s.none;
+  };
+  return (
+    <div className="cf-graph" ref={ref} style={{ height: GRAPH_H }}>
+      <svg width={w} height={GRAPH_H} aria-hidden>
+        {lines}
+      </svg>
+      <div className="cf-cap" style={{ top: 0 }}>
+        {cap('in')}
+      </div>
+      {spots}
+      <div className="cf-center" style={{ top: MID_Y }}>
+        <NodeIcon node={node} size={72} />
+        <b>{node.name.length > 14 ? nick(node) : node.name}</b>
+        <Change snap={snap} n={node} />
+      </div>
+      <div className="cf-cap" style={{ top: GRAPH_H - 24 }}>
+        {cap('out')}
+      </div>
     </div>
   );
 }
@@ -162,213 +308,53 @@ function kstDay(t: number): string {
   return `${d.getUTCMonth() + 1}월 ${d.getUTCDate()}일`;
 }
 
-function Summary({ hubs, setSel, eng }: { hubs: [number, number][]; setSel: (id: string) => void; eng: EngineView }) {
-  const snap = eng.snap!;
-  const g = graphOnce(snap.now);
-  const soon = g.nodes.filter((n) => n.soon);
-  // 원자재마다 연결된 상장 종목 수
-  const users = (id: string) => {
-    const i = g.idx.get(id);
-    if (i === undefined) return 0;
-    const set = new Set<number>();
-    for (const e of g.edges) if (e.type !== 'sector' && (e.a === i || e.b === i)) set.add(e.a === i ? e.b : e.a);
-    return [...set].filter((k) => g.nodes[k].kind === 'stock' && !g.nodes[k].soon).length;
-  };
-  return (
-    <div className="cp-detail">
-      <h4>네트워크 한눈에</h4>
-      <p className="dim small">노드를 누르면 그 회사의 위·아래 공급망(2단계)이 밝게 보이고, 오른쪽에 거래 상대가 나옵니다.</p>
-      <h5>연결이 가장 많은 곳</h5>
-      <ul className="cp-list">
-        {hubs.map(([i, d]) => (
-          <li key={i}>
-            <button onClick={() => setSel(g.nodes[i].id)}>
-              <b>{g.nodes[i].kind === 'stock' ? g.nodes[i].id : g.nodes[i].label}</b> <span>{g.nodes[i].kind === 'stock' ? g.nodes[i].name : ''}</span>
-              <em className="mono">{d}</em>
-            </button>
-          </li>
-        ))}
-      </ul>
-      <h5>원자재</h5>
-      <ul className="cp-list">
-        {MATERIALS.map((m) => {
-          const mq = m.quoted ? commodityQuote(snap, m.quoted) : null;
-          return (
-          <li key={m.id}>
-            <button onClick={() => setSel(m.id)}>
-              <b>{m.name}</b> <span>{m.origin}</span>
-              {mq ? (
-                <i className={`mono ${tone(mq.chgPct)}`}>
-                  {price(mq.price)} {pp(mq.chgPct)}
-                </i>
-              ) : (
-                <em className="mono">종목 {users(m.id)}곳</em>
-              )}
-            </button>
-          </li>
-          );
-        })}
-      </ul>
-      {soon.length > 0 && (
-        <>
-          <h5>상장 예정</h5>
-          <ul className="cp-list">
-            {soon.map((n) => (
-              <li key={n.id}>
-                <button onClick={() => setSel(n.id)}>
-                  <b>{n.id}</b> <span>{n.name}</span>
-                  <em>{SECTORS[n.sector!]}</em>
-                </button>
-              </li>
-            ))}
-          </ul>
-        </>
-      )}
-    </div>
-  );
-}
-
-function Detail({ id, eng, setSel, open }: { id: string; eng: EngineView; setSel: (id: string | null) => void; open: (t: string) => void }) {
-  const snap = eng.snap!;
-  const g = graphOnce(snap.now);
-  const i = g.idx.get(id)!;
-  const n = g.nodes[i];
+/** 고른 곳의 기본 정보 */
+function Info({ node: n, snap, open }: { node: GNode; snap: Snapshot; open: (t: string) => void }) {
   const c = n.kind === 'stock' ? ALL_COMPANIES[ALL_INDEX[n.id]] : null;
   const ipo = n.soon ? snap.ipos.find((v) => v.ticker === n.id) : undefined;
   const qv = n.kind === 'stock' ? snap.quotes[TICKER_INDEX[n.id]] : null;
-  const mat = MATERIALS.find((m) => m.id === id);
-  const out = OUTSIDE.find((o) => o.id === id);
-  const matQ = mat?.quoted ? commodityQuote(snap, mat.quoted) : null;
+  const mat = MATERIALS.find((m) => m.id === n.id);
+  const out = OUTSIDE.find((o) => o.id === n.id);
+  const q = quoteOf(snap, n);
 
-  const rel = (pred: (e: GEdge) => boolean, other: (e: GEdge) => number) =>
-    g.edges.filter((e) => e.type !== 'sector' && pred(e)).map((e) => ({ e, o: g.nodes[other(e)] }));
-  const ups = rel((e) => FLOW.has(e.type) && e.b === i, (e) => e.a);
-  const downs = rel((e) => FLOW.has(e.type) && e.a === i, (e) => e.b);
-  const sides = rel((e) => !FLOW.has(e.type) && (e.a === i || e.b === i), (e) => (e.a === i ? e.b : e.a));
-
-  const List = ({ title, items }: { title: string; items: { e: GEdge; o: (typeof g.nodes)[number] }[] }) =>
-    items.length ? (
-      <>
-        <h5>
-          {title} <span className="dim">{items.length}</span>
-        </h5>
-        <ul className="cp-list rel">
-          {items
-            .sort((a, b) => b.e.w - a.e.w)
-            .map(({ e, o }, k) => {
-              const oq = o.kind === 'stock' ? snap.quotes[TICKER_INDEX[o.id]] : null;
-              return (
-                <li key={k}>
-                  <button onClick={() => setSel(o.id)}>
-                    <em className={`ty t-${e.type}`}>{CHAIN_KO[e.type as keyof typeof CHAIN_KO] ?? e.type}</em>
-                    <b>{o.kind === 'stock' ? o.id : o.label}</b>
-                    <span>{e.label}</span>
-                    {o.soon && <i className="dim">상장 예정</i>}
-                    {oq && <i className={`mono ${tone(oq.chgPct)}`}>{pp(oq.chgPct)}</i>}
-                    <u style={{ width: `${Math.round(e.w * 100)}%` }} aria-hidden />
-                  </button>
-                </li>
-              );
-            })}
-        </ul>
-      </>
-    ) : null;
+  const rows: [string, ReactNode][] = [];
+  if (q) rows.push(['가격', price(q.price)]);
+  if (qv) rows.push(['시가총액', big(qv.cap)]);
+  if (ipo) {
+    rows.push(['상장', `첫 거래 ${kstDay(ipo.stages.find((s) => s.stage === 'cross')!.time)}${ipo.stage ? ` · 지금 ${STAGE_INFO[ipo.stage].name} 단계` : ''}`]);
+    if (ipo.offer) rows.push(['공모가', `${price(ipo.offer)} NUD`]);
+    else if (ipo.range) rows.push(['공모가', `희망 범위 ${ipo.range[0]}~${ipo.range[1]} NUD`]);
+  }
+  if (c) {
+    rows.push(['업종', `${SECTORS[c.sector]}${c.sector2 ? ` · ${SECTORS[c.sector2]}` : ''}`]);
+    rows.push(['주력', TIERS[c.ticker]?.makes ?? c.role]);
+  }
+  rows.push(['단계', TIER_KO[n.tier]]);
+  if (c) rows.push(['원자재 의존', `비브라늄 ${c.vib} · 언옵테늄 ${c.uno} · 원유 ${oilLevel(c.ticker)}`]);
+  if (mat) rows.push(['산지', mat.origin], ['거래', mat.market]);
+  if (mat || out) rows.push(['설명', mat?.note ?? out?.note]);
 
   return (
-    <div className="cp-detail">
-      <h4>
-        <span>
-          <i className="dot" style={{ background: n.color }} /> {n.kind === 'stock' ? `${n.id} · ${n.name}` : n.name}
-        </span>
-        <button onClick={() => setSel(null)} aria-label="닫기">
-          ×
-        </button>
-      </h4>
-      <dl className="mono">
-        <dt>종류</dt>
-        <dd>{{ stock: n.soon ? '상장 예정 회사' : '상장 종목', material: '원자재', outside: '비상장 세력', sector: '업종' }[n.kind]}</dd>
-        {n.kind !== 'sector' && (
-          <>
-            <dt>단계</dt>
-            <dd>{TIER_KO[n.tier]}</dd>
-          </>
-        )}
-        {c && (
-          <>
-            <dt>업종</dt>
-            <dd>
-              {SECTORS[c.sector]}
-              {c.sector2 ? ` · ${SECTORS[c.sector2]}` : ''}
-            </dd>
-            <dt>주력</dt>
-            <dd>{TIERS[c.ticker]?.makes ?? c.role}</dd>
-            <dt>원자재</dt>
-            <dd>
-              비브라늄 {c.vib} · 언옵테늄 {c.uno} · 원유 {oilLevel(c.ticker)}
-            </dd>
-          </>
-        )}
-        {ipo && (
-          <>
-            <dt>상장</dt>
-            <dd>
-              첫 거래 {kstDay(ipo.stages.find((s) => s.stage === 'cross')!.time)}
-              {ipo.stage && <span className="dim"> · 지금 {STAGE_INFO[ipo.stage].name} 단계</span>}
-            </dd>
-          </>
-        )}
-        {ipo && (ipo.offer ?? ipo.range) && (
-          <>
-            <dt>공모가</dt>
-            <dd>{ipo.offer ? `${price(ipo.offer)} NUD` : `희망 범위 ${ipo.range![0]}~${ipo.range![1]} NUD`}</dd>
-          </>
-        )}
-        {qv && (
-          <>
-            <dt>가격</dt>
-            <dd>
-              {price(qv.price)} <span className={tone(qv.chgPct)}>{pp(qv.chgPct)}</span>
-            </dd>
-            <dt>시총</dt>
-            <dd>{big(qv.cap)}</dd>
-          </>
-        )}
-        {matQ && (
-          <>
-            <dt>시세</dt>
-            <dd>
-              {price(matQ.price)} <span className={tone(matQ.chgPct)}>{pp(matQ.chgPct)}</span>
-            </dd>
-          </>
-        )}
-        {(mat || out) && (
-          <>
-            <dt>설명</dt>
-            <dd>{mat?.note ?? out?.note}</dd>
-          </>
-        )}
-        {mat && (
-          <>
-            <dt>산지</dt>
-            <dd>{mat.origin}</dd>
-            <dt>거래</dt>
-            <dd>{mat.market}</dd>
-          </>
-        )}
+    <section className="cf-card cf-info">
+      <h2>기본 정보</h2>
+      <dl>
+        {rows.map(([k, v]) => (
+          <div key={k}>
+            <dt>{k}</dt>
+            <dd className="tnum">{v}</dd>
+          </div>
+        ))}
       </dl>
-      <List title={n.kind === 'material' ? '공급하는 곳' : '받는 곳 (상류 · 공급사)'} items={ups} />
-      <List title={n.kind === 'material' ? '쓰는 곳' : '주는 곳 (하류 · 고객)'} items={downs} />
-      <List title="경쟁·대체·위기 수요" items={sides} />
       {c && (
-        <button className="rg-open" onClick={() => open(c.ticker)}>
-          {n.soon ? `${listingOf(c.ticker)!.nick} 상장 정보 보기 →` : `${c.ticker} 종목 화면 열기 →`}
+        <button className="cf-open" onClick={() => open(c.ticker)}>
+          {n.soon ? `${listingOf(c.ticker)!.nick} 상장 정보 보기` : `${nick(n)} 종목 화면 보기`}
         </button>
       )}
       {mat?.quoted && (
-        <button className="rg-open" onClick={() => openCommodity(mat.quoted!)}>
-          {mat.name} 차트 보기 →
+        <button className="cf-open" onClick={() => openCommodity(mat.quoted!)}>
+          {mat.name} 차트 보기
         </button>
       )}
-    </div>
+    </section>
   );
 }

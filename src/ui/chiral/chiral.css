@@ -1,4 +1,4 @@
-/* Chiral Network: 메인 미리보기와 탭 화면. 카이랄 가닥 느낌의 청록·금색 포인트 */
+/* Chiral Network: 메인 미리보기 (탭 화면은 focus.css). 카이랄 가닥 느낌의 청록·금색 포인트 */
 .cg {
   position: relative;
 }
@@ -8,55 +8,13 @@
   display: block;
   user-select: none;
 }
-/* 탭 화면 그래프는 칸을 꽉 채운다. 그래프가 칸보다 작으면 끌거나 확대할 때 아래쪽이 배경에 가린 것처럼 잘린다 */
-.cg-full {
-  flex: 1;
-  min-height: 0;
-}
-.cg-full .cg-svg {
-  touch-action: none;
-  cursor: grab;
-  height: 100%;
-}
-.cg-full .cg-svg:active {
-  cursor: grabbing;
-}
 .cg-preview .cg-svg {
   max-height: 420px;
   pointer-events: none;
 }
-.cg-zoom {
-  position: absolute;
-  top: 6px;
-  left: 8px;
-  z-index: 2;
-  pointer-events: none;
-  font-size: 10px;
-  color: #74747e;
-}
-.cg-zbtn {
-  position: absolute;
-  right: 8px;
-  top: 8px;
-  z-index: 2;
-  display: flex;
-  flex-direction: column;
-  gap: 4px;
-}
-.cg-zbtn button {
-  width: 30px;
-  height: 30px;
-  border-radius: 6px;
-  border: 1px solid #3a3a45;
-  background: rgba(23, 18, 31, 0.9);
-  color: #e4e4e7;
-  font-size: 16px;
-  line-height: 1;
-}
 .cg-e {
   fill: none;
   stroke: rgba(127, 216, 200, 0.2);
-  transition: opacity 0.2s;
 }
 .cg-e.t-sector {
   stroke: rgba(155, 123, 255, 0.16);
@@ -88,44 +46,10 @@
   stroke: rgba(196, 107, 255, 0.3);
   stroke-dasharray: 1 3;
 }
-.cg-e.on {
-  stroke-opacity: 1;
-  filter: drop-shadow(0 0 3px rgba(127, 216, 200, 0.55));
-}
-.cg-e.on.t-supplier,
-.cg-e.on.t-jv {
-  stroke: #7fd8c8;
-}
-.cg-e.on.t-raw {
-  stroke: #f5c451;
-}
-.cg-e.on.t-logistics {
-  stroke: #5bd0ff;
-}
-.cg-e.on.t-credit {
-  stroke: #3ddc97;
-}
-.cg-e.on.t-gov,
-.cg-e.on.t-customer {
-  stroke: #e6dcff;
-}
-.cg-e.on.t-competition,
-.cg-e.on.t-substitution {
-  stroke: #f04452;
-}
-.cg-e.on.t-risk_demand {
-  stroke: #c46bff;
-}
-.cg-e.dim {
-  opacity: 0.12;
-}
 /* 공급 방향으로 흐르는 점선 (카이랄 신호) */
 .cg-e.flow {
   stroke-dasharray: 6 5;
-  animation: cg-flow 1.6s linear infinite;
-}
-.cg-preview .cg-e.flow {
-  animation-duration: 3.2s;
+  animation: cg-flow 3.2s linear infinite;
 }
 @keyframes cg-flow {
   to {
@@ -137,19 +61,6 @@
     animation: none;
   }
 }
-.cg-arrowhead {
-  fill: #e6dcff;
-}
-.cg-n {
-  cursor: pointer;
-  transition: opacity 0.2s;
-}
-.cg-preview .cg-n {
-  cursor: default;
-}
-.cg-n.dim {
-  opacity: 0.22;
-}
 .cg-halo.up {
   fill: rgba(240, 68, 82, 0.24);
 }
@@ -160,11 +71,6 @@
   fill: #202027;
   stroke-width: 2;
   stroke-dasharray: 3 2.5;
-}
-.cg-ring {
-  fill: none;
-  stroke: #f2f2f4;
-  stroke-width: 1.6;
 }
 .cg-l {
   text-anchor: middle;
@@ -184,18 +90,6 @@
   fill: #7fd8c8;
   font-family: var(--sans);
   font-size: 10px;
-}
-.cg-l.l-sector {
-  fill: #b9a8ff;
-  font-family: var(--sans);
-  font-size: 11px;
-}
-.cg-tier {
-  text-anchor: middle;
-  font-family: var(--mono);
-  font-size: 11px;
-  letter-spacing: 0.08em;
-  fill: #74747e;
 }
 
 /* 메인 미리보기: 옆 칸에 맞춰 칸이 길어져도 그래프는 가운데에 */
@@ -250,348 +144,4 @@
 }
 .cg-stats b {
   color: #f2f2f4;
-}
-
-/* 탭 화면 */
-.chiral-page .cp-board {
-  padding: 12px;
-}
-.cp-bar {
-  display: flex;
-  gap: 10px;
-  align-items: center;
-  flex-wrap: wrap;
-}
-.cp-seg {
-  display: inline-flex;
-  border: 1px solid #3a3a45;
-  border-radius: 8px;
-  overflow: hidden;
-}
-.cp-seg button {
-  padding: 6px 12px;
-  border: 0;
-  background: transparent;
-  color: #9e9ea8;
-  font-size: 13px;
-}
-.cp-seg button.on {
-  background: rgba(127, 216, 200, 0.16);
-  color: #e9fffa;
-  font-weight: 600;
-}
-.cp-search {
-  position: relative;
-  flex: 1;
-  min-width: 180px;
-  max-width: 340px;
-}
-.cp-search input {
-  width: 100%;
-  padding: 7px 10px;
-  border-radius: 8px;
-  border: 1px solid #3a3a45;
-  background: #26262e;
-  color: #e4e4e7;
-  font-size: 13px;
-}
-.cp-search ul {
-  position: absolute;
-  z-index: 5;
-  top: 100%;
-  left: 0;
-  right: 0;
-  margin: 4px 0 0;
-  padding: 4px;
-  list-style: none;
-  background: #26262e;
-  border: 1px solid #3a3a45;
-  border-radius: 8px;
-}
-.cp-search li button {
-  width: 100%;
-  text-align: left;
-  padding: 6px 8px;
-  border: 0;
-  background: none;
-  color: #e4e4e7;
-  border-radius: 6px;
-}
-.cp-search li button:hover {
-  background: rgba(127, 216, 200, 0.12);
-}
-.cp-lab {
-  font-size: 12px;
-  color: #9e9ea8;
-  display: flex;
-  gap: 4px;
-  align-items: center;
-}
-.cp-chips {
-  display: flex;
-  gap: 6px;
-  flex-wrap: wrap;
-  margin-top: 8px;
-}
-.cp-chips .chip {
-  display: inline-flex;
-  align-items: center;
-  gap: 5px;
-  padding: 3px 9px;
-  border-radius: 12px;
-  border: 1px solid #3a3a45;
-  background: #26262e;
-  color: #e4e4e7;
-  font-size: 12px;
-}
-.cp-chips .chip.off {
-  opacity: 0.4;
-  text-decoration: line-through;
-}
-.cp-chips .chip i {
-  width: 8px;
-  height: 8px;
-  border-radius: 50%;
-  background: #7fd8c8;
-}
-.cp-chips .chip.t-raw i {
-  background: #f5c451;
-}
-.cp-chips .chip.t-logistics i {
-  background: #5bd0ff;
-}
-.cp-chips .chip.t-credit i {
-  background: #3ddc97;
-}
-.cp-chips .chip.t-gov i {
-  background: #e6dcff;
-}
-.cp-chips .chip.t-rival i {
-  background: #f04452;
-}
-.cp-chips .chip.t-risk i {
-  background: #c46bff;
-}
-.cp-chips .chip.t-sector i {
-  background: #9b7bff;
-}
-.cp-main {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) 320px;
-  gap: 12px;
-  margin-top: 10px;
-}
-.cp-graph {
-  position: relative;
-  display: flex;
-  flex-direction: column;
-  height: max(480px, calc(100vh - 230px));
-  border: 1px solid #2c2c35;
-  border-radius: 8px;
-  background: #0d0a13;
-  overflow: hidden;
-}
-.cp-legend {
-  /* 그래프 위에 겹치지 않게 아래에 따로 둔다 */
-  padding: 8px 12px;
-  border-top: 1px solid #2c2c35;
-  display: flex;
-  gap: 4px 12px;
-  flex-wrap: wrap;
-  font-size: 10px;
-  color: #9e9ea8;
-  pointer-events: none;
-}
-.cp-legend i {
-  display: inline-block;
-  width: 9px;
-  height: 9px;
-  margin-right: 4px;
-  vertical-align: -1px;
-}
-.cp-legend .lg-stock {
-  border-radius: 50%;
-  background: #3182f6;
-}
-.cp-legend .lg-soon {
-  border: 1.5px dashed #3182f6;
-  border-radius: 50%;
-}
-.cp-legend .lg-mat {
-  background: #f5c451;
-  clip-path: polygon(50% 0, 100% 25%, 100% 75%, 50% 100%, 0 75%, 0 25%);
-}
-.cp-legend .lg-out {
-  border: 2px solid #7fd8c8;
-  transform: rotate(45deg) scale(0.8);
-}
-.cp-legend .lg-flow {
-  width: 16px;
-  height: 0;
-  border-top: 2px dashed #7fd8c8;
-}
-.cp-side {
-  min-width: 0;
-}
-.cp-detail {
-  border: 1px solid #2c2c35;
-  border-radius: 8px;
-  background: #202027;
-  padding: 12px;
-  max-height: max(480px, calc(100vh - 230px));
-  overflow: auto;
-}
-.cp-detail h4 {
-  display: flex;
-  justify-content: space-between;
-  align-items: center;
-  gap: 8px;
-  margin: 0 0 8px;
-  font-size: 14px;
-  color: #f2f2f4;
-}
-.cp-detail h4 button {
-  background: none;
-  border: 0;
-  color: #9e9ea8;
-  font-size: 18px;
-}
-.cp-detail h5 {
-  margin: 14px 0 6px;
-  font-size: 12px;
-  color: #9e9ea8;
-}
-.cp-detail dl {
-  display: grid;
-  grid-template-columns: 52px 1fr;
-  gap: 4px 8px;
-  margin: 0;
-  font-size: 12px;
-}
-.cp-detail dt {
-  color: #9e9ea8;
-}
-.cp-detail dd {
-  margin: 0;
-  color: #f2f2f4;
-  overflow-wrap: anywhere;
-}
-.cp-detail .dot {
-  display: inline-block;
-  width: 9px;
-  height: 9px;
-  border-radius: 50%;
-  margin-right: 4px;
-}
-.cp-list {
-  list-style: none;
-  margin: 0;
-  padding: 0;
-  display: flex;
-  flex-direction: column;
-  gap: 3px;
-}
-.cp-list button {
-  position: relative;
-  width: 100%;
-  display: flex;
-  align-items: baseline;
-  gap: 6px;
-  padding: 6px 8px;
-  border: 1px solid #2c2c35;
-  border-radius: 6px;
-  background: #26262e;
-  color: #e4e4e7;
-  text-align: left;
-  font-size: 12px;
-  overflow: hidden;
-}
-.cp-list button:hover {
-  border-color: #3a3a45;
-}
-.cp-list b {
-  font-family: var(--mono);
-  color: #f2f2f4;
-  white-space: nowrap;
-}
-.cp-list span {
-  flex: 1;
-  color: #9e9ea8;
-  min-width: 0;
-}
-.cp-list em {
-  font-style: normal;
-  color: #7fd8c8;
-}
-.cp-list .ty {
-  font-size: 10.5px;
-  padding: 0 5px;
-  border-radius: 4px;
-  background: rgba(127, 216, 200, 0.12);
-  white-space: nowrap;
-}
-.cp-list .ty.t-raw {
-  color: #f5c451;
-  background: rgba(245, 196, 81, 0.12);
-}
-.cp-list .ty.t-logistics {
-  color: #5bd0ff;
-}
-.cp-list .ty.t-credit {
-  color: #3ddc97;
-}
-.cp-list .ty.t-competition,
-.cp-list .ty.t-substitution {
-  color: #f04452;
-  background: rgba(240, 68, 82, 0.12);
-}
-.cp-list .ty.t-risk_demand {
-  color: #c46bff;
-}
-.cp-list .ty.t-gov,
-.cp-list .ty.t-customer {
-  color: #e6dcff;
-}
-.cp-list i {
-  font-style: normal;
-  font-size: 11px;
-}
-.cp-list i.up {
-  color: #f04452;
-}
-.cp-list i.down {
-  color: #3182f6;
-}
-.cp-list u {
-  position: absolute;
-  left: 0;
-  bottom: 0;
-  height: 2px;
-  background: rgba(127, 216, 200, 0.45);
-  text-decoration: none;
-}
-
-@media (max-width: 900px) {
-  .cp-main {
-    grid-template-columns: 1fr;
-  }
-  .cp-graph {
-    height: auto;
-  }
-  .cg-full {
-    flex: none;
-    height: max(320px, 64vh);
-  }
-  .cp-chips {
-    flex-wrap: nowrap;
-    overflow-x: auto;
-    scrollbar-width: none;
-    padding-bottom: 2px;
-  }
-  .cp-chips .chip {
-    flex: none;
-  }
-  .cp-detail {
-    max-height: none;
-  }
 }
