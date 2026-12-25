@@ -668,7 +668,10 @@ function stepCommodity(
   const wasOpen = isCommodityOpen(t0 - BAR_MS);
   if (!open) {
     c.x += dx;
-    if (wasOpen) c.prevClose = c.display;
+    if (wasOpen) {
+      c.priorClose = c.prevClose;
+      c.prevClose = c.display;
+    }
     return;
   }
   const dt = 1 / COMMODITY_BARS_PER_YEAR;

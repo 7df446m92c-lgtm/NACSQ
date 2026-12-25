@@ -106,6 +106,7 @@ export function Heatmap({ eng, open }: { eng: EngineView; open: (t: string) => v
     return () => ro.disconnect();
   }, []);
 
+  const when = snap.session === 'closed' ? '마지막 거래일' : '오늘';
   const val = (q: Quote) => Math.max(1, size === 'cap' ? q.cap : q.value);
   const layout = useMemo(() => {
     const groups = SECTOR_LIST.map((sc) => ({ sc, qs: snap.quotes.filter((q) => sectorOf(q.ticker) === sc) })).filter((g) => g.qs.length);
@@ -145,7 +146,7 @@ export function Heatmap({ eng, open }: { eng: EngineView; open: (t: string) => v
   return (
     <div className="hud page">
       <div className="hud-bg" aria-hidden />
-      <PageTop page="map" title="히트맵" sub={`넓이 = ${size === 'cap' ? '시가총액' : '거래대금'} · 색 = 오늘 등락률 (빨강 상승, 파랑 하락)`} />
+      <PageTop page="map" title="히트맵" sub={`넓이 = ${size === 'cap' ? '시가총액' : '거래대금'} · 색 = ${when} 등락률 (빨강 상승, 파랑 하락)`} />
       <div className="map-grid">
         <section className="hud-panel map-panel">
           <div className="map-tools">
@@ -157,7 +158,7 @@ export function Heatmap({ eng, open }: { eng: EngineView; open: (t: string) => v
                 거래대금
               </button>
             </div>
-            <div className="hm-scale mono" aria-label="색 기준: 오늘 등락률">
+            <div className="hm-scale mono" aria-label={`색 기준: ${when} 등락률`}>
               <span>-3%</span>
               <i style={{ background: `linear-gradient(90deg, ${[-3, -2, -1, 0, 1, 2, 3].map((v) => colorOf(v, light)).join(', ')})` }} />
               <span>+3%</span>

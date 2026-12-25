@@ -99,7 +99,7 @@ export function Ranking({ eng, open }: { eng: EngineView; open: (t: string) => v
   return (
     <div className="hud page">
       <div className="hud-bg" aria-hidden />
-      <PageTop page="rank" title="실시간 순위" sub={`${snap.sessionLabel} · ${RANK_TABS.find((t) => t.k === key)!.hint}`} />
+      <PageTop page="rank" title="실시간 순위" sub={`${snap.sessionLabel} · ${(snap.session === 'closed' ? RANK_TABS.find((t) => t.k === key)!.hint.replace('오늘', '마지막 거래일') : RANK_TABS.find((t) => t.k === key)!.hint)}`} />
       <section className="hud-panel rk-list">
         <RankTabs value={key} set={setKey} />
         <RankList quotes={snap.quotes} rankKey={key} open={open} />

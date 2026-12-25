@@ -20,6 +20,7 @@ import {
   etToUtc,
   etWall,
   isTradingDay,
+  isCommodityOpen,
   nextOpen,
   parseYmd,
   REG_OPEN_MIN,
@@ -715,6 +716,60 @@ export class Engine {
     return c && c.ticks && k >= 0 ? c.ticks[i][k] : this.state.stocks[i].display;
   }
 
+  /**
+   * 마지막 거래일이 끝났고 다음 거래일은 아직 시작하지 않았나 (마감 뒤·주말·휴장일).
+   * 이때 state의 prevClose는 이미 마지막 종가로 넘어가 있어서, 그대로 견주면 등락이 모두 0%가 된다.
+   */
+  private dayDone(): boolean {
+    const last = this.daily.index[this.daily.index.length - 1]?.day ?? this.meta.lastHistDay;
+    return this.state.tradingDay === null || this.state.tradingDay === last;
+  }
+
+  /** 마지막 거래일의 바로 전 거래일 종가. 상장 첫날뿐인 종목은 공모가 */
+  private closeBeforeLast(i: number | 'INDEX'): number {
+    const live = i === 'INDEX' ? this.daily.index : (this.daily.stocks[i] ?? []);
+    if (live.length >= 2) return live[live.length - 2].c;
+    const offer = i === 'INDEX' ? undefined : this.state.ipo?.[COMPANIES[i].ticker]?.offer;
+    if (offer !== undefined) return offer;
+    const h = i === 'INDEX' ? this.history.index.close : this.history.stocks[i].close;
+    return h[h.length - 2 + live.length];
+  }
+
+  /** 등락의 기준가. 거래일 중에는 전일 종가, 장이 쉬는 동안에는 마지막 거래일의 등락이 남도록 그 전 거래일 종가 */
+  private refClose(i: number | 'INDEX'): number {
+    if (this.dayDone()) return this.closeBeforeLast(i);
+    return i === 'INDEX' ? this.state.index.prevClose : this.state.stocks[i].prevClose;
+  }
+
+  /** 현물 원자재 시세. 거래가 쉬는 동안에는 마지막 거래 시간의 등락을 보여 준다 */
+  private spotQuote(key: 'vib' | 'uno', now: number): { price: number; chgPct: number } {
+    const c = this.state[key];
+    let ref = c.prevClose;
+    // 쉬기 시작한 바가 지나야 prevClose가 마지막 종가로 바뀐다
+    if (!isCommodityOpen(barStart(barOf(now)))) {
+      const et = etWall(now);
+      const back = et.dow === 6 ? 1 : et.dow === 0 ? 2 : 0;
+      const last = ymdKey(addDays({ y: et.y, m: et.m, d: et.d }, -back));
+      // priorClose가 없는 예전 저장은 일별 기록으로 대신한다
+      ref = c.priorClose ?? this.daily[key].filter(([d]) => d < last).pop()?.[1] ?? ref;
+    }
+    return { price: c.display, chgPct: ref > 0 ? (c.display / ref - 1) * 100 : 0 };
+  }
+
+  /** 선물 등락의 기준 정산가. 정산 뒤 다시 열릴 때(뉴욕 18:00, 금요일이면 일요일)까지는 그 전 정산가와 견준다 */
+  private futRef(key: FutKey, now: number): number {
+    const f = this.state.futures!;
+    const days = this.daily.fut ?? [];
+    const j = FUT_KEYS.indexOf(key);
+    const last = parseYmd(days[days.length - 1]?.[0] ?? this.meta.lastHistDay);
+    let open = etToUtc(last, 18 * 60);
+    for (let k = 1; k < 4 && !isCommodityOpen(open); k++) open = etToUtc(addDays(last, k), 18 * 60);
+    if (now >= open) return f.prev[key];
+    if (days.length >= 2) return days[days.length - 2][1][j];
+    const h = this.futHist()![key];
+    return h[h.length - 2 + days.length] || f.prev[key];
+  }
+
   snapshot(now: number, drain = false): Snapshot {
     setListedCount(this.state.stocks.length);
     const c = this.current;
@@ -746,7 +801,7 @@ export class Engine {
         if (c.dayVolStart[i] === 0) open = c.ticks[i][0];
       }
       const [bid, ask] = bidAsk(this.ctx, i, price, session === 'closed' ? 'regular' : session);
-      const prev = s.prevClose;
+      const prev = this.refClose(i);
       return {
         ticker: co.ticker,
         price,
@@ -769,7 +824,7 @@ export class Engine {
       };
     });
     const level = c && c.indexTicks && k >= 0 ? c.indexTicks[k] : this.state.index.level;
-    const ip = this.state.index.prevClose;
+    const ip = this.refClose('INDEX');
     let ih = this.state.index.dayHigh;
     let il = this.state.index.dayLow;
     if (c && c.indexTicks && k >= 0) {
@@ -790,8 +845,8 @@ export class Engine {
       sessionEnd: session === 'closed' ? nextOpen(now) : si.end,
       quotes,
       index: { name: INDEX_NAME, level, prev: ip, chg: level - ip, chgPct: ip > 0 ? (level / ip - 1) * 100 : 0, high: ih, low: il },
-      vib: { price: this.state.vib.display, chgPct: (this.state.vib.display / this.state.vib.prevClose - 1) * 100 },
-      uno: { price: this.state.uno.display, chgPct: (this.state.uno.display / this.state.uno.prevClose - 1) * 100 },
+      vib: this.spotQuote('vib', now),
+      uno: this.spotQuote('uno', now),
       fut: this.futBoard(now, level, session),
       pandora: { stage: this.state.pandora.stage, since: this.state.pandora.stageStart },
       regimeLabel: REGIMES[this.state.regime.kind].label,
@@ -970,7 +1025,7 @@ export class Engine {
     const open = this.current?.futOpen ?? false;
     const list: FutQuote[] = FUT_KEYS.map((k) => {
       const d = FUT_DEFS[k];
-      const prev = f.prev[k] || live[k];
+      const prev = this.futRef(k, now) || live[k];
       const y = isYield(k);
       return {
         key: k,
@@ -1010,12 +1065,14 @@ export class Engine {
     const j = FUT_KEYS.indexOf(key);
     const live = this.futLive(now, this.snapshotIndexLevel(now))![key];
     if (range === '1d' || range === '1w') {
-      const span = range === '1d' ? DAY : 7 * DAY;
+      const rows = this.bars5.fut ?? [];
+      // 1일: 거래가 쉬는 동안에는 마지막으로 거래된 하루를 보여 준다
+      const from = range === '1d' ? Math.min(now, (rows[rows.length - 1]?.[0] ?? now) + BAR_MS) - DAY : now - 7 * DAY;
       const out: ChartBar[] = [];
-      for (const [t, vals] of this.bars5.fut ?? []) if (t >= now - span) out.push(bar(t / 1000, vals[j]));
+      for (const [t, vals] of rows) if (t >= from) out.push(bar(t / 1000, vals[j]));
       if (this.current && (this.current.futOpen || this.current.stocksOpen)) out.push(bar(this.current.start / 1000, live));
       const bars = range === '1w' ? aggregateMinutes(out, 30) : out;
-      return { ...empty, bars, prevClose: f.prev[key] ?? null };
+      return { ...empty, bars, prevClose: this.futRef(key, now) ?? null };
     }
     const h = this.history;
     const hist = this.futHist()!;
