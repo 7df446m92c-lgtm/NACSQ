@@ -1,163 +1,156 @@
-/* 엔진 시작 화면. 터미널 색(term.css)과 같은 값을 직접 쓴다 (로딩 때는 아직 터미널 CSS 변수 범위 밖일 수 있어서) */
+/* 엔진 시작 화면. 로딩 때는 다른 화면의 CSS 변수 범위 밖이라 색을 직접 쓴다 */
 .ld {
   --ld-bg: #17171c;
-  --ld-panel: #202027;
-  --ld-edge: #2c2c35;
-  --ld-edge-hi: #3a3a45;
-  --ld-text: #e4e4e7;
-  --ld-muted: #9e9ea8;
-  --ld-orange: #3182f6;
-  --ld-blue: #3182f6;
-  --ld-purple: #9b7bff;
+  --ld-text: #f2f2f5;
+  --ld-muted: #a6a6b0;
+  --ld-track: #33333d;
   position: fixed;
   inset: 0;
-  display: grid;
-  place-items: center;
-  background: radial-gradient(700px 400px at 50% 40%, rgba(155, 123, 255, 0.1), transparent 70%), var(--ld-bg);
+  background: var(--ld-bg);
   color: var(--ld-text);
-  padding: 16px;
 }
-.ld .mono {
-  font-family: 'JetBrains Mono', 'SFMono-Regular', ui-monospace, Menlo, Consolas, monospace;
+:root[data-theme='light'] .ld {
+  --ld-bg: #ffffff;
+  --ld-text: #191f28;
+  --ld-muted: #5b6673;
+  --ld-track: #e5e8eb;
 }
-.ld-grid {
+.ld-brand {
   position: absolute;
-  inset: 0;
-  background-image: linear-gradient(var(--ld-edge) 1px, transparent 1px), linear-gradient(90deg, var(--ld-edge) 1px, transparent 1px);
-  background-size: 48px 48px;
-  opacity: 0.35;
-  mask-image: radial-gradient(circle at 50% 45%, #000 0%, transparent 65%);
-}
-.ld-panel {
-  position: relative;
-  width: min(420px, 100%);
-  border: 1px solid var(--ld-edge-hi);
-  border-radius: 10px;
-  background: var(--ld-panel);
-  padding: 18px 20px 16px;
-  box-shadow: 0 20px 60px rgba(0, 0, 0, 0.45);
-}
-.ld-head {
+  inset: 0 0 12%;
   display: flex;
+  flex-direction: column;
   align-items: center;
-  gap: 12px;
+  justify-content: center;
+  gap: 22px;
 }
 .ld-logo {
   display: block;
-  flex: none;
-  width: 40px;
-  height: 40px;
+  overflow: visible;
 }
-.ld-head b {
-  display: block;
-  font-size: 17px;
-  letter-spacing: 0.28em;
+.ld-brand b {
+  font-size: 34px;
+  line-height: 1.2;
+  font-weight: 800;
+  letter-spacing: -0.03em;
 }
-.ld-head small {
-  display: block;
-  font-size: 8.5px;
-  letter-spacing: 0.08em;
-  color: var(--ld-muted);
-}
-.ld-tag {
-  margin-left: auto;
-  font-size: 10px;
-  letter-spacing: 0.2em;
-  color: var(--ld-orange);
-  border: 1px solid var(--ld-edge-hi);
-  border-radius: 4px;
-  padding: 2px 6px;
-  animation: ld-blink 1.4s steps(2) infinite;
-}
-@keyframes ld-blink {
-  50% {
-    opacity: 0.35;
-  }
-}
-.ld-wave {
-  display: block;
-  width: 100%;
-  height: 44px;
-  margin: 14px 0 6px;
-  border-top: 1px dashed var(--ld-edge);
-  border-bottom: 1px dashed var(--ld-edge);
-}
-.ld-wave path {
-  fill: none;
-  stroke: var(--ld-purple);
-  stroke-width: 1.5;
-}
-.ld-steps {
-  list-style: none;
-  margin: 10px 0 12px;
-  padding: 0;
-  font-size: 12.5px;
-}
-.ld-steps li {
+.ld-foot {
+  position: absolute;
+  left: 24px;
+  right: 24px;
+  bottom: calc(env(safe-area-inset-bottom, 0px) + 56px);
   display: flex;
-  gap: 10px;
-  padding: 4px 0;
+  flex-direction: column;
+  align-items: center;
+  gap: 16px;
+  text-align: center;
+}
+.ld-foot p {
+  margin: 0;
+  font-size: 15px;
+  font-weight: 500;
   color: var(--ld-muted);
-}
-.ld-steps li i {
-  width: 12px;
-  font-style: normal;
-}
-.ld-steps li.done {
-  color: var(--ld-text);
-}
-.ld-steps li.done i {
-  color: var(--ld-blue);
-}
-.ld-steps li.on {
-  color: var(--ld-text);
-}
-.ld-steps li.on i {
-  color: var(--ld-orange);
-}
-.ld-steps em {
-  margin-left: auto;
-  font-style: normal;
-  color: var(--ld-orange);
+  font-variant-numeric: tabular-nums;
 }
 .ld-bar {
-  height: 3px;
-  background: var(--ld-edge);
-  border-radius: 2px;
+  width: 132px;
+  height: 4px;
+  border-radius: 4px;
+  background: var(--ld-track);
   overflow: hidden;
 }
 .ld-bar i {
   display: block;
   height: 100%;
-  background: linear-gradient(90deg, var(--ld-purple), var(--ld-orange));
+  border-radius: 4px;
+  background: #3182f6;
   transition: width 0.3s;
 }
-.ld-note {
-  margin: 10px 0 0;
-  font-size: 12px;
+/* 실패했을 때는 오류 내용이 길 수 있어 위에서 아래로 쌓고 스크롤한다 */
+.ld-fail {
+  overflow: auto;
+  padding: 18vh 0 40px;
+}
+.ld-fail .ld-brand,
+.ld-fail .ld-foot {
+  position: static;
+}
+.ld-fail .ld-foot {
+  margin: 48px 24px 0;
+}
+.ld-foot .ld-err-t {
+  font-size: 17px;
+  font-weight: 700;
+  color: var(--ld-text);
+}
+.ld-foot button {
+  border: 0;
+  border-radius: 14px;
+  padding: 14px 28px;
+  background: #3182f6;
+  color: #ffffff;
+  font: inherit;
+  font-size: 16px;
+  font-weight: 700;
+  cursor: pointer;
+}
+.ld-foot details {
+  max-width: 100%;
+  font-size: 14px;
   color: var(--ld-muted);
 }
-.ld-note.err-t {
-  color: #f04452;
+.ld-foot summary {
+  padding: 10px;
+  cursor: pointer;
 }
-.ld-err {
-  max-height: 40vh;
-  overflow: auto;
+.ld-foot pre {
+  max-width: 640px;
   white-space: pre-wrap;
-  font-size: 11px;
-  color: #f04452;
+  overflow-wrap: anywhere;
+  text-align: left;
+  font-size: 12px;
 }
-:root[data-theme='light'] .ld {
-  --ld-bg: #f2f1f5;
-  --ld-panel: #ffffff;
-  --ld-edge: #e3e0ea;
-  --ld-edge-hi: #d3cee0;
-  --ld-text: #1d1726;
-  --ld-muted: #6d6680;
-  --ld-orange: #d8601a;
-  --ld-blue: #2f6ae0;
-  --ld-purple: #6b4fd8;
+@media (prefers-reduced-motion: no-preference) {
+  .ld-logo path {
+    transform-box: fill-box;
+    transform-origin: center;
+  }
+  .ld-logo .nq-bid {
+    animation: ld-rise 0.9s cubic-bezier(0.3, 1.3, 0.5, 1) backwards;
+  }
+  .ld-logo .nq-ask {
+    animation: ld-fall 0.9s cubic-bezier(0.3, 1.3, 0.5, 1) backwards;
+  }
+  .ld-logo .nq-meet {
+    animation: ld-fade 0.3s 0.55s backwards;
+  }
+  .ld-brand b {
+    animation: ld-up 0.6s 0.35s cubic-bezier(0.2, 0.8, 0.2, 1) backwards;
+  }
+  .ld-foot {
+    animation: ld-fade 0.5s 0.5s backwards;
+  }
 }
-:root[data-theme='light'] .ld-panel {
-  box-shadow: 0 20px 60px rgba(40, 20, 80, 0.12);
+@keyframes ld-rise {
+  from {
+    opacity: 0;
+    transform: translateY(80%);
+  }
+}
+@keyframes ld-fall {
+  from {
+    opacity: 0;
+    transform: translateY(-80%);
+  }
+}
+@keyframes ld-up {
+  from {
+    opacity: 0;
+    transform: translateY(40%);
+  }
+}
+@keyframes ld-fade {
+  from {
+    opacity: 0;
+  }
 }
