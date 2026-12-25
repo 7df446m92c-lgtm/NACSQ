@@ -1,21 +1,24 @@
-// NACSQ 로고: 시세를 말해 주는 파란 말풍선이자 알파벳 Q. 안의 두 막대는 높이가 다른 매수·매도 호가다.
-// 배경 타일 없이 밝은 화면과 어두운 화면에 그대로 올린다. 모양을 바꾸면 public/의 icon.svg, apple-touch-icon.png(180px)와 desktop/build/icon.png(512px)도 함께 바꾼다.
+// NACSQ 로고: 사려는 쪽(파랑)과 팔려는 쪽(빨강)이 만나 거래가 이루어지는 자리. 겹친 곳은 남색이다.
+// 배경 타일 없이 밝은 화면과 어두운 화면에 그대로 올린다. 빨강·파랑은 로고 색이라 등락 색 설정을 따르지 않는다.
+// 모양을 바꾸면 public/의 icon.svg, apple-touch-icon.png(180px)와 desktop/build/icon.png(512px)도 함께 바꾼다.
 import { useId } from 'react';
 
+const BID = 'M5 27C5 14.3 14.3 5 27 5h6a5 5 0 0 1 5 5v28a16.5 16.5 0 0 1-33 0Z';
+const ASK = 'M59 37c0 12.7-9.3 22-22 22h-6a5 5 0 0 1-5-5V26a16.5 16.5 0 0 1 33 0Z';
+
 export function NacsqMark({ size = 32, className }: { size?: number; className?: string }) {
-  const g = useId();
+  const clip = useId();
   return (
     <svg className={className} width={size} height={size} viewBox="0 0 64 64" role="img" aria-label="NACSQ">
       <defs>
-        <linearGradient id={g} x1=".1" y1="0" x2=".6" y2="1">
-          <stop stopColor="#4a9bff" />
-          <stop offset="1" stopColor="#1f6cf0" />
-        </linearGradient>
+        <clipPath id={clip}>
+          <path d={BID} />
+        </clipPath>
       </defs>
-      <g className="nq-body">
-        <path d="M31 5C16.1 5 4 16.9 4 31.5S16.1 58 31 58h23.5c3.8 0 5.7-4.5 3.1-7.2L54 47c2.6-4.3 4-9.7 4-15.5C58 16.9 45.9 5 31 5Z" fill={`url(#${g})`} />
-        <rect className="nq-bid" x="20" y="25" width="8.5" height="19" rx="4.25" fill="#fff" />
-        <rect className="nq-ask" x="34" y="18" width="8.5" height="19" rx="4.25" fill="#fff" />
+      <path className="nq-bid" d={BID} fill="#3182f6" />
+      <path className="nq-ask" d={ASK} fill="#ff5b5b" />
+      <g className="nq-meet" clipPath={`url(#${clip})`}>
+        <path d={ASK} fill="#23307a" />
       </g>
     </svg>
   );
