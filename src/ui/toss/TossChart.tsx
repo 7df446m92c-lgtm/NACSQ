@@ -110,7 +110,8 @@ export function TossChart({ ticker, request, live, now, session, range, setRange
         setLoading(false);
       });
     void load();
-    const id = setInterval(load, range === 'pre' || range === '1d' || range === '1w' ? 15_000 : 120_000);
+    // 모든 기간을 같은 간격으로 새로 받아야 장중에 새로 찍은 고점이 기간마다 어긋나지 않는다
+    const id = setInterval(load, 15_000);
     return () => {
       alive = false;
       clearInterval(id);
@@ -143,14 +144,13 @@ export function TossChart({ ticker, request, live, now, session, range, setRange
     let hiI = 0;
     let loI = 0;
     bars.forEach((b, i) => {
-      const h = kind === 'line' ? b.close : b.high;
-      const l = kind === 'line' ? b.close : b.low;
-      if (h > hi) {
-        hi = h;
+      // 선 차트도 최고·최저는 봉의 고가·저가로 센다. 종가로 세면 캔들과, 또 기간(일·주·월봉)마다 값이 달라진다
+      if (b.high > hi) {
+        hi = b.high;
         hiI = i;
       }
-      if (l < lo) {
-        lo = l;
+      if (b.low < lo) {
+        lo = b.low;
         loI = i;
       }
     });
@@ -283,8 +283,8 @@ export function TossChart({ ticker, request, live, now, session, range, setRange
             {/* 최고·최저 */}
             {!hb && (
               <>
-                <Extreme x={geo.x(geo.hiI)} y={geo.y(geo.hi)} w={w} label={`최고 ${price(geo.hi)}`} above />
-                <Extreme x={geo.x(geo.loI)} y={geo.y(geo.lo)} w={w} label={`최저 ${price(geo.lo)}`} />
+                <Extreme x={geo.x(geo.hiI)} y={geo.y(geo.hi)} from={kind === 'line' ? geo.y(bars[geo.hiI].close) : undefined} w={w} label={`최고 ${price(geo.hi)}`} above />
+                <Extreme x={geo.x(geo.loI)} y={geo.y(geo.lo)} from={kind === 'line' ? geo.y(bars[geo.loI].close) : undefined} w={w} label={`최저 ${price(geo.lo)}`} />
               </>
             )}
             {/* 누르고 있는 지점 */}
@@ -324,7 +324,12 @@ export function TossChart({ ticker, request, live, now, session, range, setRange
             기준 {data.baseDay.replaceAll('-', '.')} 정규장 종가 {price(data.base!)}
           </span>
         )}
-        {hb && <span className="tc-vol-note"> · 거래량 {int(hb.volume)}주</span>}
+        {hb && (
+          <span className="tc-vol-note">
+            {' '}
+            · 고가 {price(hb.high)} · 저가 {price(hb.low)} · 거래량 {int(hb.volume)}주
+          </span>
+        )}
       </div>
       <div className="tc-tabs">
         {RANGES.map((r) => (
@@ -340,12 +345,13 @@ export function TossChart({ ticker, request, live, now, session, range, setRange
   );
 }
 
-function Extreme({ x, y, w, label, above }: { x: number; y: number; w: number; label: string; above?: boolean }) {
+/** from: 선 차트에서 그 봉의 종가 높이. 선과 실제 고가·저가 사이를 가는 줄로 잇는다 */
+function Extreme({ x, y, from = y, w, label, above }: { x: number; y: number; from?: number; w: number; label: string; above?: boolean }) {
   const anchor = x < 70 ? 'start' : x > w - 90 ? 'end' : 'middle';
   const tx = anchor === 'start' ? Math.max(2, x - 6) : anchor === 'end' ? Math.min(w - 2, x + 6) : x;
   return (
     <g className="tc-ext">
-      <line x1={x} x2={x} y1={y} y2={above ? y - 8 : y + 8} />
+      <line x1={x} x2={x} y1={from} y2={above ? y - 8 : y + 8} />
       <circle cx={x} cy={above ? y - 8 : y + 8} r={2.2} />
       <text x={tx} y={above ? y - 14 : y + 22} textAnchor={anchor}>
         {label}

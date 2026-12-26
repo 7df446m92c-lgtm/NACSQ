@@ -10,6 +10,7 @@ import { ago, big, countdown, int, pp, price, signed, tone } from '../format';
 import { PostCard } from '../hud/PostCard';
 import { StockInfo } from '../hud/StockInfo';
 import { CAT, useOpenNews } from '../hud/NewsDetail';
+import { useRegularRange } from './regularRange';
 import { TossChart, VS_LABEL, type ChartBase } from './TossChart';
 import { TossOptions } from './TossOptions';
 import { useAlerts, useBreakingOn, useChartKind, usePriceAlertOn, useTheme, useWatchlist } from './prefs';
@@ -250,26 +251,8 @@ function Quotes({ eng, ticker }: { eng: EngineView; ticker: string }) {
   const snap = eng.snap!;
   const q = snap.quotes[TICKER_INDEX[ticker]];
   const offer = snap.ipos.find((v) => v.ticker === ticker)?.offer;
-  const [daily, setDaily] = useState<ChartBar[]>([]);
-  const [w52, setW52] = useState<{ hi: number; lo: number } | null>(null);
-
-  useEffect(() => {
-    let alive = true;
-    eng.request({ kind: 'tchart', target: ticker, range: '1y' }).then((r) => {
-      if (!alive || r.kind !== 'tchart') return;
-      const b = r.chart.bars;
-      setDaily(b.slice(-11));
-      if (b.length) setW52({ hi: Math.max(...b.map((x) => x.high)), lo: Math.min(...b.map((x) => x.low)) });
-    });
-    return () => {
-      alive = false;
-    };
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [ticker, eng.request]);
-
-
-  const hi = w52 ? Math.max(w52.hi, q.high) : q.high;
-  const lo = w52 ? Math.min(w52.lo, q.low) : q.low;
+  const { daily: year, price: now, open, day, year: w52 } = useRegularRange(eng.request, q, snap.session);
+  const daily = year.slice(-11);
   const pos = (v: number, a: number, b: number) => `${b > a ? Math.min(100, Math.max(0, ((v - a) / (b - a)) * 100)) : 50}%`;
 
   return (
@@ -279,26 +262,26 @@ function Quotes({ eng, ticker }: { eng: EngineView; ticker: string }) {
         <div className="ts-range">
           <span className="ts-sub">1일 범위</span>
           <div className="ts-rbar">
-            <i style={{ left: pos(q.price, q.low, q.high) }} />
+            <i style={{ left: pos(now, day.lo, day.hi) }} />
           </div>
           <div className="ts-rnum ts-num">
-            <span>{price(q.low)}</span>
-            <span>{price(q.high)}</span>
+            <span>{price(day.lo)}</span>
+            <span>{price(day.hi)}</span>
           </div>
         </div>
         <div className="ts-range">
           <span className="ts-sub">52주 범위</span>
           <div className="ts-rbar">
-            <i style={{ left: pos(q.price, lo, hi) }} />
+            <i style={{ left: pos(now, w52.lo, w52.hi) }} />
           </div>
           <div className="ts-rnum ts-num">
-            <span>{price(lo)}</span>
-            <span>{price(hi)}</span>
+            <span>{price(w52.lo)}</span>
+            <span>{price(w52.hi)}</span>
           </div>
         </div>
         <dl className="ts-kv">
           <dt>시작가</dt>
-          <dd className="ts-num">{price(q.open)}</dd>
+          <dd className="ts-num">{price(open)}</dd>
           <dt>전일 종가</dt>
           <dd className="ts-num">{price(q.prev)}</dd>
           <dt>거래량</dt>

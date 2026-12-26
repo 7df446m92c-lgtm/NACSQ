@@ -425,6 +425,7 @@ export class Engine {
       e = new Engine(kv, meta!, state!, account ?? newAccount(opts.now), bars5 ?? emptyBars5(), daily ?? emptyDaily(), news.items, posts ?? []);
       e.savedMonths = news.counts;
       e.legacyNews = news.legacy;
+      e.repairDaily();
       e.briefs = (await kv.get<Record<string, Brief>>('briefs')) ?? {};
       // 예전 아침 발행 리포트(발행일 ≠ 요약 거래일)는 장 마감 리포트로 다시 만든다
       for (const [k, b] of Object.entries(e.briefs))
@@ -587,13 +588,23 @@ export class Engine {
     return { days, brief, list };
   }
 
+  /** 장전 가격이 섞인 채 저장된 예전 일봉을 5분봉이 남아 있는 날까지 정규장 값으로 고친다. 이미 맞는 봉은 그대로다 */
+  private repairDaily() {
+    const fix = (daily: DailyBar[], bars: Bar[]) => {
+      for (let k = daily.length - 1; k >= 0 && bars.length && daily[k].t > bars[0].t; k--) Object.assign(daily[k], regularOhl(bars, daily[k].day));
+    };
+    this.daily.stocks.forEach((d, i) => fix(d, this.bars5.stocks[i] ?? []));
+    fix(this.daily.index, this.bars5.index);
+  }
+
   private onBarStart(res: BarResult) {
     this.pendingNews.push(...res.news);
     this.pendingPosts.push(...res.posts);
     if (res.dailyClose && (!this.daily.index.length || this.daily.index[this.daily.index.length - 1].day < res.dailyClose.day)) {
       const dc = res.dailyClose;
-      dc.stocks.forEach((b, i) => (this.daily.stocks[i] ??= []).push(b));
-      this.daily.index.push(dc.index);
+      // 시가·고가·저가는 정규장 것만 남긴다. 장전 가격이 섞이면 1일·1주 차트와 고점이 달라진다
+      dc.stocks.forEach((b, i) => (this.daily.stocks[i] ??= []).push({ ...b, ...regularOhl(this.bars5.stocks[i] ?? [], b.day) }));
+      this.daily.index.push({ ...dc.index, ...regularOhl(this.bars5.index, dc.day) });
       this.daily.vib.push([dc.day, dc.vib]);
       this.daily.uno.push([dc.day, dc.uno]);
       if (dc.fut) (this.daily.fut ??= []).push([dc.day, FUT_KEYS.map((k) => dc.fut![k])]);
@@ -1251,18 +1262,25 @@ export class Engine {
       pushHist(s.open, s.high, s.low, s.close, s.volume, s.first);
       pushLive(this.daily.stocks[i]);
     }
-    // 오늘 (진행 중인 거래일)
+    // 오늘 (진행 중인 거래일). 정규장이 열리면 정규장 봉으로만 만든다
     const snap = this.snapshot(now);
     const day = this.state.tradingDay;
     const lastDay = out.length ? out[out.length - 1].time : 0;
     if (day && dayTime(day) > lastDay && snap.session !== 'closed') {
-      if (target === 'INDEX') {
-        const ix = snap.index;
-        out.push({ time: dayTime(day), open: this.state.index.dayOpen, high: ix.high, low: ix.low, close: ix.level, volume: 0 });
-      } else {
-        const q = snap.quotes[TICKER_INDEX[target]];
-        out.push({ time: dayTime(day), open: q.open, high: q.high, low: q.low, close: q.price, volume: q.volume });
+      const q = target === 'INDEX' ? null : snap.quotes[TICKER_INDEX[target]];
+      const today = q
+        ? { time: dayTime(day), open: q.open, high: q.high, low: q.low, close: q.price, volume: q.volume }
+        : { time: dayTime(day), open: this.state.index.dayOpen, high: snap.index.high, low: snap.index.low, close: snap.index.level, volume: 0 };
+      if (snap.session === 'regular') {
+        const start = regularStart(day) / 1000;
+        const bars = this.intradayUtc(target, now).filter((b) => b.time >= start);
+        if (bars.length) {
+          today.open = bars[0].open;
+          today.high = Math.max(...bars.map((b) => b.high));
+          today.low = Math.min(...bars.map((b) => b.low));
+        }
       }
+      out.push(today);
     }
     return out;
   }
@@ -1456,6 +1474,26 @@ function weekStart(t: number): number {
   const d = new Date(t * 1000);
   const dow = (d.getUTCDay() + 6) % 7;
   return t - dow * 86400;
+}
+
+function regularStart(day: string): number {
+  return etToUtc(parseYmd(day), REG_OPEN_MIN);
+}
+
+/** 그날 정규장 5분봉의 시가·고가·저가. 개장 봉부터 남아 있지 않으면 null */
+function regularOhl(bars: Bar[], day: string): Pick<Bar, 'o' | 'h' | 'l'> | null {
+  const start = regularStart(day);
+  const end = etToUtc(parseYmd(day), regularCloseMin(parseYmd(day)));
+  let k = bars.length;
+  while (k > 0 && bars[k - 1].t >= start) k--;
+  if (bars[k]?.t !== start) return null;
+  const { o } = bars[k];
+  let { h, l } = bars[k];
+  for (; k < bars.length && bars[k].t < end; k++) {
+    h = Math.max(h, bars[k].h);
+    l = Math.min(l, bars[k].l);
+  }
+  return { o, h, l };
 }
 
 function aggregateWeekly(bars: ChartBar[]): ChartBar[] {
