@@ -734,10 +734,6 @@ body {
   color: var(--dim-2);
 }
 
-/* 뉴스 로그: 줄이 중간에 잘리지 않게 개수로 자른다 */
-.tm-out {
-  font-size: 11px;
-}
 .tm-out-more {
   display: block;
   margin-top: 8px;
@@ -750,26 +746,6 @@ body {
 }
 .tm-out-more:hover {
   color: var(--orange);
-}
-.tm-out div {
-  display: grid;
-  grid-template-columns: 38px 46px 92px minmax(0, 1fr) auto;
-  gap: 8px;
-  padding: 2px 0;
-  white-space: nowrap;
-}
-.tm-out div:hover {
-  background: rgba(155, 123, 255, 0.06);
-}
-.tm-out .src {
-  color: #9fbaff;
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
-.tm-out .txt {
-  overflow: hidden;
-  text-overflow: ellipsis;
-  color: var(--text);
 }
 .lv {
   font-weight: 700;
@@ -937,23 +913,6 @@ body {
     position: static;
     margin-top: 4px;
   }
-  .tm-out div {
-    grid-template-columns: 38px 44px minmax(0, 1fr);
-    gap: 1px 8px;
-    padding: 4px 0;
-    white-space: normal;
-    align-items: start;
-  }
-  .tm-out .src {
-    display: none;
-  }
-  .tm-out .txt {
-    overflow: visible;
-    line-height: 1.45;
-  }
-  .tm-out div > span:last-child:not(.txt) {
-    grid-column: 3;
-  }
   .tm-status span:nth-child(n + 4):not(:last-child) {
     display: none;
   }
@@ -1021,10 +980,7 @@ body {
   height: 9px;
 }
 @media (max-width: 760px) {
-  /* 좁은 화면: 탭 줄이 가로로 밀리므로 전환 단추를 맨 앞에 */
   .theme-toggle {
-    order: -1;
-    margin-left: 0;
     margin-right: 6px;
     padding-right: 4px;
   }

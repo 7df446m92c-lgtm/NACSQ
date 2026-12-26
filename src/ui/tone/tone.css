@@ -248,8 +248,10 @@
   background: var(--tz-card);
   border: 1px solid var(--tz-line-2);
 }
+/* 오른쪽 순서는 PC·모바일 모두 화면 전환 → 장 상태 → 검색 → 메뉴 (SiteHeader의 순서 그대로) */
 .gnb .theme-toggle {
   flex: none;
+  margin-left: 0;
 }
 /* 메뉴 버튼과 펼침 목록 */
 .gm {
@@ -905,6 +907,114 @@
   max-width: 820px;
   padding: 6px 8px 14px;
 }
+/* 실시간 순위 탭: 넓은 화면에서는 한 줄을 표처럼 펼친다. 좁은 화면은 이름 아래 한 줄 그대로 */
+.rk-head,
+.rk-cell {
+  display: none;
+}
+@media (min-width: 1000px) {
+  :root[data-theme] .rk-list {
+    max-width: none;
+    padding: 6px 14px 14px;
+  }
+  .rk-wide .rk-head,
+  .rk-wide .rk-row {
+    display: grid;
+    grid-template-columns: 36px 52px minmax(180px, 1fr) 88px 80px 80px 80px 84px 76px 168px;
+    gap: 14px;
+    align-items: center;
+  }
+  .rk-wide .rk-head {
+    padding: 14px 16px 8px;
+    font-size: 14px;
+    font-weight: 500;
+    color: var(--tz-faint);
+  }
+  .rk-wide .rk-head > :first-child {
+    grid-column: 1 / 4;
+    padding-left: 12px;
+  }
+  .rk-wide .rk-head > :not(:first-child):not(.rk-range) {
+    text-align: right;
+  }
+  .rk-wide .rk-head .on {
+    color: var(--tz-text);
+    font-weight: 700;
+  }
+  .rk-wide .rk-px {
+    display: none;
+  }
+  .rk-wide .rk-no,
+  .rk-wide .rk-name {
+    font-size: 17px;
+  }
+  .rk-wide .rk-cell {
+    display: block;
+    text-align: right;
+    font-size: 16px;
+    font-weight: 500;
+    color: var(--tz-sub);
+    font-variant-numeric: tabular-nums;
+    white-space: nowrap;
+  }
+  .rk-wide .rk-cell.px,
+  .rk-wide .rk-cell.on {
+    font-weight: 700;
+    color: var(--tz-text);
+  }
+  .rk-wide .rk-cell.up {
+    font-weight: 700;
+    color: var(--tz-up);
+  }
+  .rk-wide .rk-cell.down {
+    font-weight: 700;
+    color: var(--tz-down);
+  }
+  .rk-wide .rk-info {
+    display: block;
+    text-align: left;
+    font-size: 14px;
+    font-weight: 400;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  .rk-wide .rk-range {
+    padding-left: 14px;
+  }
+  .rk-bar {
+    position: relative;
+    display: block;
+    height: 4px;
+    margin: 3px 0 5px;
+    border-radius: 2px;
+    background: var(--tz-line-2);
+  }
+  .rk-bar i {
+    position: absolute;
+    top: -3px;
+    width: 10px;
+    height: 10px;
+    border-radius: 50%;
+    background: var(--tz-text-2);
+    transform: translateX(-50%);
+  }
+  .rk-ends {
+    display: flex;
+    justify-content: space-between;
+    font-size: 13px;
+    font-weight: 400;
+    color: var(--tz-faint);
+  }
+}
+@media (min-width: 1000px) and (max-width: 1240px) {
+  .rk-wide .rk-head,
+  .rk-wide .rk-row {
+    grid-template-columns: 36px 52px minmax(180px, 1fr) 88px 80px 80px 80px 84px 76px;
+  }
+  .rk-wide .rk-range {
+    display: none;
+  }
+}
 :root[data-theme] .rk-logo-edit {
   color: var(--tz-sub);
   border: 0;
@@ -1031,6 +1141,108 @@
 }
 :root[data-theme] .tm-kv dd {
   color: var(--tz-text-2);
+}
+
+/* 메인 뉴스 칸 */
+.tm-out ul {
+  list-style: none;
+  margin: 0 -10px;
+  padding: 0;
+}
+.tm-out li button {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  padding: 11px 10px;
+  border: 0;
+  border-radius: 14px;
+  background: none;
+  color: var(--tz-text);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+.tm-out li button:hover {
+  background: var(--tz-hover);
+}
+.tm-out li button:focus-visible {
+  outline: 2px solid var(--tz-blue);
+  outline-offset: -2px;
+}
+.tm-out-main {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+}
+.tm-out .txt {
+  font-size: 17px;
+  font-weight: 600;
+  line-height: 1.4;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.tm-out .meta {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 14px;
+  color: var(--tz-sub);
+  white-space: nowrap;
+}
+.tm-out .meta .lv {
+  font-style: normal;
+}
+.tm-out .imp {
+  flex: none;
+  padding: 6px 10px;
+  border-radius: 10px;
+  background: var(--tz-fill);
+  font-size: 14px;
+  font-weight: 700;
+}
+.tm-out .imp i {
+  font-style: normal;
+  font-weight: 500;
+  color: var(--tz-text-2);
+}
+:root[data-theme] .tm-out-more {
+  font-size: 14px;
+}
+/* 좁은 화면: 제목을 자르지 않고 줄바꿈하고, 영향 종목은 제목 아래로 */
+@media (max-width: 760px) {
+  .tm-out li button {
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 8px;
+  }
+  .tm-out-main {
+    width: 100%;
+  }
+  .tm-out .txt {
+    white-space: normal;
+  }
+}
+/* 옆의 캘린더·리포트도 뉴스와 글자 크기를 맞춘다 */
+:root[data-theme] .tm-cal li {
+  grid-template-columns: 92px auto minmax(0, 1fr);
+  gap: 10px;
+  padding: 9px 0;
+  font-size: 15px;
+  border-bottom-color: var(--tz-line);
+}
+.tm-cal .mono {
+  font-size: 14px;
+}
+.tm-cal .ev-kind {
+  font-size: 12px;
+  border-radius: 6px;
+}
+.tm-report .tm-kv {
+  font-size: 14px;
 }
 
 /* 표 */

@@ -6,6 +6,8 @@ import { COMPANIES, SECTORS, SECTOR_LIST, TICKER_INDEX } from '../../engine/data
 import { INDEX_NAME } from '../../engine/data/world';
 import type { Quote, TossChart } from '../../engine/engine';
 import type { EngineView } from '../useEngine';
+import { shortName } from '../../engine/data/nicknames';
+import { commodityOf } from '../commodity';
 import { ago, big, countdown, hm, int, pp, price, tone } from '../format';
 import { Discover, LiveChart } from '../tone/Discover';
 import { SavePanel } from '../hud/SavePanel';
@@ -361,29 +363,38 @@ function Histogram({ quotes }: { quotes: Quote[] }) {
   );
 }
 
+/** 메인 뉴스 칸: 제목을 크게, 구분·언론사·시각은 아랫줄에 */
 function Output({ eng }: { eng: EngineView }) {
   const openNews = useOpenNews();
-  const lines = eng.news.slice(0, 14);
+  const lines = eng.news.slice(0, 7);
   const lvl = (n: (typeof lines)[number]) => (n.category === 'politics' ? ['대통령', 'lv-pres'] : n.category === 'market' ? ['시황', 'lv-mkt'] : n.certainty === '루머' ? ['루머', 'lv-rumor'] : n.importance >= 3 ? ['속보', 'lv-alert'] : n.category === 'system' ? ['알림', 'lv-sys'] : ['뉴스', 'lv-news']);
   return (
-    <div className="tm-out mono">
-      {lines.map((n) => {
-        const [k, c] = lvl(n);
-        const imp = Object.entries(n.impact).sort((a, b) => Math.abs(b[1]) - Math.abs(a[1]))[0];
-        return (
-          <div key={n.id} className="link" onClick={() => openNews(n)}>
-            <span className="dim">{hm(n.time)}</span>
-            <span className={`lv ${c}`}>{k}</span>
-            <span className="src">{n.source.split(' · ')[0]}</span>
-            <span className="txt">{n.headline}</span>
-            {imp && (
-              <span className={tone(imp[1])}>
-                {imp[0]} {pp(imp[1], 1)}
-              </span>
-            )}
-          </div>
-        );
-      })}
+    <div className="tm-out">
+      <ul>
+        {lines.map((n) => {
+          const [k, c] = lvl(n);
+          const imp = Object.entries(n.impact).sort((a, b) => Math.abs(b[1]) - Math.abs(a[1]))[0];
+          return (
+            <li key={n.id}>
+              <button onClick={() => openNews(n)}>
+                <span className="tm-out-main">
+                  <b className="txt">{n.headline}</b>
+                  <span className="meta">
+                    <em className={`lv ${c}`}>{k}</em>
+                    <span className="src">{n.source.split(' · ')[0]}</span>
+                    <span className="tnum">{hm(n.time)}</span>
+                  </span>
+                </span>
+                {imp && (
+                  <span className={`imp tnum ${tone(imp[1])}`}>
+                    <i>{commodityOf(imp[0])?.name ?? shortName(imp[0], imp[0])}</i> {pp(imp[1], 1)}
+                  </span>
+                )}
+              </button>
+            </li>
+          );
+        })}
+      </ul>
       <a className="tm-out-more" href="#/news">
         지난 기사 전체 보기 →
       </a>

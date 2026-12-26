@@ -1,4 +1,4 @@
-// 모든 화면 위쪽 머리 (토스증권 PC 웹처럼): 로고 · 탭 글자 · 오른쪽에 장 상태·시각 · 종목 검색 · 밝은/어두운 화면 · 메뉴 버튼.
+// 모든 화면 위쪽 머리 (토스증권 PC 웹처럼): 로고 · 탭 글자 · 오른쪽에 밝은/어두운 화면 · 장 상태·시각 · 종목 검색 · 메뉴 버튼 (PC와 모바일이 같은 순서).
 // 종목 검색은 돋보기나 키보드 "/"로 연다. 이름·티커·별명 어느 것으로도 찾는다.
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { ALL_COMPANIES, ALL_INDEX, COMPANIES, SECTORS, TICKER_INDEX } from '../../engine/data/companies';
@@ -57,6 +57,7 @@ export function SiteHeader({ eng, page, open }: { eng: EngineView; page: Page; o
           ))}
         </nav>
         <div className="gnb-right">
+          <ThemeToggle />
           <span className={`gnb-session s-${snap.session}`} title="NACSQ 장 상태 · 한국 시각">
             <i />
             {holiday ? `휴장 · ${holiday}` : snap.sessionLabel}
@@ -74,7 +75,6 @@ export function SiteHeader({ eng, page, open }: { eng: EngineView; page: Page; o
               <kbd>/</kbd> 를 눌러 검색하세요
             </span>
           </button>
-          <ThemeToggle />
           <HeaderMenu page={page} />
         </div>
       </div>
