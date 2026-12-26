@@ -13,6 +13,7 @@
   --t-up: #f04452;
   --t-down: #3182f6;
   --t-vol: #d1d6db;
+  --t-wick: #c9ced4;
   --t-vol-on: #8b95a1;
   --t-pop: #ffffff;
   --t-shadow: 0 8px 28px rgba(0, 23, 51, 0.12);
@@ -41,6 +42,7 @@
   --t-up: #f04452;
   --t-down: #3182f6;
   --t-vol: #3a3a45;
+  --t-wick: #5c5c68;
   --t-vol-on: #9e9ea8;
   --t-pop: #26262e;
   --t-shadow: 0 8px 28px rgba(0, 0, 0, 0.5);
@@ -554,13 +556,17 @@
 .tc-down {
   color: var(--t-down);
 }
-.tc-up line,
-.tc-down line {
-  stroke: currentColor;
+.tc-flat {
+  color: var(--t-sub);
+}
+.tc-wick {
+  stroke: var(--t-wick);
   stroke-width: 1;
+  stroke-linecap: round;
 }
 .tc-up rect,
-.tc-down rect {
+.tc-down rect,
+.tc-flat rect {
   fill: currentColor;
 }
 .tc-line {
@@ -586,18 +592,24 @@
 .tc-vol.on {
   fill: var(--t-vol-on);
 }
-.tc-ext line {
-  stroke: var(--t-faint);
-  stroke-width: 1;
-}
 .tc-ext circle {
   fill: var(--t-faint);
+}
+/* 선 차트의 최고·최저는 선과 같은 색 */
+.tc-ext.tc-up circle,
+.tc-ext.tc-down circle {
+  fill: currentColor;
+  opacity: 0.5;
 }
 .tc-ext text,
 .tc-split text {
   fill: var(--t-sub);
   font-size: 13px;
   font-variant-numeric: tabular-nums;
+}
+.tc-ext.tc-up text,
+.tc-ext.tc-down text {
+  fill: currentColor;
 }
 .tc-split line {
   stroke: var(--t-line);

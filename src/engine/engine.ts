@@ -232,6 +232,8 @@ export interface TossChart {
   range: TossRange;
   /** 장중 기간은 UTC 초, 일봉 이상은 날짜(UTC 자정) 초 */
   bars: ChartBar[];
+  /** 5년: 같은 기간의 월봉. 좁은 화면의 캔들이 주봉 대신 쓴다 */
+  months?: ChartBar[];
   /** 점선 기준가: 장중 기간(pre·1d)은 전일(직전 정규장) 종가 */
   prevClose: number | null;
   /** 등락 기준가: 기간 시작 전 거래일의 정규장 종가 (1일 = 1거래일 전, 1주 = 5거래일 전 …). 상장 기간이 더 짧으면 첫 시가 */
@@ -1219,6 +1221,7 @@ export class Engine {
       return { range, bars, prevClose: before?.close ?? null, base: before?.close ?? null, baseDay: before?.day ?? null, window, splits, day };
     }
     let bars: ChartBar[];
+    let months: ChartBar[] | undefined;
     let base = back(63);
     if (range === '3m') bars = daily.slice(-63);
     else if (range === '1y') {
@@ -1227,12 +1230,14 @@ export class Engine {
     } else if (range === '5y') {
       bars = aggregateWeekly(daily).slice(-261);
       const from = bars[0]?.time ?? 0;
-      base = back(daily.filter((b) => b.time >= from).length);
+      const within = daily.filter((b) => b.time >= from);
+      months = aggregateMonthly(within);
+      base = back(within.length);
     } else {
       bars = aggregateMonthly(daily);
       base = back(daily.length);
     }
-    return { ...empty, ...base, bars, day: this.state.tradingDay };
+    return { ...empty, ...base, bars, months, day: this.state.tradingDay };
   }
 
   private historyMarkers(target: string, tf: Timeframe): ChartMarker[] {
