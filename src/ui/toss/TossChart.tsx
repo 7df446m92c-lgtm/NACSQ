@@ -5,6 +5,7 @@ import type { ChartBar, TossChart as TossData, TossRange } from '../../engine/en
 import type { Session } from '../../engine/calendar';
 import type { EngineView } from '../useEngine';
 import { int, price } from '../format';
+import { BASE_UNIT, fitCandles, type BarUnit } from './candles';
 
 export const RANGES: { k: TossRange; label: string }[] = [
   { k: 'pre', label: '프리마켓' },
@@ -15,6 +16,9 @@ export const RANGES: { k: TossRange; label: string }[] = [
   { k: '5y', label: '5년' },
   { k: 'all', label: '전체' },
 ];
+
+/** 차트 좌우 여백 */
+const PADX = 4;
 
 export type ChartKind = 'candle' | 'line';
 
@@ -27,25 +31,31 @@ function kstMd(sec: number): string {
   const d = new Date(sec * 1000 + 9 * 3600_000);
   return `${d.getUTCMonth() + 1}월 ${d.getUTCDate()}일`;
 }
-function dateLabel(sec: number, range: TossRange): string {
+function dateLabel(sec: number, unit: BarUnit): string {
   const d = new Date(sec * 1000);
   const re = `RE${pad(d.getUTCFullYear() % 100)}`;
-  if (range === 'all') return `${re}년 ${d.getUTCMonth() + 1}월`;
-  if (range === '5y') return `${re}년 ${d.getUTCMonth() + 1}월 ${d.getUTCDate()}일 주`;
+  if (unit === 'year') return `${re}년`;
+  if (unit === 'half') return `${re}년 ${d.getUTCMonth() < 6 ? '상' : '하'}반기`;
+  if (unit === 'quarter') return `${re}년 ${Math.floor(d.getUTCMonth() / 3) + 1}분기`;
+  if (unit === 'month') return `${re}년 ${d.getUTCMonth() + 1}월`;
+  if (unit === 'week') return `${re}년 ${d.getUTCMonth() + 1}월 ${d.getUTCDate()}일 주`;
   return `${re}년 ${d.getUTCMonth() + 1}월 ${d.getUTCDate()}일`;
 }
 /** 누르고 있을 때 위쪽에 쓰는 시각 (토스처럼 2026.12.16 17:00) */
-function crossTime(b: ChartBar, range: TossRange): string {
-  const intraday = range === 'pre' || range === '1d' || range === '1w';
+function crossTime(b: ChartBar, unit: BarUnit): string {
+  const intraday = unit === 'min';
   const d = new Date(b.time * 1000 + (intraday ? 9 * 3600_000 : 0));
   const day = `${d.getUTCFullYear()}.${pad(d.getUTCMonth() + 1)}.${pad(d.getUTCDate())}`;
-  if (range === 'all') return `${d.getUTCFullYear()}.${pad(d.getUTCMonth() + 1)}`;
-  return intraday ? `${day} ${pad(d.getUTCHours())}:${pad(d.getUTCMinutes())}` : range === '5y' ? `${day} 주` : day;
+  if (unit === 'year') return `${d.getUTCFullYear()}`;
+  if (unit === 'half') return `${d.getUTCFullYear()} ${d.getUTCMonth() < 6 ? '상' : '하'}반기`;
+  if (unit === 'quarter') return `${d.getUTCFullYear()} ${Math.floor(d.getUTCMonth() / 3) + 1}분기`;
+  if (unit === 'month') return `${d.getUTCFullYear()}.${pad(d.getUTCMonth() + 1)}`;
+  return intraday ? `${day} ${pad(d.getUTCHours())}:${pad(d.getUTCMinutes())}` : unit === 'week' ? `${day} 주` : day;
 }
-function hoverLabel(b: ChartBar, range: TossRange): string {
+function hoverLabel(b: ChartBar, range: TossRange, unit: BarUnit): string {
   if (range === 'pre' || range === '1d') return kstHm(b.time);
   if (range === '1w') return `${kstMd(b.time)} ${kstHm(b.time)}`;
-  return dateLabel(b.time, range);
+  return dateLabel(b.time, unit);
 }
 
 /** 등락 앞에 붙는 말: 무엇보다 올랐나 (모두 정규장 종가 기준) */
@@ -86,7 +96,9 @@ interface Props {
 }
 
 export function TossChart({ ticker, request, live, now, session, range, setRange, kind, setKind, onBase, onHover }: Props) {
-  const [data, setData] = useState<TossData | null>(null);
+  const [got, setGot] = useState<{ ticker: string; session: Session; chart: TossData } | null>(null);
+  // 다른 종목의 봉에 이 종목 가격을 이어 붙이지 않는다
+  const data = got?.ticker === ticker ? got.chart : null;
   const [loading, setLoading] = useState(true);
   const box = useRef<HTMLDivElement>(null);
   const [w, setW] = useState(600);
@@ -105,7 +117,7 @@ export function TossChart({ ticker, request, live, now, session, range, setRange
     const load = () =>
       request({ kind: 'tchart', target: ticker, range }).then((r) => {
         if (!alive || r.kind !== 'tchart') return;
-        setData(r.chart);
+        setGot({ ticker, session, chart: r.chart });
         onBase?.({ ticker, range, base: r.chart.base });
         setLoading(false);
       });
@@ -116,26 +128,35 @@ export function TossChart({ ticker, request, live, now, session, range, setRange
       alive = false;
       clearInterval(id);
     };
-  }, [ticker, range, request, onBase]);
+    // 장이 바뀌면 바로 새로 받는다
+  }, [ticker, range, session, request, onBase]);
 
   // 지금 보고 있는 세션이 진행 중이면 마지막 봉을 실시간 가격으로
+  // 기간이나 장이 막 바뀌어 아직 새 봉을 받기 전이면, 지난 봉에 지금 가격을 이어 붙이지 않는다
+  const shownRange = data?.range ?? range;
   const liveNow =
-    (range === 'pre' && (session === 'day' || session === 'pre')) || (range !== 'pre' && session === 'regular');
-  const bars = useMemo(() => {
-    if (!data) return [];
-    const b = data.bars;
-    if (!b.length || !liveNow || !Number.isFinite(live)) return b;
-    const last = b[b.length - 1];
-    return [...b.slice(0, -1), { ...last, close: live, high: Math.max(last.high, live), low: Math.min(last.low, live) }];
+    got?.session === session && ((shownRange === 'pre' && (session === 'day' || session === 'pre')) || (shownRange !== 'pre' && session === 'regular'));
+  const { bars, unit, step } = useMemo(() => {
+    if (!data) return { bars: [], unit: BASE_UNIT[range], step: 300 };
+    const withLive = (b: ChartBar[]) => {
+      if (!b.length || !liveNow || !Number.isFinite(live)) return b;
+      const last = b[b.length - 1];
+      return [...b.slice(0, -1), { ...last, close: live, high: Math.max(last.high, live), low: Math.min(last.low, live) }];
+    };
+    const all = withLive(data.bars);
+    if (kind === 'line') return { bars: all, unit: BASE_UNIT[data.range], step: 300 };
+    return fitCandles({ ...data, months: data.months && withLive(data.months) }, all, w - PADX * 2);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [data, liveNow, live, now]);
+  }, [data, liveNow, live, now, kind, w]);
 
   const H = w < 560 ? 300 : 360;
   const VOL_H = 44;
+  // 가격과 거래량 사이. 최저가 글자가 들어갈 자리
+  const GAP = 28;
   // 위쪽은 누르고 있을 때 시간·가격 두 줄이 들어갈 자리
   const TOP = 58;
   const BOT = 30;
-  const plotH = H - TOP - BOT - VOL_H - 14;
+  const plotH = H - TOP - BOT - VOL_H - GAP;
 
   const geo = useMemo(() => {
     if (!bars.length || !data) return null;
@@ -167,13 +188,11 @@ export function TossChart({ ticker, request, live, now, session, range, setRange
     }
     const y = (v: number) => TOP + ((yHi - v) / (yHi - yLo)) * plotH;
     const n = bars.length;
-    const PADX = 4;
     let x: (i: number) => number;
     let bw: number;
     if (data.window) {
       const [w0, w1] = data.window;
       const span = w1 - w0;
-      const step = 300;
       bw = Math.max(1, ((w - PADX * 2) * step) / span);
       x = (i: number) => PADX + ((bars[i].time - w0 + step / 2) / span) * (w - PADX * 2);
     } else {
@@ -182,7 +201,7 @@ export function TossChart({ ticker, request, live, now, session, range, setRange
     }
     const vmax = Math.max(1, ...bars.map((b) => b.volume));
     return { hi, lo, hiI, loI, y, x, bw, vmax };
-  }, [bars, data, kind, w, plotH]);
+  }, [bars, data, step, w, plotH]);
 
   const base = data?.base ?? (bars.length ? bars[0].open : null);
   const lastClose = bars.length ? bars[bars.length - 1].close : null;
@@ -202,14 +221,21 @@ export function TossChart({ ticker, request, live, now, session, range, setRange
       }
     }
     setHover(best);
-    onHover?.({ bar: bars[best], base, label: hoverLabel(bars[best], range) });
+    onHover?.({ bar: bars[best], base, label: hoverLabel(bars[best], shownRange, unit) });
   };
   const leave = () => {
     setHover(null);
     onHover?.(null);
   };
 
-  const hb = hover != null ? bars[hover] : null;
+  const hb = hover != null ? (bars[hover] ?? null) : null;
+  // 봉 폭과 자리를 화면 픽셀에 맞춘다. 어긋나면 틈이 들쭉날쭉해져 어떤 봉은 붙어 보인다
+  const dpr = window.devicePixelRatio || 1;
+  const snap = (v: number) => Math.round(v * dpr) / dpr;
+  const bodyW = geo ? Math.max(1 / dpr, Math.min(snap(geo.bw * 0.7), Math.floor((geo.bw - 1) * dpr) / dpr)) : 1;
+  // 최고·최저 점: 캔들은 꼬리 끝에 붙고, 선은 꼬리 없이 실제 고가·저가 높이에 떠 있다
+  const extX = (i: number) => (kind === 'candle' ? snap(geo!.x(i) - bodyW / 2) + bodyW / 2 : geo!.x(i));
+  const extTone = kind === 'candle' ? '' : lineUp ? 'tc-up' : 'tc-down';
   const volTop = H - BOT - VOL_H;
 
   return (
@@ -224,12 +250,35 @@ export function TossChart({ ticker, request, live, now, session, range, setRange
               return (
                 <g key={k} className="tc-split">
                   <text x={xs + 4} y={H - 8}>
-                    {range === '1w' ? kstMd(s.time).replace('월 ', '/').replace('일', '') : s.label}
+                    {data.range === '1w' ? kstMd(s.time).replace('월 ', '/').replace('일', '') : s.label}
                   </text>
                 </g>
               );
             })}
-            {/* 전일 종가 점선. 값은 차트를 누르고 있을 때만 오른쪽 끝에 보인다 (토스증권처럼) */}
+            {/* 거래량 */}
+            {bars.map((b, i) => {
+              const h = (b.volume / geo.vmax) * VOL_H;
+              return <rect key={`v${i}`} className={`tc-vol ${hover === i ? 'on' : ''}`} x={geo.x(i) - Math.max(0.5, geo.bw * 0.36)} width={Math.max(1, geo.bw * 0.72)} y={volTop + VOL_H - h} height={Math.max(0.5, h)} />;
+            })}
+            {/* 가격 */}
+            {kind === 'candle' ? (
+              bars.map((b, i) => {
+                // 토스증권처럼: 꼬리는 가는 회색, 몸통은 둥근 막대, 시가와 종가가 같으면 회색 가로선
+                const cx = snap(geo.x(i) - bodyW / 2) + bodyW / 2;
+                const y1 = geo.y(Math.max(b.open, b.close));
+                const h = geo.y(Math.min(b.open, b.close)) - y1;
+                const flat = price(b.open) === price(b.close);
+                return (
+                  <g key={i} className={flat ? 'tc-flat' : b.close > b.open ? 'tc-up' : 'tc-down'}>
+                    <line className="tc-wick" x1={cx} x2={cx} y1={geo.y(b.high)} y2={geo.y(b.low)} />
+                    <rect x={cx - bodyW / 2} width={bodyW} y={flat ? y1 - 0.5 : y1 - Math.max(0, 1.5 - h) / 2} height={flat ? 1 : Math.max(1.5, h)} rx={flat ? 0 : Math.min(3, bodyW / 4, Math.max(1.5, h) / 2)} />
+                  </g>
+                );
+              })
+            ) : (
+              <path className={`tc-line ${lineUp ? 'tc-up' : 'tc-down'}`} d={bars.map((b, i) => `${i ? 'L' : 'M'}${geo.x(i).toFixed(1)},${geo.y(b.close).toFixed(1)}`).join('')} />
+            )}
+            {/* 전일 종가 점선. 값은 차트를 누르고 있을 때만 오른쪽 끝에 보인다 (토스증권처럼). 봉 위에 겹쳐 그린다 */}
             {data.prevClose != null && (() => {
               const yy = geo.y(data.prevClose);
               const label = price(data.prevClose);
@@ -250,29 +299,6 @@ export function TossChart({ ticker, request, live, now, session, range, setRange
                 </g>
               );
             })()}
-            {/* 거래량 */}
-            {bars.map((b, i) => {
-              const h = (b.volume / geo.vmax) * VOL_H;
-              return <rect key={`v${i}`} className={`tc-vol ${hover === i ? 'on' : ''}`} x={geo.x(i) - Math.max(0.5, geo.bw * 0.36)} width={Math.max(1, geo.bw * 0.72)} y={volTop + VOL_H - h} height={Math.max(0.5, h)} />;
-            })}
-            {/* 가격 */}
-            {kind === 'candle' ? (
-              bars.map((b, i) => {
-                const up = b.close >= b.open;
-                const cx = geo.x(i);
-                const bw = Math.max(1, geo.bw * 0.7);
-                const y1 = geo.y(Math.max(b.open, b.close));
-                const y2 = geo.y(Math.min(b.open, b.close));
-                return (
-                  <g key={i} className={up ? 'tc-up' : 'tc-down'}>
-                    <line x1={cx} x2={cx} y1={geo.y(b.high)} y2={geo.y(b.low)} />
-                    <rect x={cx - bw / 2} width={bw} y={y1} height={Math.max(1, y2 - y1)} rx={bw > 4 ? 1 : 0} />
-                  </g>
-                );
-              })
-            ) : (
-              <path className={`tc-line ${lineUp ? 'tc-up' : 'tc-down'}`} d={bars.map((b, i) => `${i ? 'L' : 'M'}${geo.x(i).toFixed(1)},${geo.y(b.close).toFixed(1)}`).join('')} />
-            )}
             {kind === 'line' && lastClose != null && liveNow && (
               <g className={lineUp ? 'tc-up' : 'tc-down'}>
                 {/* 토스증권처럼: 점에서 원이 퍼져 나가며 사라진다 */}
@@ -283,8 +309,8 @@ export function TossChart({ ticker, request, live, now, session, range, setRange
             {/* 최고·최저 */}
             {!hb && (
               <>
-                <Extreme x={geo.x(geo.hiI)} y={geo.y(geo.hi)} from={kind === 'line' ? geo.y(bars[geo.hiI].close) : undefined} w={w} label={`최고 ${price(geo.hi)}`} above />
-                <Extreme x={geo.x(geo.loI)} y={geo.y(geo.lo)} from={kind === 'line' ? geo.y(bars[geo.loI].close) : undefined} w={w} label={`최저 ${price(geo.lo)}`} />
+                <Extreme x={extX(geo.hiI)} y={geo.y(geo.hi)} w={w} label={`최고 ${price(geo.hi)}`} tone={extTone} above />
+                <Extreme x={extX(geo.loI)} y={geo.y(geo.lo)} w={w} label={`최저 ${price(geo.lo)}`} tone={extTone} />
               </>
             )}
             {/* 누르고 있는 지점 */}
@@ -297,7 +323,7 @@ export function TossChart({ ticker, request, live, now, session, range, setRange
                   <line x1={cx} x2={cx} y1={TOP - 4} y2={volTop + VOL_H} />
                   {kind === 'line' && <circle cx={cx} cy={geo.y(hb.close)} r={4.5} />}
                   <text className="tc-cross-time" x={tx} y={16} textAnchor={anchor}>
-                    {crossTime(hb, range)}
+                    {crossTime(hb, unit)}
                   </text>
                   <text className="tc-cross-price" x={tx} y={42} textAnchor={anchor}>
                     {price(hb.close)}
@@ -345,15 +371,14 @@ export function TossChart({ ticker, request, live, now, session, range, setRange
   );
 }
 
-/** from: 선 차트에서 그 봉의 종가 높이. 선과 실제 고가·저가 사이를 가는 줄로 잇는다 */
-function Extreme({ x, y, from = y, w, label, above }: { x: number; y: number; from?: number; w: number; label: string; above?: boolean }) {
+/** 최고·최저 표시. 점의 가운데가 실제 고가·저가 높이다 */
+function Extreme({ x, y, w, label, tone, above }: { x: number; y: number; w: number; label: string; tone: string; above?: boolean }) {
   const anchor = x < 70 ? 'start' : x > w - 90 ? 'end' : 'middle';
   const tx = anchor === 'start' ? Math.max(2, x - 6) : anchor === 'end' ? Math.min(w - 2, x + 6) : x;
   return (
-    <g className="tc-ext">
-      <line x1={x} x2={x} y1={from} y2={above ? y - 8 : y + 8} />
-      <circle cx={x} cy={above ? y - 8 : y + 8} r={2.2} />
-      <text x={tx} y={above ? y - 14 : y + 22} textAnchor={anchor}>
+    <g className={`tc-ext ${tone}`}>
+      <circle cx={x} cy={y} r={2} />
+      <text x={tx} y={above ? y - 7 : y + 16} textAnchor={anchor}>
         {label}
       </text>
     </g>
