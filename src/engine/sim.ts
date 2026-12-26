@@ -202,7 +202,7 @@ export function simulateBar(state: MarketState, ctx: StaticCtx, bar: number, opt
   const si = sessionAt(t0);
   const rawSession = si.session;
   const items: NewsItem[] = [];
-  const nctx: NewsContext = { state, bar, t0, session: rawSession, items };
+  const nctx: NewsContext = { state, bar, t0, session: rawSession, items, past: opts.past };
   let dailyClose: BarResult['dailyClose'] = null;
   const halts: HaltEvent[] = [];
   const light = !!opts.light;

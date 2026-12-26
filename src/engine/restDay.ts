@@ -7,6 +7,9 @@ import { DAY_OPEN_MIN, HOUR, addDays, dow, etToUtc, etWall, holidayName, isTradi
  */
 export const REST_FROM = etToUtc({ y: 2026, m: 12, d: 26 }, 0);
 
+/** 신고가를 뒤돌아보는 분석 기사를 평일에 내지 않고 쉬는 날까지 모으기 시작하는 때 (뉴욕 2026-12-28 0시, records.ts) */
+export const DEEP_FROM = etToUtc({ y: 2026, m: 12, d: 28 }, 0);
+
 export interface RestDay {
   day: YMD;
   /** 휴장일 이름. 주말이면 null */

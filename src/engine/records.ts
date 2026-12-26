@@ -1,6 +1,7 @@
 // 신고가: 정규장 종가가 사상 최고가나 52주 신고가를 새로 쓴 종목을 지켜본다.
 //  1) 주가: 최고가 바로 아래에서는 출렁임과 시장 민감도가 줄고, 넘어서면 며칠 동안 거래량·출렁임이 커지며 조금 더 오른다 (recordFlow)
 //  2) 기사: 돌파 분석, 돌파 뒤 흐름, 최고가 행진, 되밀림, 최고가 턱밑. 같은 돌파에서 나온 기사는 한 이야기로 묶인다
+//     돌파 뒤 일주일·한 달을 뒤돌아보는 분석은 모아 두었다가 주말·휴장일에 낸다 (DEEP_FROM부터)
 //  3) 커뮤니티: 기사와 상관없이 며칠 동안 그 종목 얘기가 이어진다 (recordTalk → community.ts, 대본은 talk/recordTalk.ts)
 //
 // 현실 자료:
@@ -9,11 +10,12 @@
 //  - 최고가 근처의 좋은 소식은 천천히 반영되고, 그 수익은 길게 되돌려지지 않는다 (George·Hwang 2004)
 //
 // 판단은 모두 정규장 종가와 바 끝 가격으로 한다. 초 단위 고가는 따라잡기 방식에 따라 조금 달라 기기마다 시장이 어긋날 수 있다.
-import { BAR_MS, DAY, HOUR, MIN, etToUtc, isEarlyClose, parseYmd } from './calendar';
+import { BAR_MS, DAY, HOUR, MIN, addDays, etToUtc, isEarlyClose, isTradingDay, parseYmd } from './calendar';
 import { COMPANIES, N, TICKER_INDEX } from './data/companies';
 import { shortName } from './data/nicknames';
 import { upcomingFor } from './events';
 import { addHeat, emit, type NewsContext } from './news';
+import { DEEP_FROM } from './restDay';
 import { Rng, strKey } from './rng';
 import { fillLine, withJosa, type Slots } from './talk/dsl';
 import { round2, type DailySeries } from './history';
@@ -192,7 +194,8 @@ export function closeRecords(state: MarketState, t0: number, day: string, past: 
     let note = closeDay(r, p);
     // 장중에만 넘었다가 마감에는 못 지켰다
     if (!note && peeked) note = 'tease';
-    if (note) notes.push({ i, note, p });
+    if ((note === 'hold' || note === 'month') && t0 >= DEEP_FROM) (state.recLater ??= []).push({ i, note, day: r.run!.day });
+    else if (note) notes.push({ i, note, p });
   }
   notes.sort((a, b) => weight(state, b.i) - weight(state, a.i));
   const breaks = notes.filter((x) => x.note === 'break');
@@ -206,6 +209,23 @@ export function closeRecords(state: MarketState, t0: number, day: string, past: 
     queue(state, i, note, p, at, rng);
     at += rng.int(25, 70) * MIN;
   }
+  lookBack(state, day, past, rng);
+}
+
+/** 내일이 쉬는 날이면 모아 둔 뒤돌아보기 분석을 그동안에 나눠 낸다. 그사이 돌파가 끝난 종목은 뺀다 */
+function lookBack(state: MarketState, day: string, past: (i: number) => PastCloses, rng: Rng): void {
+  const slots: number[] = [];
+  for (let d = addDays(parseYmd(day), 1); !isTradingDay(d) && slots.length < 4; d = addDays(d, 1)) slots.push(etToUtc(d, 9 * 60), etToUtc(d, 14 * 60));
+  if (!slots.length || !state.recLater) return;
+  const list = state.recLater.filter((x) => state.records![x.i].run?.day === x.day && (x.note === 'month' || state.stocks[x.i].display >= state.records![x.i].run!.old));
+  state.recLater = undefined;
+  list.sort((a, b) => weight(state, b.i) - weight(state, a.i));
+  list.slice(0, slots.length).forEach(({ i, note }, k) => {
+    const s = state.stocks[i];
+    const q = past(i);
+    const p: PastCloses = last(q.days) === day ? q : { days: [...q.days, day], close: [...q.close, s.display], vol: [...q.vol, s.dayVolume] };
+    queue(state, i, note, p, slots[k] + rng.int(0, 90) * MIN, rng);
+  });
 }
 
 /** 한 바: 예약한 기사를 내고, 장중에 최고가를 넘으면 속보를 낸다 */
@@ -354,7 +374,7 @@ function volumeLine(p: PastCloses): string | null {
 const H: Record<Note, string[]> = {
   break: ['{co}, {gap} 만에 {hi} 새로 썼다… {px} NUD 마감', '[분석] {co} {hi}… 종전 고점 {old} NUD 넘어선 다음은', '{co} {hi} 경신, 위에 걸린 매물이 없다'],
   run: ['{co} 최고가 행진… 돌파 뒤 {cnt}번째 경신', '[분석] {co}, 종전 고점보다 {gain} 위… 최고가만 {cnt}번'],
-  hold: ['{co}, {hi} 뒤 일주일… 종전 고점 지켰다', '[분석] {co} 돌파 5거래일, 종전 고점이 받침대 됐나'],
+  hold: ['{co}, {hi} 뒤 {n}거래일… 종전 고점 지켰다', '[분석] {co} 돌파 {n}거래일, 종전 고점이 받침대 됐나'],
   below: ['{co}, {hi} 일주일 만에 종전 고점 아래로', '[분석] {co} 돌파 5거래일… {old} NUD 못 지켰다'],
   month: ['{co} {hi} 돌파 한 달… 주가는 {chg}', '[분석] {co}, 신고가에 산 사람들의 한 달 성적 {chg}'],
   fail: ['{co}, 최고가에서 {off} 밀려… 돌파분 모두 반납', '[분석] {co} 신고가 되돌림… 종전 고점 {old} NUD도 내줬다'],
@@ -375,6 +395,7 @@ function queue(state: MarketState, i: number, note: Note, p: PastCloses, at: num
   const top = run ? { p: run.old, day: run.oldDay, kind: run.kind } : { p: r.top, day: r.topDay, kind: (r.top === r.ath ? 'ath' : 'year') as RecordRun['kind'] };
   const start = run ? p.close[p.days.indexOf(run.day)] : px;
   const chg = px / start - 1;
+  const later = run ? p.days.length - 1 - p.days.indexOf(run.day) : 0;
   const slots: Slots = {
     co,
     t: c.ticker,
@@ -389,13 +410,13 @@ function queue(state: MarketState, i: number, note: Note, p: PastCloses, at: num
     hipx: run ? price(run.hi) : undefined,
     hiday: run ? dayText(run.hiDay, day) : undefined,
     chg: pct(chg),
+    n: String(later),
   };
   const say = (t: string): string => fillLine(t, slots, rng)!;
   const paras: (string | null)[] = [];
   const idx = state.futures?.closes ?? [];
   const back = (k: number) => (n > k ? px / p.close[n - 1 - k] - 1 : null);
   const low = Math.min(...p.close.slice(-YEAR));
-  const later = run ? p.days.length - 1 - p.days.indexOf(run.day) : 0;
   /** 최근 한 달 흐름과 지수 */
   const ix = idx.length > 20 ? last(idx) / idx[idx.length - 21] - 1 : null;
   const path = () => {
@@ -435,17 +456,20 @@ function queue(state: MarketState, i: number, note: Note, p: PastCloses, at: num
     paras.push(path());
     paras.push(`오름세가 이어지는 동안 늦게 산 사람의 평균 매수가도 함께 올라간다. ${last(p.close) > low * 1.6 ? '1년 사이 오른 폭이 큰 만큼 작은 악재에도 이익 실현이 한꺼번에 나올 수 있다.' : '아직 1년 상승 폭이 지나치게 크지는 않지만, 쉬어 갈 때 거래량이 줄며 버티는지가 중요하다.'} ${next}`.trim());
   } else if (note === 'hold') {
-    paras.push(say(`{co}가 {hi}를 새로 쓴 지 5거래일이 지났다. 종가는 {px} NUD로 돌파한 날보다 ${amount(chg)} ${chg >= 0 ? '높고' : '낮지만'}, 종전 고점 {old} NUD보다 {gain} 위에 있다.`));
-    paras.push([`이 기간 최고 종가는 ${say('{hiday}의 {hipx} NUD')}다.`, why, volumeLine(p)].filter(Boolean).join(' '));
-    paras.push('한때 넘지 못하던 가격이 이제는 아래를 받치고 있다. 이 자리가 무너지지 않으면 돌파가 진짜였다는 쪽에 무게가 실린다.');
+    paras.push(say(`{co}가 {hi}를 새로 쓴 지 {n}거래일이 지났다. 종가는 {px} NUD로 돌파한 날보다 ${amount(chg)} ${chg >= 0 ? '높고' : '낮지만'}, 종전 고점 {old} NUD보다 {gain} 위에 있다.`));
+    paras.push([`이 기간 최고 종가는 ${say('{hiday}의 {hipx} NUD')}다.`, why].filter(Boolean).join(' '));
+    paras.push(path());
+    paras.push(caseLine(p, run!, co));
+    paras.push('한때 넘지 못하던 가격이 이제는 아래를 받치고 있다. 이 자리가 무너지지 않으면 돌파가 진짜였다는 쪽에 무게가 실린다.' + (next ? ` ${next}` : ''));
   } else if (note === 'below') {
     paras.push(say('{co}가 {hi}를 새로 쓴 지 5거래일 만에 종전 고점 아래로 내려왔다. 종가는 {px} NUD로, 돌파선이던 {old} NUD를 지키지 못했다. 최고 종가 {hipx} NUD와는 {off} 차이다.'));
     paras.push([volumeLine(p), path()].filter(Boolean).join(' '));
     paras.push('돌파를 보고 따라 산 사람은 손실로 돌아섰다. 며칠 안에 종전 고점을 되찾지 못하면 그 자리가 다시 매물대로 바뀐다.');
   } else if (note === 'month') {
-    paras.push(say(`{co}가 ${dayText(run!.day, day)} {hi}를 새로 쓴 지 20거래일이 됐다. 그날 종가 ${price(start)} NUD에 샀다면 지금 수익률은 {chg}다. 그사이 최고가를 {cnt}번 썼고, 가장 높은 종가는 {hiday}의 {hipx} NUD다.`));
+    paras.push(say(`{co}가 ${dayText(run!.day, day)} {hi}를 새로 쓴 지 ${later}거래일이 지났다. 그날 종가 ${price(start)} NUD에 샀다면 지금 수익률은 {chg}다. 그사이 최고가를 {cnt}번 썼고, 가장 높은 종가는 {hiday}의 {hipx} NUD다.`));
     paras.push(`${ix === null ? '' : `같은 기간 NACSQ Composite는 ${pct(ix)}다. `}${chg > 0 ? '신고가에 사도 늦지 않았던 한 달이었다.' : '신고가에 산 사람에게는 기다림이 길어진 한 달이었다.'}`);
     paras.push(caseLine(p, run!, co));
+    paras.push([say('종전 고점 {old} NUD와 견주면 지금 가격은 ') + `${amount(px / run!.old - 1)} ${px >= run!.old ? '위' : '아래'}에 있다.`, next].filter(Boolean).join(' '));
   } else if (note === 'fail') {
     paras.push(say(`{co}가 {px} NUD로 마감해 {hiday} 최고 종가 {hipx} NUD에서 {off} 밀렸다. {hi}를 쓴 지 ${later}거래일 만에 돌파로 오른 몫을 모두 내줬다.`));
     const bad = cause && cause.dir === -1 && at - cause.time < 6 * DAY ? `앞서 "${cause.headline.replace('[루머] ', '').replace(/"/g, "'")}" ${cause.headline.startsWith('[루머]') ? '소문이 돌았다' : '소식이 나왔다'}.` : null;

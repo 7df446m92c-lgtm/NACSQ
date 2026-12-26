@@ -8,7 +8,7 @@ import { buildCtx, createInitialState } from '../src/engine/model';
 import { newsArticle } from '../src/engine/newsArticle';
 import { MemoryKV } from '../src/engine/persist';
 import { RECORD_FROM, isRecordNews, joinCloses, pastCases, recordFlow } from '../src/engine/records';
-import { breakAt } from '../src/engine/restDay';
+import { DEEP_FROM, breakAt, restDayAt } from '../src/engine/restDay';
 import { simulateBar } from '../src/engine/sim';
 import { topicOf } from '../src/engine/talk/kinds';
 import type { DailyBar, NewsItem, Post, RecordRun } from '../src/engine/types';
@@ -42,6 +42,19 @@ describe('신고가', () => {
     w = sim(true, END, true);
     recs = w.news.filter(isRecordNews);
   }, 120_000);
+
+  it('돌파 뒤 일주일·한 달을 뒤돌아보는 분석은 쉬는 날에만 나오고, 돌파 기사는 그날 나온다', () => {
+    const list = recs.filter((n) => n.time >= DEEP_FROM && n.story?.kind === 'rechold');
+    expect(list.length).toBeGreaterThan(3);
+    for (const n of list) {
+      expect(restDayAt(n.time), n.headline).not.toBeNull();
+      expect(newsArticle(n).paragraphs.length, n.headline).toBeGreaterThanOrEqual(3);
+      expect(`${n.headline}${n.body}`).not.toMatch(/[{}]|undefined|NaN/);
+    }
+    expect(recs.some((n) => n.time >= DEEP_FROM && n.story?.kind === 'recbreak' && !restDayAt(n.time))).toBe(true);
+    const recap = w.news.filter((n) => n.rest === 'weekrecap');
+    for (const n of recap) expect(newsArticle(n).paragraphs.length, n.body).toBeGreaterThanOrEqual(4);
+  });
 
   it('규칙이 시작되면 요 며칠 사상 최고가를 쓴 애너하임·쿠앗의 분석 기사가 나온다', () => {
     expect(recs.every((n) => n.time >= RECORD_FROM)).toBe(true);

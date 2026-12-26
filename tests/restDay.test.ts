@@ -1,11 +1,16 @@
 import { beforeAll, describe, expect, it } from 'vitest';
 import { DAY, HOUR, barOf, etWall, holidayName, isTradingDay } from '../src/engine/calendar';
-import { COMPANY_FEATURES } from '../src/engine/data/restNews';
+import { ALL_COMPANIES } from '../src/engine/data/companies';
+import { COMPANY_PAST } from '../src/engine/data/companyPast';
+import { CITY_FEATURES, COMPANY_FEATURES, HOLIDAY_FEATURES } from '../src/engine/data/restNews';
 import { Engine, worldStart } from '../src/engine/engine';
 import { buildCtx, createInitialState } from '../src/engine/model';
 import { MemoryKV } from '../src/engine/persist';
 import { REST_FROM, breakAt, restDayAt } from '../src/engine/restDay';
 import { simulateBar } from '../src/engine/sim';
+import { allArticleComments } from '../src/engine/articleComments';
+import { newsArticle } from '../src/engine/newsArticle';
+import { KINDS } from '../src/engine/talk';
 import { topicOf } from '../src/engine/talk/kinds';
 import type { NewsItem, Post } from '../src/engine/types';
 
@@ -85,8 +90,29 @@ describe('쉬는 날 뉴스와 커뮤니티', () => {
       expect(new Set(texts).size).toBe(texts.length);
     }
   });
-  it('읽을거리 틀마다 커뮤니티 대본이 있다', () => {
-    expect(new Set(COMPANY_FEATURES.map((f) => f.kind))).toEqual(new Set(['featpeople', 'featfield', 'featdeep', 'featcity']));
+  it('읽을거리는 쉬는 날에만 나오고, 본문이 여러 문단이다', () => {
+    const list = news.filter((n) => n.rest?.startsWith('f-'));
+    expect(list.length).toBeGreaterThan(30);
+    for (const n of list) {
+      expect(restDayAt(n.time), n.headline).not.toBeNull();
+      expect(newsArticle(n).paragraphs.length, n.headline).toBeGreaterThanOrEqual(4);
+      expect(n.body.length, n.headline).toBeGreaterThan(280);
+    }
+    expect(news.filter((n) => /^\[(기획|인터뷰|인물|현장|써 보니)\]/.test(n.headline) && !restDayAt(n.time))).toEqual([]);
+    for (const n of news.filter((x) => x.rest === 'weekahead')) expect(newsArticle(n).paragraphs.length, n.headline).toBeGreaterThanOrEqual(3);
+  });
+  it('읽을거리마다 그 기사만의 대본이 있고, 댓글은 거기서만 나온다', () => {
+    const all = [...COMPANY_FEATURES, ...CITY_FEATURES, ...HOLIDAY_FEATURES];
+    expect(new Set(all.map((f) => f.id)).size).toBe(all.length);
+    for (const f of all) expect(KINDS[f.id]?.posts.length, f.id).toBeGreaterThanOrEqual(3);
+    expect(Object.keys(KINDS).filter((k) => k.startsWith('f-')).sort()).toEqual(all.map((f) => f.id).sort());
+    for (const n of news.filter((x) => x.rest?.startsWith('f-'))) {
+      const c = allArticleComments(20261215, n);
+      for (const x of c) expect(x.text, n.headline).not.toMatch(/[{}]|undefined/);
+    }
+  });
+  it('회사마다 지난 이야기가 있다', () => {
+    for (const c of ALL_COMPANIES) expect(COMPANY_PAST[c.ticker], c.ticker).toBeTruthy();
   });
 });
 

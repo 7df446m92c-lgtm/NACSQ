@@ -82,6 +82,8 @@ export interface Meta {
   records?: boolean;
   /** 13F 기사 규칙으로 계산한 세계 (filingNews.ts) */
   filings?: boolean;
+  /** 본문이 긴 읽을거리 기사로 계산한 세계 (data/restNews.ts) */
+  features?: boolean;
 }
 
 export interface Bars5 {
@@ -419,7 +421,7 @@ export class Engine {
       if (meta) await kv.clear();
       const seed = shared ? WORLD.seed : (opts.seed ?? ((Math.random() * 2 ** 31) | 0));
       const close = shared ? worldStart() : lastRegularClose(opts.now);
-      meta = { version: STATE_VERSION, world: shared ? WORLD.version : undefined, seed, genesis: opts.now, startTime: close.time, lastHistDay: close.day, rest: true, records: true, filings: true };
+      meta = { version: STATE_VERSION, world: shared ? WORLD.version : undefined, seed, genesis: opts.now, startTime: close.time, lastHistDay: close.day, rest: true, records: true, filings: true, features: true };
       const ctx = buildCtx();
       const state = createInitialState(seed, close.time, ctx);
       e = new Engine(kv, meta, state, newAccount(opts.now), emptyBars5(), emptyDaily(), [], []);
@@ -456,13 +458,16 @@ export class Engine {
     const oldRecords = !e.meta.records && barStart(e.state.bar) > RECORD_FROM;
     // 13F 기사와 주가 반응(filingNews.ts)도 마찬가지
     const oldFilings = !e.meta.filings && barStart(e.state.bar) > FILING_FROM;
-    if (!fresh && (oldRest || oldRecords || oldFilings || ipoStale(e.state))) {
-      e = e.rebuild(Math.min(firstIpo, oldRest ? REST_FROM : Infinity, oldRecords ? RECORD_FROM : Infinity, oldFilings ? FILING_FROM : Infinity));
+    // 한 줄짜리 읽을거리 기사를 받아 둔 기기도 마찬가지. DEEP_FROM 전까지는 기사 내용만 바뀌고 시세는 같다
+    const oldFeatures = !e.meta.features && barStart(e.state.bar) > REST_FROM;
+    if (!fresh && (oldRest || oldRecords || oldFilings || oldFeatures || ipoStale(e.state))) {
+      e = e.rebuild(Math.min(firstIpo, oldRest || oldFeatures ? REST_FROM : Infinity, oldRecords ? RECORD_FROM : Infinity, oldFilings ? FILING_FROM : Infinity));
       rebuilt = true;
     }
     e.meta.rest = true;
     e.meta.records = true;
     e.meta.filings = true;
+    e.meta.features = true;
     e.advance(opts.now, opts.onProgress);
     if (rebuilt) e.briefDays(opts.now).forEach((d) => e.briefs[d] || e.makeBrief(d));
     if (rebuilt) e.away = null;

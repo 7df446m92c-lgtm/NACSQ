@@ -26,6 +26,8 @@ const MIN = 60_000;
 /** 기사에 달릴 댓글 수의 평균 */
 export function expectedComments(n: NewsItem): number {
   if (n.category === 'system') return 0;
+  // 읽을거리는 천천히 읽고 한마디씩 남기는 사람이 많다
+  if (n.rest?.startsWith('f-')) return 9;
   if (n.category === 'market' && n.importance < 3) return 5;
   const base = n.importance === 3 ? 20 : n.importance === 2 ? 9 : 4;
   return base * (1 + Math.min(0.6, Math.abs(strongestImpact(n)) / 12));
