@@ -37,7 +37,7 @@ describe('대본', () => {
   const all = Object.values(KINDS).flatMap((k) => [...k.posts, ...k.says].flatMap(lines));
 
   it('자리표는 정해진 것만 쓰고, 약속한 말만 쓴다', () => {
-    const known = new Set(['co', 'role', 'ex', 'acting', 'new', 't', 'ceo', 'rival', 'item', 'site', 'client', 'city', 'won', 'subj', 'tpct', 'dpct', 'idx', 'top', 'bot', 'iss', 'good', 'up', 'dn', 'why', 'n', 'pnl', 'dayword', 'rv', 'field', 'what', 'again', 'opens', 'left', 'hol', 'ldn', 'lup', 'wk']);
+    const known = new Set(['co', 'role', 'ex', 'acting', 'new', 't', 'ceo', 'rival', 'item', 'site', 'client', 'city', 'won', 'subj', 'tpct', 'dpct', 'idx', 'top', 'bot', 'iss', 'good', 'up', 'dn', 'why', 'n', 'pnl', 'dayword', 'rv', 'field', 'what', 'again', 'opens', 'left', 'hol', 'ldn', 'lup', 'wk', 'hi', 'px', 'old', 'gap', 'cnt', 'gain', 'off', 'ath']);
     for (const l of all) {
       for (const m of l.text.matchAll(/\{(\w+)\}/g)) expect(known.has(m[1]), l.text).toBe(true);
       expect(l.text).not.toMatch(/밀텍|한강|자살/);

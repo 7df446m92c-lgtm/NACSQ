@@ -178,6 +178,44 @@ export interface ReadWatch {
   move?: number;
 }
 
+/** 최고가를 새로 쓴 뒤의 행진 (records.ts) */
+export interface RecordRun {
+  /** 사상 최고가 / 52주 신고가 / 상장한 지 1년이 안 된 회사의 상장 후 최고가 */
+  kind: 'ath' | 'year' | 'ipo';
+  /** 돌파한 거래일 */
+  day: string;
+  /** 종전 최고 종가와 그날 */
+  old: number;
+  oldDay: string;
+  /** 이번 행진의 최고 종가 */
+  hi: number;
+  hiDay: string;
+  /** 최고가를 고쳐 쓴 횟수, 돌파 뒤 지난 거래일 */
+  cnt: number;
+  days: number;
+  /** 이미 낸 기사 */
+  done: string[];
+}
+
+export interface RecordState {
+  /** 최근 52주와 전체 기간의 최고 종가 */
+  top: number;
+  topDay: string;
+  ath: number;
+  athDay: string;
+  run?: RecordRun;
+  /** 막 되밀린 행진 */
+  lost?: RecordRun;
+  /** 돌파의 열기 (0~1). 거래량·출렁임을 키운다 */
+  glow?: number;
+  /** 턱밑 기사를 낸 거래일 */
+  near?: string;
+  /** 오늘 장중에 종전 최고 종가를 넘었나, 그때의 최고가와 날(에폭 일) */
+  peek?: boolean;
+  peekTop?: number;
+  peekAt?: number;
+}
+
 export interface CircuitState {
   day: string | null;
   level: number;
@@ -226,6 +264,9 @@ export interface MarketState {
   stories?: Story[];
   /** 해석을 지켜보는 소식 */
   reads?: ReadWatch[];
+  /** 종목별 최고가 기록과 예약한 신고가 기사 (records.ts) */
+  records?: RecordState[];
+  recQueue?: { at: number; tickers: string[]; headline: string; body: string; importance: 1 | 2; story?: { id: string; n: number; kind: string }; v?: Record<string, string> }[];
   /** 새로 뽑힌 임원 ("티커|직책" → 이름) */
   execs?: Record<string, string>;
   /** NUCA 대통령 브리짓 스트랜드 (표결·감사·테러 대응 등 진행 중인 일, 지지율) */

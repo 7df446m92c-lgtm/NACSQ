@@ -13,11 +13,12 @@ import { rankIssues } from './issues';
 import { seasoning } from './listings';
 import { writerFor } from './nick';
 import { indexTrend, marketMood } from './mood';
+import { recordTalk } from './records';
 import { breakAt, kstDayHour, type Break } from './restDay';
 import { Rng, STREAM } from './rng';
 import { fillLine, type Line, type Slots } from './talk/dsl';
 import { KINDS } from './talk/index';
-import { companySlots, newsSign, topicOf, type Topic } from './talk/kinds';
+import { companySlots, newsSign, subject, topicOf, type Topic } from './talk/kinds';
 import { LIVE, buildThread, voiceLine, weightedPick } from './talk/thread';
 import type { Comment, MarketState, NewsItem, Post, TradeProof } from './types';
 
@@ -78,15 +79,24 @@ function badgeOf(rng: Rng): string | undefined {
   return undefined;
 }
 
+/** 사상 최고가보다 비싸게 산 사람은 없다. 최고가 근처에서 큰 손실이 나오면 그만큼 이익으로 바꾼다 */
+function possible(state: MarketState, ticker: string, ret: number): number {
+  const i = TICKER_INDEX[ticker];
+  const ath = state.records?.[i]?.ath;
+  return ath && ret < state.stocks[i].display / ath - 1 ? Math.abs(ret) : ret;
+}
+/** 팔았거나 아직 안 산 사람의 글에는 보유 수익률을 붙이지 않는다 */
+const NOT_HOLDING = /팔았|팔고 나|안 삼|사려고|못 산/;
+
 /** 거래 인증 (구매·판매·보유). 수량·평단·손익은 지금 가격으로 맞춘다 */
-function makeProof(ticker: string, px: number, change: number, t0: number, rng: Rng): TradeProof {
+function makeProof(ticker: string, px: number, change: number, t0: number, rng: Rng, state: MarketState): TradeProof {
   const round2 = (v: number) => Math.round(v * 100) / 100;
   const shares = Math.max(1, Math.round(Math.exp(Math.log(9000) + 1.25 * rng.normal()) / px));
   const r = rng.next();
   if (r < 0.35) return { kind: 'buy', shares, avg: round2(px), price: round2(px) };
   // 오늘 오른 종목은 익절, 내린 종목은 손절 쪽으로 치우친다
   const ret = Math.max(-0.7, Math.min(3, (0.04 + 0.22 * rng.normal() + 4 * change) * seasoning(ticker, t0)));
-  const avg = round2(px / (1 + ret));
+  const avg = round2(px / (1 + possible(state, ticker, ret)));
   return { kind: r < 0.75 ? 'sell' : 'hold', shares, avg, price: round2(px), pnl: (px - avg) * shares };
 }
 
@@ -270,13 +280,27 @@ export function generatePosts(inp: CommunityInput): Post[] {
     return { line, topic: { kind, sign: 0, ticker: t, slots, rumor: false }, news: why ? cause : undefined, ticker: t, tag: line.q ? '질문' : '잡담', talk: 5 };
   };
 
+  /** 요 며칠 최고가를 쓴 종목 이야기. 기사가 이슈에서 내려간 뒤에도 며칠은 이어진다. 한 종목은 하루 두 번까지 */
+  const recordDraft = (): Draft | null => {
+    const today = Math.floor(t0 / DAY);
+    const x = weightedPick(recordTalk(state, t0).filter((r) => tallyOf(`r:${COMPANIES[r.i].ticker}:${today}`) < 2), (r) => r.w, rng);
+    if (!x) return null;
+    const t = COMPANIES[x.i].ticker;
+    const slots: Slots = { ...companySlots(t), ...x.slots };
+    slots.subj = subject(x.kind, slots);
+    const line = choose(KINDS[x.kind].posts, slots, 0.35);
+    if (!line) return null;
+    addTally(`r:${t}:${today}`);
+    return { line, topic: { kind: x.kind, sign: 0, ticker: t, slots, rumor: false }, ticker: t, tag: line.q ? '질문' : '토론', talk: 6.5 };
+  };
+
   const pickStock = () => weightedPick([...changes.keys()], (i) => caps[i] * Math.max(0.3, act[i]) * (1 + 6 * Math.abs(changes[i])), rng)!;
 
   const proofDraft = (): Draft | null => {
     if (!open) return null;
     const i = pickStock();
     const t = COMPANIES[i].ticker;
-    const proof = makeProof(t, state.stocks[i].display, changes[i], t0, rng);
+    const proof = makeProof(t, state.stocks[i].display, changes[i], t0, rng, state);
     const kind = proof.kind === 'buy' ? 'buyproof' : proof.kind === 'hold' ? 'holdproof' : proof.pnl! >= 0 ? 'profitproof' : 'lossproof';
     const slots: Slots = {
       ...companySlots(t),
@@ -355,8 +379,8 @@ export function generatePosts(inp: CommunityInput): Post[] {
         ? d.proof.kind === 'buy'
           ? undefined
           : Math.round((d.proof.price / d.proof.avg - 1) * 1000) / 10
-        : ti !== undefined && !line.q && w.voice === 'toss' && rng.chance(0.4)
-          ? Math.round((rng.normal() * 22 + 400 * changes[ti]) * seasoning(d.ticker!, t0) * 10) / 10
+        : ti !== undefined && !line.q && w.voice === 'toss' && rng.chance(0.4) && !(d.topic.kind.startsWith('rec') && NOT_HOLDING.test(text))
+          ? Math.round(possible(state, d.ticker!, ((rng.normal() * 22 + 400 * changes[ti]) * seasoning(d.ticker!, t0)) / 100) * 1000) / 10
           : undefined,
       proof: d.proof,
       voice: w.voice,
@@ -368,16 +392,19 @@ export function generatePosts(inp: CommunityInput): Post[] {
   // 글감 비율: 실시간 이슈 > 장 분위기 > 움직인 종목 > 인증·회사 이야기. 장이 한쪽으로 기울수록 장 얘기가 는다
   const wMarket = 0.16 + 0.07 * Math.min(1.5, Math.abs(mood));
   // 쉬는 날에는 쉬는 이야기와 이슈가 반반이고, 회사를 차분히 뜯어보는 글이 는다
+  const hot: [number, () => Draft | null][] = recordTalk(state, t0).length ? [[rest ? 0.09 : 0.07, recordDraft]] : [];
   const makers: [number, () => Draft | null][] = rest ? [
     [0.52, issueDraft],
     [0.36, restDraft],
     [0.12, companyDraft],
+    ...hot,
   ] : [
     [0.62, issueDraft],
     [wMarket, marketDraft],
     [0.1, moverDraft],
     [0.05, proofDraft],
     [0.05, companyDraft],
+    ...hot,
   ];
   for (let k = 0; k < count; k++) {
     const left = [...makers];

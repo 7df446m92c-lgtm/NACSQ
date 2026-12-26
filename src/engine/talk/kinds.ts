@@ -269,7 +269,7 @@ export function topicOf(n: NewsItem): Topic | undefined {
     slots.rival = slots.rv;
   }
   slots.subj = subject(kind, slots);
-  return { kind, sign: newsSign(n), ticker, slots, rumor: n.certainty === '루머', sequel: (n.story?.n ?? 0) > 0, read: n.category !== 'market' && slots.rv && n.tickers.length === 1 ? (n.read!.k === 'shift' ? (n.read!.s < 0 ? 'readwin' : 'readlose') : n.read!.s < 0 ? 'readcontag' : 'readtide') : undefined };
+  return { kind, sign: newsSign(n), ticker, slots, rumor: n.certainty === '루머', sequel: (n.story?.n ?? 0) > 0 && n.category !== 'market', read: n.category !== 'market' && slots.rv && n.tickers.length === 1 ? (n.read!.k === 'shift' ? (n.read!.s < 0 ? 'readwin' : 'readlose') : n.read!.s < 0 ? 'readcontag' : 'readtide') : undefined };
 }
 
 function named(h: string): string | undefined {
