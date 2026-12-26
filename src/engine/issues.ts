@@ -1,5 +1,6 @@
 // 실시간 이슈: 최근 뉴스를 중요도·관련 종목·충격·새로움으로 점수 매겨 순위를 낸다.
 // 메인 화면의 "실시간 이슈"와 커뮤니티 글감이 같은 순위를 쓴다.
+import { isRecordNews } from './records';
 import { storyKey } from './stories/key';
 import type { NewsItem } from './types';
 
@@ -15,7 +16,7 @@ export function issueScore(n: NewsItem, now: number): number {
 
 /** 이슈 순위에 오를 수 있는 기사: 최근 24시간, 알림과 장 시작·마감 같은 일상 시황은 뺀다 (뉴스 해석 시황은 넣는다) */
 export function isIssue(n: NewsItem, now: number): boolean {
-  return n.category !== 'system' && !(n.category === 'market' && n.importance < 3 && !n.read && !n.rest) && n.time <= now && now - n.time < 24 * HOUR;
+  return n.category !== 'system' && !(n.category === 'market' && n.importance < 3 && !n.read && !n.rest && !isRecordNews(n)) && n.time <= now && now - n.time < 24 * HOUR;
 }
 
 export function rankIssues(news: NewsItem[], now: number, limit = 10): NewsItem[] {

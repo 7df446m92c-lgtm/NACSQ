@@ -29,6 +29,7 @@ import { rebalanceIndex } from './indexCalc';
 import { REGIMES, SECTOR_KEYS, SECTOR_VOL, luldBand, nextRegime, type StaticCtx } from './model';
 import { COMMODITY_EPS, UNO_TARGET, VIB_TARGET, emit, generateBarNews, type NewsContext } from './news';
 import { stepReadings } from './reading';
+import { closeRecords, recordFlow, stepRecords, watchRecords, type PastCloses } from './records';
 import { Rng, STREAM, strKey } from './rng';
 import { cmMarketVolMul, cmSectorVolMul, cmStressLevel, decayCmStress } from './commodityShock';
 import { CM_BY_TARGET, CM_KEYS, Y_BY_TARGET, cmExposure, cmMoveSinceOpen, ensureOpexPlan, futValues, indexWeighted, opexEffect, rateSens, stepFutures, unoCurve, yMoveSinceOpen, type CmKey, type FutKey, type YKey } from './futures';
@@ -86,6 +87,8 @@ export interface SimOptions {
   /** 최근 뉴스 (커뮤니티 반응용) */
   recentNews?: NewsItem[];
   tenYearReturn?: () => number | null;
+  /** 종목의 지난 정규장 종가 전부. 없으면 신고가 규칙을 쓰지 않는다 */
+  past?: (i: number) => PastCloses;
 }
 
 const COMMODITY_PARAMS = {
@@ -206,6 +209,7 @@ export function simulateBar(state: MarketState, ctx: StaticCtx, bar: number, opt
   // ── A. 세션 전환 ──
   if (state.lastSession === 'regular' && rawSession !== 'regular') {
     dailyClose = finalizeRegular(state, ctx, t0, nctx);
+    if (opts.past) closeRecords(state, t0, dailyClose!.day, opts.past);
   }
   if (rawSession !== 'closed' && si.tradingDay !== state.tradingDay) {
     startTradingDay(state, si.tradingDay!);
@@ -235,6 +239,7 @@ export function simulateBar(state: MarketState, ctx: StaticCtx, bar: number, opt
   stepPandora(nctx, opts.tenYearReturn ?? (() => null));
   stepSideArcs(nctx);
   stepIpo(nctx, ctx);
+  stepRecords(nctx, opts.past);
 
   // ── D. 충격 커널 ──
   // N(t) = A[J + (1−J)(1−e^{−Δ/τ}) − R(1−e^{−Δ/τR})]
@@ -347,10 +352,13 @@ export function simulateBar(state: MarketState, ctx: StaticCtx, bar: number, opt
       const thin = session === 'regular' ? 1 : 1.15;
       // 옵션 딜러의 헤지 재조정: 숏 감마면 움직임이 커지고 롱 감마면 작아진다
       const gm = session === 'regular' ? gammaVolMul(options.s[i], opex.v !== 1) : 1;
+      // 최고가 바로 아래에서는 잠잠하고, 넘어서면 며칠 동안 출렁이며 조금 더 간다
+      const rec = recordFlow(state, i);
       const r =
-        gm * (ctx.beta[i] * M + sec + ctx.idio[i] * IDIO_NOISE * (1 + (s.earnVol ?? 0)) * thin * Math.sqrt(varfrac) * irng.t4()) +
+        gm * (rec.beta * ctx.beta[i] * M + sec + rec.idio * ctx.idio[i] * IDIO_NOISE * (1 + (s.earnVol ?? 0)) * thin * Math.sqrt(varfrac) * irng.t4()) +
         comm +
         rN +
+        (session === 'regular' ? rec.drift : 0) +
         ctx.kappa[i] * (s.lnV - s.lnP) * dt;
       s.lnV += (ctx.growth[i] + reg.eps) * dt;
       s.lnP += r;
@@ -401,7 +409,7 @@ export function simulateBar(state: MarketState, ctx: StaticCtx, bar: number, opt
       const act = 1 + 25 * Math.abs(rBar[i]) * Math.sqrt(SESSION_BARS[session]);
       const heat = state.stocks[i].volHeat ?? 0;
       activity[i] = act * (1 + heat);
-      barVol[i] = Math.round(((daily * share) / SESSION_BARS[session]) * uShape * opex.vol * act * (1 + heat) * Math.exp(0.3 * vrng.normal()));
+      barVol[i] = Math.round(((daily * share) / SESSION_BARS[session]) * uShape * opex.vol * recordFlow(state, i).volume * act * (1 + heat) * Math.exp(0.3 * vrng.normal()));
     }
   }
   // 열기는 장이 열려 있을 때 빨리(약 1시간), 닫혀 있을 때는 천천히 식는다 (밤사이 실적은 다음 날 개장까지 뜨겁다)
@@ -441,6 +449,7 @@ export function simulateBar(state: MarketState, ctx: StaticCtx, bar: number, opt
     const cntDisp = new Int32Array(N);
     let cbHaltUntil = state.cb.haltUntil;
     let closedNow = false;
+    let levelEnd = 0;
     for (let k = 0; k < TICKS_PER_BAR; k++) {
       const tt = t0 + (k + 1) * 1000;
       let level = 0;
@@ -477,6 +486,7 @@ export function simulateBar(state: MarketState, ctx: StaticCtx, bar: number, opt
         level += coef[i] * disp;
       }
       indexTicks[k] = level;
+      levelEnd = level;
       // 서킷브레이커 (정규장, 전일 지수 종가 대비)
       if (session === 'regular' && !closedNow && state.index.prevClose > 0) {
         const drop = level / state.index.prevClose - 1;
@@ -518,7 +528,7 @@ export function simulateBar(state: MarketState, ctx: StaticCtx, bar: number, opt
       ih = Math.max(ih, indexTicks[k]);
       il = Math.min(il, indexTicks[k]);
     }
-    indexBar = { t: t0, o: indexTicks[0], h: ih, l: il, c: indexTicks[TICKS_PER_BAR - 1], v: 0 };
+    indexBar = { t: t0, o: indexTicks[0], h: ih, l: il, c: levelEnd, v: 0 }; // indexTicks는 32비트라 끝값을 그대로 쓰면 가벼운 모드와 조금씩 어긋난다
   } else if (stocksOpen) {
     // 가벼운 모드 (7일보다 오래된 부재 구간): 틱 없이 종가만, 고가·저가는 근사
     const lrng = Rng.of(seed, STREAM.tick, bar, 1);
@@ -603,6 +613,7 @@ export function simulateBar(state: MarketState, ctx: StaticCtx, bar: number, opt
 
   // ── 뉴스 해석 시황 ──
   if (stocksOpen) stepReadings(nctx);
+  if (session === 'regular') watchRecords(nctx);
 
   // ── 선물 시세 (바 끝) ──
   let fut: Record<FutKey, number> | null = null;

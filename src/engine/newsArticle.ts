@@ -24,7 +24,7 @@ export function newsArticle(n: NewsItem): Article {
   const body = n.body.trim();
   // 대통령 성명은 원문 칸에 따로 보이므로 본문에서 되풀이하지 않는다
   const repeats = !body || bare(n.headline).includes(bare(body)) || (!!n.post && bare(body).includes(bare(n.post)));
-  const paragraphs = repeats ? [] : [body];
+  const paragraphs = repeats ? [] : body.split('\n');
   if (!n.ipo) return { paragraphs };
   // 상장 기사는 지금 단계가 무엇인지 설명을 붙인다
   const stage = n.eventId!.split('-').pop() as IpoStage;

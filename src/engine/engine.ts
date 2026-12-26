@@ -60,6 +60,7 @@ import { FUT_DEFS, FUT_KEYS, frontContract, futuresHistory, initFutures, isYield
 
 import { ipoStale, ipoViews, syncListings, type IpoView } from './ipo';
 import { ipoTimes } from './listings/schedule';
+import { RECORD_FROM, joinCloses, type PastCloses } from './records';
 import { REST_FROM } from './restDay';
 import { LISTINGS, listedAt } from './listings';
 import { buildOptionBoard, type OptionBoard } from './optionBoard';
@@ -75,6 +76,8 @@ export interface Meta {
   lastHistDay: string;
   /** 쉬는 날 뉴스 규칙으로 계산한 세계 (restDay.ts) */
   rest?: boolean;
+  /** 신고가 규칙으로 계산한 세계 (records.ts) */
+  records?: boolean;
 }
 
 export interface Bars5 {
@@ -406,7 +409,7 @@ export class Engine {
       if (meta) await kv.clear();
       const seed = shared ? WORLD.seed : (opts.seed ?? ((Math.random() * 2 ** 31) | 0));
       const close = shared ? worldStart() : lastRegularClose(opts.now);
-      meta = { version: STATE_VERSION, world: shared ? WORLD.version : undefined, seed, genesis: opts.now, startTime: close.time, lastHistDay: close.day, rest: true };
+      meta = { version: STATE_VERSION, world: shared ? WORLD.version : undefined, seed, genesis: opts.now, startTime: close.time, lastHistDay: close.day, rest: true, records: true };
       const ctx = buildCtx();
       const state = createInitialState(seed, close.time, ctx);
       e = new Engine(kv, meta, state, newAccount(opts.now), emptyBars5(), emptyDaily(), [], []);
@@ -439,11 +442,14 @@ export class Engine {
     const firstIpo = Math.min(...LISTINGS.map((l) => ipoTimes(l).draft));
     // 쉬는 날 뉴스 규칙이 시작된 뒤를 예전 규칙으로 계산해 둔 기기도 다시 계산한다. 그 전까지는 결과가 같다
     const oldRest = !e.meta.rest && barStart(e.state.bar) > REST_FROM;
-    if (!fresh && (oldRest || ipoStale(e.state))) {
-      e = e.rebuild(oldRest ? Math.min(REST_FROM, firstIpo) : firstIpo);
+    // 신고가 규칙(records.ts)도 마찬가지
+    const oldRecords = !e.meta.records && barStart(e.state.bar) > RECORD_FROM;
+    if (!fresh && (oldRest || oldRecords || ipoStale(e.state))) {
+      e = e.rebuild(Math.min(firstIpo, oldRest ? REST_FROM : Infinity, oldRecords ? RECORD_FROM : Infinity));
       rebuilt = true;
     }
     e.meta.rest = true;
+    e.meta.records = true;
     e.advance(opts.now, opts.onProgress);
     if (rebuilt) e.briefDays(opts.now).forEach((d) => e.briefs[d] || e.makeBrief(d));
     if (rebuilt) e.away = null;
@@ -479,6 +485,9 @@ export class Engine {
     return past > 0 ? this.state.index.level / past - 1 : null;
   };
 
+  /** 종목의 지난 정규장 종가 전부 */
+  private pastCloses = (i: number): PastCloses => joinCloses(this.history.days, this.history.stocks[i], this.daily.stocks[i] ?? []);
+
   /** now가 속한 바까지 계산한다 */
   advance(now: number, onProgress?: (p: number) => void): void {
     const nowBar = barOf(now);
@@ -503,6 +512,7 @@ export class Engine {
         community: b >= communityFrom,
         recentNews: b >= communityFrom ? this.recentNews(b * BAR_MS) : [],
         tenYearReturn: this.tenYearReturn,
+        past: this.pastCloses,
       });
       this.onBarStart(res);
       if (b < nowBar) this.finishBar(res);
