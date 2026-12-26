@@ -5,6 +5,8 @@ import { COMPANIES, SECTORS, TICKER_INDEX } from '../../engine/data/companies';
 import { articleComments } from '../../engine/articleComments';
 import { newsArticle } from '../../engine/newsArticle';
 import { storyKey } from '../../engine/stories/key';
+import { institutionOf } from '../../engine/data/institutions';
+import { InstIcon } from '../inst/InstIcon';
 import { eventsBetween } from '../../engine/events';
 import type { NewsItem } from '../../engine/types';
 import { COMMODITIES, commodityQuote, openCommodity } from '../commodity';
@@ -65,6 +67,7 @@ export function NewsDetail({ n, eng, open, close }: { n: NewsItem; eng: EngineVi
     };
   }, [close]);
 
+  const inst = n.inst ? institutionOf(n.inst) : undefined;
   const earn = ev?.kind === 'earnings' && !!n.report;
   const go = (t: string) => close(() => open(t));
 
@@ -157,6 +160,32 @@ export function NewsDetail({ n, eng, open, close }: { n: NewsItem; eng: EngineVi
               <span>
                 <b>{shortName(n.ipo, '')}</b>
                 <i>상장 일정과 기업 상세정보</i>
+              </span>
+              ›
+            </button>
+          </section>
+        )}
+
+        {inst && (
+          <section className="nd-stocks">
+            <h4>공시한 기관</h4>
+            <button className="ipo-link" onClick={() => close(() => (location.hash = `#/inst/${inst.key}`))}>
+              <InstIcon id={inst.key} type={inst.type} size={34} />
+              <span>
+                <b>{inst.name}</b>
+                <i>보유 종목과 지난 분기 변화</i>
+              </span>
+              ›
+            </button>
+          </section>
+        )}
+        {n.inst === 'all' && (
+          <section className="nd-stocks">
+            <h4>기관 공시</h4>
+            <button className="ipo-link" onClick={() => close(() => (location.hash = '#/inst'))}>
+              <span>
+                <b>기관별 보유 종목</b>
+                <i>기관과 상장사가 신고한 내역 전체</i>
               </span>
               ›
             </button>

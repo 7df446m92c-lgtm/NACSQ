@@ -359,4 +359,12 @@ export function arcSchedule(arc: { stage: ArcStage; stageEnd: number; cycle: num
   return out;
 }
 
+/** t 시각이 클론 전쟁(발화~정점) 중인가. 시드와 세계가 시작된 시각으로만 정해진다 */
+export function cloneWar(seed: number, startTime: number): (t: number) => boolean {
+  const plan = arcSchedule(initSideArcs(seed, startTime).clone, sideDuration(seed, 'clone'));
+  const from = plan.find((x) => x.stage === '발화')!.at;
+  const to = plan.find((x) => x.stage === '결말')!.at;
+  return (t) => t >= from && t < to;
+}
+
 export const sideDuration = (seed: number, key: SideArcKey) => (stage: Live, cycle: number) => sampleDuration(seed, key, cycle, stage);

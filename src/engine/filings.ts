@@ -1,8 +1,9 @@
 // 13F 공시: 분기 마지막 거래일의 보유 주식을 45일 안에 공개한다 (현실 미국 규칙).
-// 보유 주식은 (시드, 기관, 종목, 분기)와 분기 말 종가로만 정해진다. 저장하지 않고 볼 때마다 계산하며 시세에는 영향을 주지 않는다.
+// 보유 주식은 (시드, 기관, 종목, 분기)와 분기 말 종가, 클론 전쟁 여부로만 정해진다. 저장하지 않고 볼 때마다 계산한다.
+// 공시가 나올 때의 기사와 주가 반응은 filingNews.ts가 맡는다.
 import { addDays, etToUtc, isTradingDay, ymdKey, type YMD } from './calendar';
 import { ALL_COMPANIES, ALL_INDEX, BASE_N, floatRatios, sharesOf } from './data/companies';
-import { FILING_MIN, GOV_STAKE, INSTITUTIONS, OTHERS_OF_FLOAT, PUT_TARGETS, institutionOf, type InstType, type Institution } from './data/institutions';
+import { FILING_MIN, GOV_STAKE, INSTITUTIONS, OTHERS_OF_FLOAT, PUT_TARGETS, VENTURES, institutionOf, type InstType, type Institution } from './data/institutions';
 import { listedBy, listingOf } from './listings';
 import { Rng, strKey } from './rng';
 
@@ -24,6 +25,9 @@ export function deadline(q: Quarter): YMD {
   return d;
 }
 
+/** 캘린더의 마감 일정 번호. 정리 기사와 이어진다 */
+export const filingEventId = (q: Quarter) => `f13-${ymdKey(deadline(q))}`;
+
 const TAG = strKey('13f');
 
 /** 이 기관이 q분기 보유 내역을 내는 시각. 정규장이 끝난 뒤에 낸다 */
@@ -42,8 +46,49 @@ export function latestFiled(seed: number, inst: Institution, t: number): Quarter
   return q;
 }
 
-/** 분기 말 종가 (ALL_COMPANIES 순서). 상장 전이면 0 */
-export type CloseAt = (q: Quarter) => readonly number[];
+/** 분기 말 종가 (ALL_COMPANIES 순서). 상장 전이면 0. war는 그 시각에 클론 전쟁 중인지 */
+export type CloseAt = ((q: Quarter) => readonly number[]) & { war?: (t: number) => boolean };
+
+/** 기사와 주가 반응, 상장사의 새 투자가 시작되는 분기 (2026년 4분기 공시부터) */
+export const FIRST_QUARTER: Quarter = 2026 * 4 + 3;
+
+/** 상장사의 새 투자: 어느 회사가 누구 지분을 언제부터 언제 전까지 갖나 */
+export interface Venture {
+  corp: string;
+  ticker: string;
+  field: string;
+  own: number;
+  from: Quarter;
+  until: Quarter;
+}
+const ventureCache = new Map<string, Venture | null>();
+/** from 분기에 시작한 투자. 없는 분기도 있다 */
+function ventureOf(seed: number, from: Quarter): Venture | null {
+  if (from < FIRST_QUARTER) return null;
+  const key = `${seed}|${from}`;
+  let v = ventureCache.get(key);
+  if (v === undefined) {
+    const r = Rng.of(seed, TAG, strKey('venture'), from);
+    v = null;
+    if (r.chance(0.65)) {
+      // 요 몇 년 사이 이미 고른 짝은 뺀다
+      const used = Array.from({ length: LONGEST }, (_, k) => ventureOf(seed, from - 1 - k)).map((x) => x && `${x.corp}|${x.ticker}`);
+      const [corp, ticker, field] = r.pick(VENTURES.filter(([a, b]) => !used.includes(`${a}|${b}`)));
+      v = { corp, ticker, field, own: Math.round(r.range(8, 30)) / 1000, from, until: from + r.int(3, LONGEST) };
+    }
+    ventureCache.set(key, v);
+  }
+  return v;
+}
+const LONGEST = 8;
+/** q분기 말에 이 상장사가 갖고 있는 새 투자 */
+export function venturesAt(seed: number, corp: string, q: Quarter): Venture[] {
+  return Array.from({ length: LONGEST }, (_, k) => ventureOf(seed, q - k)).filter((v): v is Venture => v !== null && v.corp === corp && q < v.until);
+}
+
+/** 클론 전쟁이 이어지는 동안 군수·조선 주식을 늘리는 곳 */
+const WAR_BUYERS = new Set(['republic', 'clan']);
+const WAR_STOCKS = new Set(ALL_COMPANIES.filter((c) => c.sector === 'DEF' || c.ticker === 'KUAT').map((c) => c.ticker));
 
 /** 정해 둔 유통 주식 비율. 새로 상장한 회사는 공모 물량 기준 */
 const FLOAT = floatRatios();
@@ -87,12 +132,17 @@ export function sharesAt(seed: number, inst: Institution, q: Quarter, closeAt: C
   const moves = now.map((p, i) => (p > 0 && before[i] > 0 ? Math.log(p / before[i]) : NaN));
   const known = moves.filter(Number.isFinite);
   const avg = known.reduce((a, b) => a + b, 0) / Math.max(1, known.length);
+  const war = WAR_BUYERS.has(inst.key) && !!closeAt.war?.(etToUtc(quarterEnd(q), 16 * 60));
+  const extra = inst.type === '상장사' ? venturesAt(seed, inst.key, q) : [];
   return ALL_COMPANIES.map((c, i) => {
+    const v = extra.find((x) => x.ticker === c.ticker);
+    if (v && now[i] > 0) return Math.round(v.own * sharesOf(c));
     if (!base[i] || !(now[i] > 0)) return 0;
     const m = mood(seed, inst.key, c.ticker, q);
     if (inst.exit !== undefined && m < inst.exit) return 0;
     const rel = Number.isFinite(moves[i]) ? Math.max(-0.5, Math.min(0.5, moves[i] - avg)) : 0;
     let x = inst.turn * m + inst.chase * rel;
+    if (war && WAR_STOCKS.has(c.ticker)) x += 0.3;
     if (inst.step) x = Math.round(x / inst.step) * inst.step;
     return Math.round(base[i] * Math.exp(x));
   });

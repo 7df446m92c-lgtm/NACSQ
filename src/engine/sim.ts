@@ -30,6 +30,8 @@ import { REGIMES, SECTOR_KEYS, SECTOR_VOL, luldBand, nextRegime, type StaticCtx 
 import { COMMODITY_EPS, UNO_TARGET, VIB_TARGET, emit, generateBarNews, type NewsContext } from './news';
 import { stepReadings } from './reading';
 import { closeRecords, recordFlow, stepRecords, watchRecords, type PastCloses } from './records';
+import { stepFilings } from './filingNews';
+import type { CloseAt } from './filings';
 import { Rng, STREAM, strKey } from './rng';
 import { cmMarketVolMul, cmSectorVolMul, cmStressLevel, decayCmStress } from './commodityShock';
 import { CM_BY_TARGET, CM_KEYS, Y_BY_TARGET, cmExposure, cmMoveSinceOpen, ensureOpexPlan, futValues, indexWeighted, opexEffect, rateSens, stepFutures, unoCurve, yMoveSinceOpen, type CmKey, type FutKey, type YKey } from './futures';
@@ -89,6 +91,8 @@ export interface SimOptions {
   tenYearReturn?: () => number | null;
   /** 종목의 지난 정규장 종가 전부. 없으면 신고가 규칙을 쓰지 않는다 */
   past?: (i: number) => PastCloses;
+  /** 분기 말 종가표. 없으면 13F 기사를 내지 않는다 */
+  filings?: () => CloseAt;
 }
 
 const COMMODITY_PARAMS = {
@@ -240,6 +244,7 @@ export function simulateBar(state: MarketState, ctx: StaticCtx, bar: number, opt
   stepSideArcs(nctx);
   stepIpo(nctx, ctx);
   stepRecords(nctx, opts.past);
+  stepFilings(nctx, opts.filings);
 
   // ── D. 충격 커널 ──
   // N(t) = A[J + (1−J)(1−e^{−Δ/τ}) − R(1−e^{−Δ/τR})]

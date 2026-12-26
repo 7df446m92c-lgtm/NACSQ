@@ -64,6 +64,8 @@ import { RECORD_FROM, joinCloses, type PastCloses } from './records';
 import { REST_FROM } from './restDay';
 import { LISTINGS, listedAt } from './listings';
 import { buildOptionBoard, type OptionBoard } from './optionBoard';
+import { FILING_FROM } from './filingNews';
+import { cloneWar } from './sideArcs';
 import { closeFinder, filingBoard, holdersOf, institutionView, type CloseAt, type FilingBoard, type HoldersView, type InstView } from './filings';
 
 export interface Meta {
@@ -78,6 +80,8 @@ export interface Meta {
   rest?: boolean;
   /** 신고가 규칙으로 계산한 세계 (records.ts) */
   records?: boolean;
+  /** 13F 기사 규칙으로 계산한 세계 (filingNews.ts) */
+  filings?: boolean;
 }
 
 export interface Bars5 {
@@ -409,7 +413,7 @@ export class Engine {
       if (meta) await kv.clear();
       const seed = shared ? WORLD.seed : (opts.seed ?? ((Math.random() * 2 ** 31) | 0));
       const close = shared ? worldStart() : lastRegularClose(opts.now);
-      meta = { version: STATE_VERSION, world: shared ? WORLD.version : undefined, seed, genesis: opts.now, startTime: close.time, lastHistDay: close.day, rest: true, records: true };
+      meta = { version: STATE_VERSION, world: shared ? WORLD.version : undefined, seed, genesis: opts.now, startTime: close.time, lastHistDay: close.day, rest: true, records: true, filings: true };
       const ctx = buildCtx();
       const state = createInitialState(seed, close.time, ctx);
       e = new Engine(kv, meta, state, newAccount(opts.now), emptyBars5(), emptyDaily(), [], []);
@@ -444,12 +448,15 @@ export class Engine {
     const oldRest = !e.meta.rest && barStart(e.state.bar) > REST_FROM;
     // 신고가 규칙(records.ts)도 마찬가지
     const oldRecords = !e.meta.records && barStart(e.state.bar) > RECORD_FROM;
-    if (!fresh && (oldRest || oldRecords || ipoStale(e.state))) {
-      e = e.rebuild(Math.min(firstIpo, oldRest ? REST_FROM : Infinity, oldRecords ? RECORD_FROM : Infinity));
+    // 13F 기사와 주가 반응(filingNews.ts)도 마찬가지
+    const oldFilings = !e.meta.filings && barStart(e.state.bar) > FILING_FROM;
+    if (!fresh && (oldRest || oldRecords || oldFilings || ipoStale(e.state))) {
+      e = e.rebuild(Math.min(firstIpo, oldRest ? REST_FROM : Infinity, oldRecords ? RECORD_FROM : Infinity, oldFilings ? FILING_FROM : Infinity));
       rebuilt = true;
     }
     e.meta.rest = true;
     e.meta.records = true;
+    e.meta.filings = true;
     e.advance(opts.now, opts.onProgress);
     if (rebuilt) e.briefDays(opts.now).forEach((d) => e.briefs[d] || e.makeBrief(d));
     if (rebuilt) e.away = null;
@@ -513,6 +520,7 @@ export class Engine {
         recentNews: b >= communityFrom ? this.recentNews(b * BAR_MS) : [],
         tenYearReturn: this.tenYearReturn,
         past: this.pastCloses,
+        filings: () => this.closeAt(),
       });
       this.onBarStart(res);
       if (b < nowBar) this.finishBar(res);
@@ -995,7 +1003,7 @@ export class Engine {
   private closes?: { days: number; at: CloseAt };
   private closeAt(): CloseAt {
     const n = this.daily.index.length;
-    if (this.closes?.days !== n) this.closes = { days: n, at: closeFinder(this.history.days, this.history.stocks, this.daily.stocks) };
+    if (this.closes?.days !== n) this.closes = { days: n, at: Object.assign(closeFinder(this.history.days, this.history.stocks, this.daily.stocks), { war: cloneWar(this.meta.seed, this.meta.startTime) }) };
     return this.closes!.at;
   }
   filings(now: number): FilingBoard {

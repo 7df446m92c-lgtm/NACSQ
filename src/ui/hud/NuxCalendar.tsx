@@ -36,6 +36,7 @@ export const KIND_LABEL: Record<EventKind, string> = {
   ipo: '신규상장',
   opex: '옵션만기',
   futexp: '선물만기',
+  filing: '기관공시',
 };
 
 /** 한국 날짜 0시 (UTC ms) */
@@ -343,6 +344,7 @@ const KIND_ICON: Record<EventKind, ReactNode> = {
   ipo: ICON.flag,
   opex: ICON.clock,
   futexp: ICON.clock,
+  filing: ICON.hall,
 };
 
 /** 어닝콜 두 번(가이던스·질의응답)의 충격 합. 같은 일정의 call 기사를 모두 더한다 */
@@ -396,6 +398,11 @@ function EventRow({ e, eng, info, open }: { e: CalEvent; eng: EngineView; info?:
             {e.detail}
             {expect && ` · ${expect}`}
           </p>
+        )}
+        {e.kind === 'filing' && done && (
+          <a className="cv-link" href="#/inst">
+            기관별 보유 종목 보기
+          </a>
         )}
         {call && (
           <button className="cv-link" onClick={() => openNews(call)}>
