@@ -1032,6 +1032,11 @@ body {
   font-style: normal;
   font-size: 12px;
 }
+.ft-main-px .ft-since,
+.ft-basis {
+  color: var(--dim-2);
+  font-size: 12px;
+}
 .ft-ranges {
   display: flex;
   gap: 4px;
