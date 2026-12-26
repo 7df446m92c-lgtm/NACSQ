@@ -134,6 +134,10 @@ export interface FutChart {
   range: FutRange;
   bars: ChartBar[];
   prevClose: number | null;
+  /** 이 기간의 등락 기준: n거래일 전 정산가 (1일=1, 1주=5, 3달=63, 1년=250거래일 전) */
+  base: number | null;
+  /** 기준 정산가의 거래일 */
+  baseDay: string | null;
 }
 
 export interface Quote {
@@ -794,18 +798,42 @@ export class Engine {
     return { price: c.display, chgPct: ref > 0 ? (c.display / ref - 1) * 100 : 0 };
   }
 
-  /** 선물 등락의 기준 정산가. 정산 뒤 다시 열릴 때(뉴욕 18:00, 금요일이면 일요일)까지는 그 전 정산가와 견준다 */
-  private futRef(key: FutKey, now: number): number {
-    const f = this.state.futures!;
-    const days = this.daily.fut ?? [];
-    const j = FUT_KEYS.indexOf(key);
-    const last = parseYmd(days[days.length - 1]?.[0] ?? this.meta.lastHistDay);
+  /** 마지막으로 정산한 거래일 */
+  private futLastDay(): string {
+    return this.daily.fut?.at(-1)?.[0] ?? this.meta.lastHistDay;
+  }
+
+  /** 마지막 정산 뒤에 선물이 다시 열렸는지 */
+  private futReopened(now: number): boolean {
+    const last = parseYmd(this.futLastDay());
     let open = etToUtc(last, 18 * 60);
     for (let k = 1; k < 4 && !isCommodityOpen(open); k++) open = etToUtc(addDays(last, k), 18 * 60);
-    if (now >= open) return f.prev[key];
-    if (days.length >= 2) return days[days.length - 2][1][j];
+    return now >= open;
+  }
+
+  /**
+   * 선물 등락의 기준 정산가: 지금 거래에서 n거래일 전 (1 = 바로 앞 정산).
+   * 정산 뒤 다시 열릴 때(뉴욕 18:00, 금요일이면 일요일)까지는 방금 끝난 거래를 지금 거래로 본다.
+   */
+  private futBack(key: FutKey, now: number, n: number): { price: number; day: string } | null {
+    const days = this.daily.fut ?? [];
+    const j = FUT_KEYS.indexOf(key);
+    const back = this.futReopened(now) ? n : n + 1;
+    if (back <= days.length) {
+      const [day, vals] = days[days.length - back];
+      return { price: vals[j], day };
+    }
+    const hd = this.history.days;
     const h = this.futHist()![key];
-    return h[h.length - 2 + days.length] || f.prev[key];
+    const i = hd.length - (back - days.length);
+    // 기록보다 앞이면 가장 오래된 값
+    const at = i >= 0 && h[i] > 0 ? i : h.findIndex((v) => v > 0);
+    return at >= 0 ? { price: h[at], day: hd[at] } : null;
+  }
+
+  /** 1일 등락의 기준 정산가 */
+  private futRef(key: FutKey, now: number): number {
+    return this.futBack(key, now, 1)?.price || this.state.futures!.prev[key];
   }
 
   snapshot(now: number, drain = false): Snapshot {
@@ -1114,31 +1142,46 @@ export class Engine {
 
   futChart(key: FutKey, range: FutRange, now: number): FutChart {
     const f = this.state.futures;
-    const empty: FutChart = { key, range, bars: [], prevClose: null };
+    const empty: FutChart = { key, range, bars: [], prevClose: null, base: null, baseDay: null };
     if (!f || !FUT_KEYS.includes(key)) return empty;
     const bar = (t: number, v: number): ChartBar => ({ time: t, open: v, high: v, low: v, close: v, volume: 0 });
     const j = FUT_KEYS.indexOf(key);
     const live = this.futLive(now, this.snapshotIndexLevel(now))![key];
+    const back = (n: number): Pick<FutChart, 'base' | 'baseDay'> => {
+      const b = this.futBack(key, now, n);
+      return { base: b?.price ?? null, baseDay: b?.day ?? null };
+    };
     if (range === '1d' || range === '1w') {
       const rows = this.bars5.fut ?? [];
       // 1일: 거래가 쉬는 동안에는 마지막으로 거래된 하루를 보여 준다
-      const from = range === '1d' ? Math.min(now, (rows[rows.length - 1]?.[0] ?? now) + BAR_MS) - DAY : now - 7 * DAY;
+      // 1주: 등락 기준인 5거래일 전 정산 시각부터 보여 준다
+      const base = back(range === '1d' ? 1 : 5);
+      const baseDay = base.baseDay ? parseYmd(base.baseDay) : null;
+      const from = range === '1d' ? Math.min(now, (rows[rows.length - 1]?.[0] ?? now) + BAR_MS) - DAY : baseDay ? etToUtc(baseDay, regularCloseMin(baseDay)) : now - 7 * DAY;
       const out: ChartBar[] = [];
       for (const [t, vals] of rows) if (t >= from) out.push(bar(t / 1000, vals[j]));
       if (this.current && (this.current.futOpen || this.current.stocksOpen)) out.push(bar(this.current.start / 1000, live));
       const bars = range === '1w' ? aggregateMinutes(out, 30) : out;
-      return { ...empty, bars, prevClose: this.futRef(key, now) ?? null };
+      return { ...empty, ...base, bars, prevClose: this.futRef(key, now) ?? null };
     }
     const h = this.history;
     const hist = this.futHist()!;
     const daily: ChartBar[] = [];
     for (let d = 0; d < h.days.length; d++) if (hist[key][d] > 0) daily.push(bar(dayTime(h.days[d]), hist[key][d]));
     for (const [day, vals] of this.daily.fut ?? []) daily.push(bar(dayTime(day), vals[j]));
-    const today = this.state.tradingDay ?? ymdKeyOf(now);
+    let today = this.state.tradingDay ?? ymdKeyOf(now);
+    // 선물은 다시 열렸는데 주식은 아직이면 다음 거래일 몫이다 (방금 정산한 날을 덮어쓰지 않게)
+    const settled = this.futLastDay();
+    if (today <= settled && this.futReopened(now)) {
+      let d = addDays(parseYmd(settled), 1);
+      while (!isTradingDay(d)) d = addDays(d, 1);
+      today = ymdKey(d);
+    }
     daily.push(bar(dayTime(today), live));
     const clean = dedupe(daily);
     const bars = range === '3m' ? clean.slice(-63) : range === '1y' ? clean.slice(-250) : aggregateWeekly(clean).slice(-261);
-    return { ...empty, bars };
+    const n = range === '3m' ? 63 : range === '1y' ? 250 : clean.filter((b) => b.time >= (bars[0]?.time ?? 0)).length;
+    return { ...empty, ...back(n), bars };
   }
 
   private snapshotIndexLevel(now: number): number {

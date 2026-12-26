@@ -99,4 +99,36 @@ describe('선물 시세', () => {
     const long = e.futChart('US10Y', '5y', now).bars;
     expect(new Set(long.map((b) => b.close.toFixed(2))).size).toBeGreaterThan(20);
   });
+
+  it('기간별 등락 기준은 그 기간 전 거래일의 정산가다', async () => {
+    const t0 = Date.parse('2026-12-14T03:00:00Z');
+    const e = await Engine.open(new MemoryKV(), { now: t0, seed: 7 });
+    const check = (now: number) => {
+      for (let t = e.state.bar * 300_000; t < now; t += 300_000) e.tick(t);
+      const snap = e.tick(now);
+      const days = [...e.history.days, ...e.daily.fut!.map(([d]) => d)];
+      for (const q of snap.fut!.list) {
+        const d1 = e.futChart(q.key, '1d', now);
+        expect(d1.base).toBe(q.prev);
+        const i1 = days.indexOf(d1.baseDay!);
+        expect(days.length - 1 - i1).toBeLessThanOrEqual(1);
+        for (const [r, n] of [['1w', 5], ['3m', 63], ['1y', 250]] as const) {
+          const c = e.futChart(q.key, r, now);
+          expect(c.baseDay).toBe(days[i1 - (n - 1)]);
+          expect(c.base).toBeGreaterThan(0);
+        }
+        const y5 = e.futChart(q.key, '5y', now);
+        expect(Date.parse(y5.baseDay!) / 1000).toBeLessThan(y5.bars[0].time);
+        expect((now - Date.parse(y5.baseDay!)) / (365.25 * DAY)).toBeCloseTo(5, 1);
+        // 1주 차트는 기준 정산 시각부터 시작해 기준가와 이어진다
+        const w = e.futChart(q.key, '1w', now);
+        expect(w.bars[0].time * 1000).toBeGreaterThanOrEqual(Date.parse(w.baseDay!) + 18 * 3600_000);
+      }
+    };
+    check(Date.parse('2026-12-16T18:00:00Z')); // 정규장 중
+    check(Date.parse('2026-12-16T21:30:00Z')); // 정산 뒤, 다시 열리기 전
+    check(Date.parse('2026-12-17T00:30:00Z')); // 다시 열린 뒤
+    const e5 = e.futChart('CL', '1w', Date.parse('2026-12-17T00:30:00Z'));
+    expect(e5.baseDay).toBe('2026-12-10');
+  });
 });
