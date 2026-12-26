@@ -280,5 +280,6 @@ export function subject(kind: string, slots: Slots): string | undefined {
   const s = KINDS[kind]?.subj;
   if (!s) return undefined;
   if (s.includes('{co}') && !slots.co) return undefined;
-  return s.replace('{co}', slots.co ?? '');
+  if (s.includes('{inst}') && !slots.inst) return undefined;
+  return s.replace('{co}', slots.co ?? '').replace('{inst}', slots.inst ?? '');
 }

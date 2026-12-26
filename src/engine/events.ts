@@ -18,6 +18,7 @@ import { DAY, HOUR, addDays, dow, etToUtc, etWall, isTradingDay, ymdKey, type YM
 import { Rng, strKey } from './rng';
 import { LEADERS, SUMMITS, SUMMIT_HOSTS } from './data/president';
 import { opexDayOf } from './futures';
+import { deadline, filingEventId, quarterEnd, quarterName, quarterOf } from './filings';
 
 export type EventKind =
   | 'earnings'
@@ -36,7 +37,8 @@ export type EventKind =
   | 'world'
   | 'ipo'
   | 'opex'
-  | 'futexp';
+  | 'futexp'
+  | 'filing';
 
 export interface CalEvent {
   id: string;
@@ -408,6 +410,14 @@ function opexFor(y: number, m: number): CalEvent[] {
   return out;
 }
 
+// ── 13F 기관 공시 마감: 분기 끝에서 45일 (기사는 filingNews.ts) ──
+function filingFor(y: number, m: number): CalEvent[] {
+  if (m % 3 !== 2) return [];
+  const q = quarterOf({ y, m, d: 1 }) - 1;
+  const end = quarterEnd(q);
+  return [{ id: filingEventId(q), time: etToUtc(deadline(q), 17 * 60 + 30), kind: 'filing', title: `${quarterName(q)} 기관 공시 마감 (13F)`, detail: `기관과 상장사가 ${end.m}월 ${end.d}일에 갖고 있던 주식을 공개한다. 헤지펀드와 상장사는 마감 직전에 몰린다`, tickers: [], importance: 2 }];
+}
+
 /** 주간 원유 재고 (매주 수요일 10:30 뉴욕) */
 function oilFor(y: number, m: number): CalEvent[] {
   const out: CalEvent[] = [];
@@ -542,7 +552,7 @@ export function eventsOfMonth(y: number, m: number): CalEvent[] {
   const key = `${y}-${m}`;
   let v = monthCache.get(key);
   if (!v) {
-    v = [...earningsFor(y, m), ...companyEventsFor(y, m), ...agmFor(y, m), ...hearingsFor(y, m), ...reviewsFor(y, m), ...civicFor(y, m), ...macroFor(y, m), ...commodityFor(y, m), ...opexFor(y, m), ...oilFor(y, m), ...presidentFor(y, m), ...summitsFor(y, m), ...listingsFor(y, m)].filter((e) => e.kind === 'ipo' || !ONE_COMPANY.has(e.kind) || listedAt(e.tickers[0], e.time)).sort((a, b) => a.time - b.time);
+    v = [...earningsFor(y, m), ...companyEventsFor(y, m), ...agmFor(y, m), ...hearingsFor(y, m), ...reviewsFor(y, m), ...civicFor(y, m), ...macroFor(y, m), ...commodityFor(y, m), ...opexFor(y, m), ...filingFor(y, m), ...oilFor(y, m), ...presidentFor(y, m), ...summitsFor(y, m), ...listingsFor(y, m)].filter((e) => e.kind === 'ipo' || !ONE_COMPANY.has(e.kind) || listedAt(e.tickers[0], e.time)).sort((a, b) => a.time - b.time);
     // 이 달에 속하는 것만 (공휴일로 밀린 일정은 그대로 둔다)
     monthCache.set(key, v);
     if (monthCache.size > 48) monthCache.delete(monthCache.keys().next().value!);

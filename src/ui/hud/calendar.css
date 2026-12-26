@@ -285,7 +285,7 @@
 :root[data-theme] .cv .cv-logo {
   background: none;
 }
-:root[data-theme] .cv-ico:is(.k-rate, .k-minutes, .k-macro, .k-opex, .k-futexp) {
+:root[data-theme] .cv-ico:is(.k-rate, .k-minutes, .k-macro, .k-opex, .k-futexp, .k-filing) {
   color: var(--tz-blue);
   background: var(--tz-blue-bg);
 }

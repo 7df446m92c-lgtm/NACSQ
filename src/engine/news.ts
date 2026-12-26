@@ -6,7 +6,7 @@ import { SPOKES, fits } from './data/companyTraits';
 import { COMPANY_SPECIFIC, GENERIC_COMPANY, MACRO_NEWS, SECTOR_NEWS, type CompanyTemplate } from './data/newsTemplates';
 import type { Tag } from './data/world';
 import { BAR_MS, DAY, HOUR, MIN, etToUtc, etWall, ymdKey, type Session, type YMD } from './calendar';
-import { kernelFor, propagate } from './propagate';
+import { kernelFor, propagate, type Spread } from './propagate';
 import { Rng, STREAM } from './rng';
 import { REST_FROM, restDayAt } from './restDay';
 import { stepRestNews } from './restNews';
@@ -18,6 +18,7 @@ import { bumpCmStress } from './commodityShock';
 import { companyVars, openStories, openStory, processStories, scriptFor, storyVars } from './stories';
 import { eventsBetween } from './events';
 import { fillLine } from './talk/dsl';
+import { FILING_FROM, PENSION, gothamStake } from './filingNews';
 import { applyReading, readMacro, readNews, watchMacro } from './reading';
 import type { MarketState, NewsItem, ReadKind } from './types';
 
@@ -69,6 +70,8 @@ export interface EmitSpec {
   read?: { ticker: string; prior?: ReadKind; keep?: boolean; kind?: string; sequel?: boolean; of?: string };
   /** 관련 종목으로 표시하지 않고 넘기는 충격 (티커 → 로그수익률). 상장 소식에 경쟁·협력사가 반응할 때 */
   ripple?: Record<string, number>;
+  /** 관련 회사로 번지지 않는 소식 (지분 공시처럼 그 주식의 수급 얘기일 때) */
+  alone?: boolean;
 }
 
 /** 직접 충격 크기에 따른 거래량 열기 */
@@ -93,7 +96,7 @@ export function emit(ctx: NewsContext, spec: EmitSpec): NewsItem {
   if (reading) spec = { ...spec, direct: { ...spec.direct, [spec.read!.ticker]: spec.direct![spec.read!.ticker] * reading.own }, kernel: reading.kernel ?? spec.kernel };
   const direct = new Map<number, number>();
   for (const [t, A] of Object.entries(spec.direct ?? {})) direct.set(idx(t), A);
-  const spreads = direct.size || spec.tags?.length ? propagate(direct, { industry: spec.industry, tags: spec.tags, read: !!reading }) : [];
+  const spreads: Spread[] = spec.alone ? [...direct].map(([stock, A]) => ({ stock, A, channel: 'D' as const })) : direct.size || spec.tags?.length ? propagate(direct, { industry: spec.industry, tags: spec.tags, read: !!reading }) : [];
   // 경쟁사 반응. 공급망처럼 천천히 번지지 않고 소식이 나온 날 대부분 들어간다
   for (const [t, A] of reading?.rivals ?? []) spreads.push({ stock: idx(t), A, channel: 'R' });
   const impact: Record<string, number> = {};
@@ -288,7 +291,7 @@ function companyNews(ctx: NewsContext, rng: Rng, time: number) {
   const seen = (state.recentHeads ??= {});
   const busy = eventsBetween(time - 15 * DAY, time + 40 * DAY).some((e) => e.kind === 'hearing' && e.tickers[0] === c.ticker);
   const list = young(state, c.ticker, rng.chance(pool.pPos) ? pool.pos : pool.neg).filter(
-    (t) => !(time - (seen[`*|${t.h}`] ?? -Infinity) < SAME_KIND) && !(busy && t.h.includes('청문회')) && !state.stories?.some((s) => s.ticker === c.ticker && s.key === scriptFor('company', t.h)?.key),
+    (t) => !(time >= FILING_FROM && (t.h === PENSION || (t.h.startsWith('고담 이벤트') && !gothamStake(c.ticker)))) && !(time - (seen[`*|${t.h}`] ?? -Infinity) < SAME_KIND) && !(busy && t.h.includes('청문회')) && !state.stories?.some((s) => s.ticker === c.ticker && s.key === scriptFor('company', t.h)?.key),
   );
   if (!list.length) return;
   const tpl = pickFresh(state, rng, list, (t) => `${c.ticker}|${t.h}`, time, FRESH_COMPANY);
@@ -300,6 +303,8 @@ function companyNews(ctx: NewsContext, rng: Rng, time: number) {
   const big = rng.chance(0.06) ? rng.range(2, 3.5) : 1;
   const A = (tpl.sign * rng.range(tpl.mag[0], tpl.mag[1]) * scale * big) / 100;
   const vars = storyVars(state, c.ticker, rng);
+  // 고담 이벤트가 밝히는 지분은 기관 공시에 나오는 규모와 맞춘다
+  if (time >= FILING_FROM && tpl.h.startsWith('고담 이벤트')) vars.p = gothamStake(c.ticker)!;
   const slots = { ...companyVars(c.ticker), ...vars };
   const headline = fillLine(tpl.h, slots, rng)!;
   const body = fillLine(tpl.b, slots, rng)!;

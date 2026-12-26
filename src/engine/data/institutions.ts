@@ -84,6 +84,28 @@ const CORPS: Institution[] = [
 export const INSTITUTIONS: readonly Institution[] = [...INST, ...CORPS];
 export const institutionOf = (key: string): Institution | undefined => INSTITUTIONS.find((x) => x.key === key);
 
+/** 상장사가 새로 지분을 살 만한 상대와 두 회사가 얽힌 분야. 분기마다 하나쯤 고른다 (filings.ts) */
+export const VENTURES: readonly [string, string, string][] = [
+  ['STRK', 'DPHI', '원자로 제어용 신경망 칩'],
+  ['STRK', 'APTS', '고밀도 에너지 실험'],
+  ['STRK', 'ORCA', '궤도 발전 설비 운송'],
+  ['WYLT', 'ORCA', '식민지 보급 화물'],
+  ['WYLT', 'INGT', '외계 생물 표본 연구'],
+  ['WYLT', 'TRAT', '식민지 응급 의료'],
+  ['KUAT', 'LUCH', '달 조선소 부지'],
+  ['KUAT', 'CYDY', '함선 자동 항법'],
+  ['ARSK', 'HELX', '연구 시설 경비'],
+  ['ARSK', 'APTS', '실험실 자동화'],
+  ['RDA', 'TRAT', '광산 구급'],
+  ['RDA', 'BIOT', '외계 식물 종자 연구'],
+  ['UMBR', 'TRAT', '응급 의약품'],
+  ['UMBR', 'BLKM', '격리 실험 설비'],
+  ['MLTC', 'VSKA', '보병 장갑'],
+  ['MLTC', 'HELX', '군 시설 경비'],
+  ['WAYN', 'VISK', '도시 재건'],
+  ['WAYN', 'OSCP', '병원용 의약품'],
+];
+
 /** 이름을 따로 적지 않는 나머지 제출 기관이 갖는 몫 (유통 주식 대비) */
 export const OTHERS_OF_FLOAT = 0.23;
 /** 레드 라인이 풋을 살 만한 종목 (정부 지배 회사는 뺀다) */

@@ -267,6 +267,8 @@ export interface MarketState {
   /** 종목별 최고가 기록과 예약한 신고가 기사 (records.ts) */
   records?: RecordState[];
   recQueue?: { at: number; tickers: string[]; headline: string; body: string; importance: 1 | 2; story?: { id: string; n: number; kind: string }; v?: Record<string, string> }[];
+  /** 이번 분기 13F 기사 계획 (filingNews.ts) */
+  filings?: { q: number; items: FilingItem[]; done: FilingItem[]; wrapAt: number; talk?: { until: number; v: Record<string, string> } };
   /** 새로 뽑힌 임원 ("티커|직책" → 이름) */
   execs?: Record<string, string>;
   /** NUCA 대통령 브리짓 스트랜드 (표결·감사·테러 대응 등 진행 중인 일, 지지율) */
@@ -297,6 +299,22 @@ export interface MarketState {
   recentRestKeys?: number[];
   /** 이슈(기사 id)·종목별로 올라온 글 수 */
   talkTally?: [string, number][];
+}
+
+/** 13F에서 고른 기사 하나 */
+export interface FilingItem {
+  at: number;
+  /** 기관 key */
+  inst: string;
+  ticker: string;
+  headline: string;
+  body: string;
+  /** 주가 충격 (로그) */
+  A: number;
+  /** 커뮤니티 사안 */
+  kind: string;
+  s: 1 | -1;
+  v: Record<string, string>;
 }
 
 /** 한 분기 숫자. 금액은 억 NUD, 비율은 % */
@@ -382,6 +400,8 @@ export interface NewsItem {
   report?: EarnReport;
   /** 어닝콜 가이던스 뒤 첫 반응 방향이 뒤집혔나 (1 상승 전환, -1 하락 전환) */
   flip?: 1 | -1;
+  /** 13F 기사의 기관 key. 'all'이면 분기 정리 기사 */
+  inst?: string;
   /** 대통령 성명 원문 */
   post?: string;
   /** 시장의 해석 (시황 기사에는 그 기사가 다루는 해석) */

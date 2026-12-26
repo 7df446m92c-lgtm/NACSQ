@@ -984,6 +984,9 @@ body {
 .ev-kind.k-futexp {
   color: #c792ff;
 }
+.ev-kind.k-filing {
+  color: #6f9bd8;
+}
 .ev-kind.k-agm {
   color: #9aa7ff;
 }

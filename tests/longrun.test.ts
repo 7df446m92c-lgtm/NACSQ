@@ -3,6 +3,10 @@ import { buildCtx, createInitialState } from '../src/engine/model';
 import { simulateBar } from '../src/engine/sim';
 import { barOf, DAY } from '../src/engine/calendar';
 import { COMPANIES } from '../src/engine/data/companies';
+import { closeFinder } from '../src/engine/filings';
+import { generateHistory } from '../src/engine/history';
+import { cloneWar } from '../src/engine/sideArcs';
+import type { DailyBar } from '../src/engine/types';
 
 // 1년 가벼운 모드 점검. 긴 보정은 npm run calibrate (scripts/calibrate.ts).
 const kst = (s: string) => Date.parse(s + '+09:00');
@@ -13,10 +17,17 @@ describe('1년 장기 점검', () => {
     const start = kst('2026-12-05T06:00:00');
     const state = createInitialState(4242, start, ctx);
     const end = barOf(start + 365 * DAY);
+    // 앱과 같은 조건으로 돌린다: 기관 공시(13F)도 나온다
+    const history = generateHistory(4242, { y: 2026, m: 12, d: 4 });
+    const live: DailyBar[][] = COMPANIES.map(() => []);
+    const filings = () => Object.assign(closeFinder(history.days, history.stocks, live), { war: cloneWar(4242, start) });
     let days = 0;
     for (let b = state.bar; b < end; b++) {
-      const r = simulateBar(state, ctx, b, { light: true, community: false, recentNews: [], tenYearReturn: () => null });
-      if (r.dailyClose) days++;
+      const r = simulateBar(state, ctx, b, { light: true, community: false, recentNews: [], tenYearReturn: () => null, filings });
+      if (r.dailyClose) {
+        days++;
+        r.dailyClose.stocks.forEach((x, i) => live[i]?.push(x));
+      }
     }
     expect(days).toBeGreaterThan(245);
     expect(days).toBeLessThan(255);

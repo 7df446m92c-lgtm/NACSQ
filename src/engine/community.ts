@@ -9,6 +9,7 @@ import { pandoraTransitionSoon } from './arcs';
 import { BAR_MS, DAY, etWall, type Session } from './calendar';
 import { BADGES } from './data/community';
 import { COMPANIES, N, TICKER_INDEX } from './data/companies';
+import { filingTalk } from './filingNews';
 import { rankIssues } from './issues';
 import { seasoning } from './listings';
 import { writerFor } from './nick';
@@ -294,6 +295,18 @@ export function generatePosts(inp: CommunityInput): Post[] {
     return { line, topic: { kind: x.kind, sign: 0, ticker: t, slots, rumor: false }, ticker: t, tag: line.q ? '질문' : '토론', talk: 6.5 };
   };
 
+  /** 기관 공시 마감 뒤 며칠 동안의 공시 이야기. 하루 두 번까지 */
+  const filings = filingTalk(state, t0);
+  const filingDraft = (): Draft | null => {
+    const id = `f13:${Math.floor(t0 / DAY)}`;
+    if (!filings || tallyOf(id) >= 2) return null;
+    const slots: Slots = { ...filings, subj: KINDS.f13wrap.subj };
+    const line = choose(KINDS.f13wrap.posts, slots, 0.2);
+    if (!line) return null;
+    addTally(id);
+    return { line, topic: { kind: 'f13wrap', sign: 0, slots, rumor: false }, tag: line.q ? '질문' : '토론', talk: 6.5 };
+  };
+
   const pickStock = () => weightedPick([...changes.keys()], (i) => caps[i] * Math.max(0.3, act[i]) * (1 + 6 * Math.abs(changes[i])), rng)!;
 
   const proofDraft = (): Draft | null => {
@@ -393,6 +406,7 @@ export function generatePosts(inp: CommunityInput): Post[] {
   const wMarket = 0.16 + 0.07 * Math.min(1.5, Math.abs(mood));
   // 쉬는 날에는 쉬는 이야기와 이슈가 반반이고, 회사를 차분히 뜯어보는 글이 는다
   const hot: [number, () => Draft | null][] = recordTalk(state, t0).length ? [[rest ? 0.09 : 0.07, recordDraft]] : [];
+  if (filings) hot.push([rest ? 0.09 : 0.07, filingDraft]);
   const makers: [number, () => Draft | null][] = rest ? [
     [0.52, issueDraft],
     [0.36, restDraft],
