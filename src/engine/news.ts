@@ -20,6 +20,7 @@ import { eventsBetween } from './events';
 import { fillLine } from './talk/dsl';
 import { FILING_FROM, PENSION, gothamStake } from './filingNews';
 import { applyReading, readMacro, readNews, watchMacro } from './reading';
+import type { PastCloses } from './records';
 import type { MarketState, NewsItem, ReadKind } from './types';
 
 export const VIB_TARGET = -1;
@@ -31,6 +32,8 @@ export interface NewsContext {
   t0: number;
   session: Session;
   items: NewsItem[];
+  /** 종목의 지난 정규장 종가 전부 (records.ts). 없으면 지난 종가가 필요한 기사는 짧게 쓴다 */
+  past?: (i: number) => PastCloses;
 }
 
 export interface EmitSpec {

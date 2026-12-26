@@ -267,6 +267,8 @@ export interface MarketState {
   /** 종목별 최고가 기록과 예약한 신고가 기사 (records.ts) */
   records?: RecordState[];
   recQueue?: { at: number; tickers: string[]; headline: string; body: string; importance: 1 | 2; story?: { id: string; n: number; kind: string }; v?: Record<string, string> }[];
+  /** 쉬는 날 낼 신고가 뒤돌아보기 기사. day = 돌파한 날 */
+  recLater?: { i: number; note: 'hold' | 'month'; day: string }[];
   /** 이번 분기 13F 기사 계획 (filingNews.ts) */
   filings?: { q: number; items: FilingItem[]; done: FilingItem[]; wrapAt: number; talk?: { until: number; v: Record<string, string> } };
   /** 새로 뽑힌 임원 ("티커|직책" → 이름) */
