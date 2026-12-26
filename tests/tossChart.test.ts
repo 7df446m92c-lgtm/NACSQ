@@ -60,3 +60,46 @@ describe('토스식 차트', () => {
     expect(e.tossChart('STRK', 'pre', t2).base).toBeCloseTo(q2.prev, 6);
   }, 120_000);
 });
+
+describe('고점·저점은 어느 기간에서 봐도 같다', () => {
+  it('일·주·월봉이 정규장 5분봉과 같은 고가·저가를 쓰고, 예전 저장도 고친다', async () => {
+    const t0 = kst('2026-12-07T09:00:00');
+    const kv = new MemoryKV();
+    const e = await Engine.open(kv, { now: t0, seed: 777 });
+    const check = (eng: Engine, now: number) => {
+      for (const t of ['INDEX', ...eng.snapshot(now).quotes.map((q) => q.ticker)]) {
+        const w = eng.tossChart(t, '1w', now);
+        const days = new Set(w.splits.map((s) => s.label));
+        const peak = (bars: { high: number }[]) => Math.max(...bars.map((b) => b.high));
+        const low = (bars: { low: number }[]) => Math.min(...bars.map((b) => b.low));
+        const same = eng.tossChart(t, '1y', now).bars.filter((b) => days.has(new Date(b.time * 1000).toISOString().slice(0, 10)));
+        expect(same.length).toBe(days.size);
+        expect(peak(same), t).toBeCloseTo(peak(w.bars), 4);
+        expect(low(same), t).toBeCloseTo(low(w.bars), 4);
+        const d1 = eng.tossChart(t, '1d', now).bars;
+        const today = same[same.length - 1];
+        expect(today.open, t).toBeCloseTo(d1[0].open, 4);
+        expect(today.high, t).toBeCloseTo(peak(d1), 4);
+        // 다섯 해 안의 고점은 주봉과 월봉에서도 같다
+        const y5 = eng.tossChart(t, '5y', now).bars;
+        const all = eng.tossChart(t, 'all', now).bars;
+        expect(peak(all)).toBeGreaterThanOrEqual(peak(y5));
+        if (all.findIndex((b) => b.high === peak(all)) > all.length - 58) expect(peak(all)).toBe(peak(y5));
+      }
+    };
+    // 정규장 중간, 그리고 다음 거래일 프리마켓
+    const t1 = kst('2026-12-11T02:02:30');
+    e.advance(t1);
+    check(e, t1);
+    const t2 = kst('2026-12-11T20:00:00');
+    e.advance(t2);
+    check(e, t2);
+
+    // 장전 가격이 고가에 섞인 채 저장된 일봉
+    await e.save();
+    const daily = (await kv.get<{ stocks: { h: number; l: number }[][] }>('daily'))!;
+    daily.stocks[0].forEach((b) => ((b.h *= 1.1), (b.l *= 0.9)));
+    await kv.set('daily', daily);
+    check(await Engine.open(kv, { now: t2, seed: 777 }), t2);
+  }, 120_000);
+});

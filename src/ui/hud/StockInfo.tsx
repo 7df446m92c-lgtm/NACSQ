@@ -1,8 +1,9 @@
 // 종목 정보 (토스증권 종목 상세 구성 참고): 투자 지표 · 실적 · 애널리스트 의견 · 기업 개요 · 일정 · 관련 종목
 import { listingOf, upcomingListings } from '../../engine/listings';
+import { useRegularRange } from '../toss/regularRange';
 import { ipoTimes } from '../../engine/listings/schedule';
 import { PROFILES } from '../../engine/data/profiles';
-import { useEffect, useMemo, useState } from 'react';
+import { useMemo, useState } from 'react';
 import { ALL_COMPANIES, ALL_INDEX, COMPANIES, SECTORS, TICKER_INDEX } from '../../engine/data/companies';
 import { EARN_STYLE } from '../../engine/data/earningsStyle';
 import { RELATIONS, type RelType } from '../../engine/data/world';
@@ -50,19 +51,8 @@ export function StockInfo({ eng, q, news, open }: { eng: EngineView; q: Quote; n
   const [earnKey, setEarnKey] = useState<'revenue' | 'op' | 'net'>('revenue');
   const f = useMemo(() => fundamentals(q.ticker, q.price, q.fair, shares, snap.now), [q.ticker, Math.round(q.price * 10), Math.round(q.fair * 10), Math.floor(snap.now / 86400_000)]);
 
-  // 52주 최고·최저
-  const [w52, setW52] = useState<{ hi: number; lo: number } | null>(null);
-  useEffect(() => {
-    let alive = true;
-    eng.request({ kind: 'chart', target: q.ticker, tf: '1d' }).then((r) => {
-      if (!alive || r.kind !== 'chart' || !r.bars.length) return;
-      const last = r.bars.slice(-252);
-      setW52({ hi: Math.max(...last.map((b) => b.high)), lo: Math.min(...last.map((b) => b.low)) });
-    });
-    return () => {
-      alive = false;
-    };
-  }, [q.ticker, eng.request]);
+  // 1일·52주 범위와 시가 (차트와 같은 정규장 기준)
+  const reg = useRegularRange(eng.request, q, snap.session);
 
   const listing = listingOf(q.ticker);
   // 주관사 보고서 금지 기간에는 아직 애널리스트 의견이 없다
@@ -78,9 +68,7 @@ export function StockInfo({ eng, q, news, open }: { eng: EngineView; q: Quote; n
   const rels = RELATIONS.filter((r) => r.from === q.ticker || r.to === q.ticker).map((r) => ({ other: r.from === q.ticker ? r.to : r.from, type: r.type }));
   const peers = snap.quotes.filter((o) => o.ticker !== q.ticker && COMPANIES[TICKER_INDEX[o.ticker]].sector === c.sector).sort((a, b) => b.cap - a.cap);
 
-  const hi = w52 ? Math.max(w52.hi, q.high) : q.high;
-  const lo = w52 ? Math.min(w52.lo, q.low) : q.low;
-  const pos = hi > lo ? (q.price - lo) / (hi - lo) : 0.5;
+  const at = (r: { hi: number; lo: number }) => (r.hi > r.lo ? Math.min(1, Math.max(0, (reg.price - r.lo) / (r.hi - r.lo))) : 0.5);
   // 발표한 분기는 기사와 같은 숫자로, 아직 발표하지 않은 분기는 뺀다
   const qs = useMemo(() => {
     const known = new Map<string, EarnFig>();
@@ -129,22 +117,22 @@ export function StockInfo({ eng, q, news, open }: { eng: EngineView; q: Quote; n
         </h3>
         <div className="si-range">
           <span className="dim small">1일</span>
-          <span className="mono small down">{price(q.low)}</span>
+          <span className="mono small down">{price(reg.day.lo)}</span>
           <div className="si-bar">
-            <i style={{ left: `${q.high > q.low ? ((q.price - q.low) / (q.high - q.low)) * 100 : 50}%` }} />
+            <i style={{ left: `${at(reg.day) * 100}%` }} />
           </div>
-          <span className="mono small up">{price(q.high)}</span>
+          <span className="mono small up">{price(reg.day.hi)}</span>
         </div>
         <div className="si-range">
           <span className="dim small">52주</span>
-          <span className="mono small down">{price(lo)}</span>
+          <span className="mono small down">{price(reg.year.lo)}</span>
           <div className="si-bar">
-            <i style={{ left: `${pos * 100}%` }} />
+            <i style={{ left: `${at(reg.year) * 100}%` }} />
           </div>
-          <span className="mono small up">{price(hi)}</span>
+          <span className="mono small up">{price(reg.year.hi)}</span>
         </div>
         <dl className="si-grid">
-          <Row k="시가" v={price(q.open)} />
+          <Row k="시가" v={price(reg.open)} />
           <Row k="전일 종가" v={price(q.prev)} />
           <Row k="거래량" v={`${q.volume.toLocaleString('en-US')}주`} />
           <Row k="거래대금" v={big(q.value)} />
