@@ -90,6 +90,12 @@ async function handle(body: Request): Promise<Response> {
       return { kind: 'book', book: e.book(body.ticker, t), price: e.priceOf(TICKER_INDEX[body.ticker], t) };
     case 'options':
       return { kind: 'options', board: e.optionBoard(body.ticker, t) };
+    case 'filings':
+      return { kind: 'filings', board: e.filings(t) };
+    case 'inst':
+      return { kind: 'inst', view: e.institution(body.key, t) };
+    case 'holders':
+      return { kind: 'holders', view: e.holders(body.ticker, t) };
     case 'feed': {
       const r = e.feed(body.ticker, body.limit);
       return { kind: 'feed', news: r.news, posts: r.posts };

@@ -63,6 +63,7 @@ import { ipoTimes } from './listings/schedule';
 import { REST_FROM } from './restDay';
 import { LISTINGS, listedAt } from './listings';
 import { buildOptionBoard, type OptionBoard } from './optionBoard';
+import { closeFinder, filingBoard, holdersOf, institutionView, type CloseAt, type FilingBoard, type HoldersView, type InstView } from './filings';
 
 export interface Meta {
   version: number;
@@ -969,6 +970,23 @@ export class Engine {
   }
 
   /** 종목 옵션 정보 (보기 전용). 가격은 정규장 기준이고, 장이 닫혀 있으면 지난 정규장 거래를 보여 준다 */
+  /** 분기 말 종가 표 (13F). 하루가 끝날 때마다 새로 만든다 */
+  private closes?: { days: number; at: CloseAt };
+  private closeAt(): CloseAt {
+    const n = this.daily.index.length;
+    if (this.closes?.days !== n) this.closes = { days: n, at: closeFinder(this.history.days, this.history.stocks, this.daily.stocks) };
+    return this.closes!.at;
+  }
+  filings(now: number): FilingBoard {
+    return filingBoard(this.meta.seed, now, this.closeAt());
+  }
+  institution(key: string, now: number): InstView | null {
+    return institutionView(this.meta.seed, key, now, this.closeAt());
+  }
+  holders(ticker: string, now: number): HoldersView | null {
+    return holdersOf(this.meta.seed, ticker, now, this.closeAt());
+  }
+
   optionBoard(ticker: string, now: number): OptionBoard | null {
     const i = TICKER_INDEX[ticker];
     const day = this.state.options?.s[i]?.day;

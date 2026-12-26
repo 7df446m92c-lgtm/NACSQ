@@ -1,7 +1,7 @@
 // 위쪽 탭 (토스증권처럼 홈 · 카이랄 네트워크 · 순위 · 히트맵 · 뉴스 · 커뮤니티 · 캘린더 · 매크로 · 리포트)
 import { useEffect, type ReactNode } from 'react';
 import { applyTheme, useTheme, useThemeAuto } from '../toss/prefs';
-export type Page = 'main' | 'chiral' | 'rank' | 'map' | 'news' | 'nux' | 'cal' | 'brief' | 'macro' | 'ipo' | 'set' | 'stock';
+export type Page = 'main' | 'chiral' | 'rank' | 'map' | 'news' | 'nux' | 'cal' | 'brief' | 'macro' | 'ipo' | 'inst' | 'set' | 'stock';
 
 const TABS: { k: Exclude<Page, 'stock'>; label: string; hash: string }[] = [
   { k: 'main', label: '홈', hash: '#/' },
