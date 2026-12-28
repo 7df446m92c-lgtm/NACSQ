@@ -101,7 +101,7 @@ function realizedVol(closes: number[]): number {
 }
 
 /** NVX: 최근 20일 실현 변동성 × 1.1 + 위험 프리미엄 (현실의 VIX가 실현 변동성보다 조금 높은 것처럼) */
-function nvxAt(closes: number[], k: number): number {
+export function nvxAt(closes: number[], k: number): number {
   const v = realizedVol(closes.slice(Math.max(0, k - 20), k + 1));
   return Math.round((v * 100 * 1.1 + 2.5) * 100) / 100;
 }

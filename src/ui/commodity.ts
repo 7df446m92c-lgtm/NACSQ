@@ -7,7 +7,7 @@ export type CommodityKey = 'CL' | 'VIB' | 'UNO';
 export interface Commodity {
   key: CommodityKey;
   name: string;
-  /** 메인 화면 선물 칸에서 보여 줄 차트 */
+  /** 지수·선물 화면에서 보여 줄 차트 */
   fut: FutKey;
   /** 검색할 때 알아듣는 다른 이름 */
   aliases: string[];
@@ -51,24 +51,7 @@ export function commodityMoves(snap: Snapshot): Record<string, number> {
   return out;
 }
 
-// ── 선물 칸으로 이동 ──
-let pending: FutKey | null = null;
-
-/** 메인 화면 선물 칸이 처음 뜰 때, 다른 화면에서 고르고 온 것이 있으면 가져간다 */
-export function takePendingFut(): FutKey | null {
-  const k = pending;
-  pending = null;
-  return k;
-}
-
-/** 선물 칸을 골라 보여 준다. 다른 화면에 있으면 메인으로 간 뒤에 */
-export function openFutures(key: FutKey) {
-  if (document.getElementById('fut')) {
-    window.dispatchEvent(new CustomEvent('nacsq:fut', { detail: key }));
-    document.getElementById('fut')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
-    return;
-  }
-  pending = key;
-  location.hash = '#/';
-}
-export const openCommodity = (key: CommodityKey) => openFutures(commodityOf(key)!.fut);
+/** 지수·선물 화면에서 이 원자재 차트를 연다 */
+export const openCommodity = (key: CommodityKey) => {
+  location.hash = `#/ix/${commodityOf(key)!.fut}`;
+};

@@ -105,7 +105,7 @@ export function useLook(): void {
 
 /** 주소에 탭이 없이 열었을 때 처음 보여 줄 화면 */
 export const START_PAGES = [
-  { hash: '#/', label: '메인' },
+  { hash: '#/', label: '시장' },
   { hash: '#/rank', label: '실시간 순위' },
   { hash: '#/map', label: '히트맵' },
   { hash: '#/news', label: '뉴스' },

@@ -5,10 +5,10 @@ import type { AwaySummary, BriefEntry, ChartBar, ChartMarker, NewsPage, NewsQuer
 import type { NewsItem, Post } from '../engine/types';
 import type { Brief } from '../engine/brief';
 import type { MacroView } from '../engine/macro';
-import type { FutChart, FutRange } from '../engine/engine';
+import type { BoardKey, FutChart, FutRange } from '../engine/engine';
+import type { InvestorBoard } from '../engine/investors';
 import type { OptionBoard } from '../engine/optionBoard';
 import type { FilingBoard, HoldersView, InstView } from '../engine/filings';
-import type { FutKey } from '../engine/futures';
 
 export interface InitOptions {
   seed?: number;
@@ -26,9 +26,10 @@ export type Request =
   | { kind: 'cancel'; id: string }
   | { kind: 'chart'; target: string; tf: Timeframe }
   | { kind: 'tchart'; target: string; range: TossRange }
-  | { kind: 'fchart'; key: FutKey; range: FutRange }
+  | { kind: 'fchart'; key: BoardKey; range: FutRange }
   | { kind: 'book'; ticker: string }
   | { kind: 'options'; ticker: string }
+  | { kind: 'investors' }
   | { kind: 'filings' }
   | { kind: 'inst'; key: string }
   | { kind: 'holders'; ticker: string }
@@ -50,6 +51,7 @@ export type Response =
   | { kind: 'fchart'; chart: FutChart }
   | { kind: 'book'; book: Book; price: number }
   | { kind: 'options'; board: OptionBoard | null }
+  | { kind: 'investors'; board: InvestorBoard | null }
   | { kind: 'filings'; board: FilingBoard }
   | { kind: 'inst'; view: InstView | null }
   | { kind: 'holders'; view: HoldersView | null }

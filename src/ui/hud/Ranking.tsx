@@ -1,5 +1,5 @@
 // 실시간 순위 (토스 앱 순위 화면 구성): 거래대금 · 거래량 · 급상승 · 급하락 · 시가총액 · 거래 급증.
-// 한 줄에 순위, 종목 로고, 이름, 현재가와 등락률. 순위 탭의 넓은 화면(1000px 이상)에서는 거래대금·거래량·시가총액·오늘 범위까지 표로 펼친다. 메인 화면 "실시간 차트"도 같은 목록을 쓴다.
+// 한 줄에 순위, 종목 로고, 이름, 현재가와 등락률. 순위 탭의 넓은 화면(1000px 이상)에서는 거래대금·거래량·시가총액·오늘 범위까지 표로 펼친다.
 import { useEffect, useRef, useState } from 'react';
 import { COMPANIES, SECTORS, TICKER_INDEX } from '../../engine/data/companies';
 import type { Quote } from '../../engine/engine';

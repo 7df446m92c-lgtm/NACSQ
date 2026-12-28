@@ -1,4 +1,4 @@
-// 화면: 메인 퀀트 터미널(#/), 카이랄 네트워크(#/chiral), 실시간 순위(#/rank), 히트맵(#/map), 뉴스(#/news), 커뮤니티(#/nux), 캘린더(#/cal), 리포트(#/brief), 신규상장(#/ipo), 기관 공시(#/inst), 매크로(#/macro), 설정(#/set), 종목 상세(#/s/티커).
+// 화면: 시장(#/, 첫 화면), 지수·선물(#/ix/키), 카이랄 네트워크(#/chiral), 실시간 순위(#/rank), 히트맵(#/map), 뉴스(#/news), 커뮤니티(#/nux), 캘린더(#/cal), 리포트(#/brief), 신규상장(#/ipo), 기관 공시(#/inst), 매크로(#/macro), 설정(#/set), 종목 상세(#/s/티커).
 // 매매(주문·계좌)는 이번 버전에서 화면에서 뺐다. 엔진과 컴포넌트(OrderPanel·AccountPanel)는 남겨 두고 다듬은 뒤 다시 붙인다.
 import { useCallback, useEffect, useState } from 'react';
 import type { NewsItem } from '../engine/types';
@@ -6,7 +6,9 @@ import { ALL_INDEX, TICKER_INDEX } from '../engine/data/companies';
 import { useEngine } from './useEngine';
 import { AwayModal } from './components/AwayModal';
 import { Loading } from './components/Loading';
-import { Terminal } from './term/Terminal';
+import { Market } from './market/Market';
+import { IndexPage } from './market/IndexPage';
+import { isBoardKey } from './market/board';
 import { TossStock, AlertWatcher } from './toss/TossStock';
 import { NuxSpace } from './hud/NuxSpace';
 import { NewsPage } from './hud/NewsPage';
@@ -23,8 +25,8 @@ import { Settings } from './settings/Settings';
 import { useAwayOn, useLook, useSystemTheme } from './toss/prefs';
 import { keepScroll } from './kept';
 import { SiteHeader } from './tone/SiteHeader';
+import './hud/panel.css';
 import './hud/hud.css';
-import './term/term.css';
 import './brief/brief.css';
 import './tone/tone.css';
 import './tone/updown.css';
@@ -38,13 +40,18 @@ function readRoute(): string | null {
   return t && t in ALL_INDEX ? t : null;
 }
 
-type Top = 'main' | 'chiral' | 'rank' | 'map' | 'news' | 'nux' | 'cal' | 'brief' | 'macro' | 'ipo' | 'inst' | 'set';
+type Top = 'main' | 'ix' | 'chiral' | 'rank' | 'map' | 'news' | 'nux' | 'cal' | 'brief' | 'macro' | 'ipo' | 'inst' | 'set';
 function readPage(): Top {
-  const m = /^#\/(chiral|rank|map|news|nux|cal|brief|macro|ipo|inst|set)/.exec(location.hash);
+  const m = /^#\/(ix|chiral|rank|map|news|nux|cal|brief|macro|ipo|inst|set)/.exec(location.hash);
   return (m?.[1] as Top) ?? 'main';
 }
 
 const readIpo = () => /^#\/ipo\/([A-Za-z0-9]+)/.exec(location.hash)?.[1].toUpperCase() ?? null;
+
+const readIx = () => {
+  const k = /^#\/ix\/([A-Z0-9]+)/.exec(location.hash)?.[1] ?? '';
+  return isBoardKey(k) ? k : 'INDEX';
+};
 
 const readInst = () => /^#\/inst\/([A-Za-z0-9]+)/.exec(location.hash)?.[1] ?? null;
 
@@ -55,6 +62,7 @@ export function App() {
   const [awayOn] = useAwayOn();
   const [ticker, setTicker] = useState<string | null>(readRoute);
   const [page, setPage] = useState(readPage);
+  const [ix, setIx] = useState(readIx);
   const [inst, setInst] = useState<string | null>(readInst);
   const [ipo, setIpo] = useState<string | null>(readIpo);
   // 뉴스 상세는 화면 위에 겹쳐 띄운다. 뒤로 가기로 닫힌다
@@ -84,8 +92,10 @@ export function App() {
   useEffect(() => {
     const spot = keepScroll();
     const on = () => {
+      internalNav = true;
       setTicker(readRoute());
       setPage(readPage());
+      setIx(readIx());
       setInst(readInst());
       setIpo(readIpo());
       spot.go();
@@ -101,7 +111,6 @@ export function App() {
 
   const open = (t: string) => {
     if (!(t in ALL_INDEX)) return;
-    internalNav = true;
     location.hash = `#/s/${t}`;
   };
   const back = () => {
@@ -113,7 +122,7 @@ export function App() {
 
   return (
     <NewsOpen.Provider value={openNews}>
-      <SiteHeader eng={eng} page={unlisted ? 'ipo' : ticker ? 'stock' : page} open={open} />
+      <SiteHeader eng={eng} page={unlisted ? 'ipo' : ticker ? 'stock' : page === 'ix' ? 'main' : page} open={open} />
       {unlisted || (!ticker && page === 'ipo') ? (
         <IpoPage eng={eng} ticker={ticker ?? ipo} open={open} />
       ) : ticker ? (
@@ -138,8 +147,10 @@ export function App() {
         <InstPage eng={eng} id={inst} open={open} />
       ) : page === 'set' ? (
         <Settings eng={eng} open={open} />
+      ) : page === 'ix' ? (
+        <IndexPage eng={eng} id={ix} back={back} />
       ) : (
-        <Terminal eng={eng} open={open} />
+        <Market eng={eng} open={open} />
       )}
       {news && <NewsDetail n={news} eng={eng} open={open} close={closeNews} />}
       <AlertWatcher eng={eng} open={open} />

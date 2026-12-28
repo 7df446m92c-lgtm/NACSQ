@@ -137,7 +137,7 @@ export function Settings({ eng, open }: { eng: EngineView; open: (t: string) => 
               ))}
             </select>
           </Row>
-          <Switch label="화면 움직임" sub="흐르는 지표 띠와 가격 깜빡임을 보여 줘요" on={motion} set={setMotion} />
+          <Switch label="화면 움직임" sub="가격 깜빡임 같은 움직임을 보여 줘요" on={motion} set={setMotion} />
         </Section>
 
         <Section title="기업 로고">
