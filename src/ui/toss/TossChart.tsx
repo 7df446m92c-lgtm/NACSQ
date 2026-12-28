@@ -101,12 +101,17 @@ export function TossChart({ ticker, request, live, now, session, range, setRange
   const data = got?.ticker === ticker ? got.chart : null;
   const [loading, setLoading] = useState(true);
   const box = useRef<HTMLDivElement>(null);
+  // 크기는 CSS(.tc-box)가 정한다. 휴대폰에서는 기간 버튼까지 첫 화면에 들어오게 화면 높이에 맞춘다
   const [w, setW] = useState(600);
+  const [H, setH] = useState(400);
   const [hover, setHover] = useState<number | null>(null);
 
   useEffect(() => {
     if (!box.current) return;
-    const ro = new ResizeObserver(([e]) => setW(Math.max(280, Math.round(e.contentRect.width))));
+    const ro = new ResizeObserver(([e]) => {
+      setW(Math.max(280, Math.round(e.contentRect.width)));
+      setH(Math.max(240, Math.round(e.contentRect.height)));
+    });
     ro.observe(box.current);
     return () => ro.disconnect();
   }, []);
@@ -149,8 +154,8 @@ export function TossChart({ ticker, request, live, now, session, range, setRange
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [data, liveNow, live, now, kind, w]);
 
-  const H = w < 560 ? 400 : 480;
-  const VOL_H = 44;
+  // 선 차트는 토스증권처럼 가격 선만 그린다
+  const VOL_H = kind === 'candle' ? 44 : 0;
   // 가격과 거래량 사이. 최저가 글자가 들어갈 자리
   const GAP = 28;
   // 위쪽은 누르고 있을 때 시간·가격 두 줄이 들어갈 자리
@@ -256,7 +261,7 @@ export function TossChart({ ticker, request, live, now, session, range, setRange
               );
             })}
             {/* 거래량 */}
-            {bars.map((b, i) => {
+            {kind === 'candle' && bars.map((b, i) => {
               const h = (b.volume / geo.vmax) * VOL_H;
               return <rect key={`v${i}`} className={`tc-vol ${hover === i ? 'on' : ''}`} x={geo.x(i) - Math.max(0.5, geo.bw * 0.36)} width={Math.max(1, geo.bw * 0.72)} y={volTop + VOL_H - h} height={Math.max(0.5, h)} />;
             })}
@@ -333,7 +338,7 @@ export function TossChart({ ticker, request, live, now, session, range, setRange
             })()}
           </svg>
         ) : (
-          <div className="tc-empty" style={{ height: H }}>
+          <div className="tc-empty">
             {loading ? '차트를 불러오는 중…' : range === 'pre' ? '아직 프리마켓 기록이 없어요' : '아직 정규장 기록이 없어요'}
           </div>
         )}

@@ -44,7 +44,7 @@ export function SiteHeader({ eng, page, open }: { eng: EngineView; page: Page; o
   }, []);
 
   return (
-    <header className="gnb">
+    <header className={`gnb ${page === 'stock' ? 'on-stock' : ''}`}>
       <div className="gnb-in">
         <a className="gnb-brand" href="#/" aria-label="NACSQ 홈">
           <NacsqMark size={28} />
