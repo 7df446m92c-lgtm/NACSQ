@@ -6,6 +6,7 @@ import type { NewsItem, Post } from '../engine/types';
 import type { Brief } from '../engine/brief';
 import type { MacroView } from '../engine/macro';
 import type { BoardKey, FutChart, FutRange } from '../engine/engine';
+import type { CostBoard } from '../engine/costBasis';
 import type { InvestorBoard } from '../engine/investors';
 import type { OptionBoard } from '../engine/optionBoard';
 import type { FilingBoard, HoldersView, InstView } from '../engine/filings';
@@ -30,6 +31,7 @@ export type Request =
   | { kind: 'book'; ticker: string }
   | { kind: 'options'; ticker: string }
   | { kind: 'investors' }
+  | { kind: 'costs'; ticker: string }
   | { kind: 'filings' }
   | { kind: 'inst'; key: string }
   | { kind: 'holders'; ticker: string }
@@ -52,6 +54,7 @@ export type Response =
   | { kind: 'book'; book: Book; price: number }
   | { kind: 'options'; board: OptionBoard | null }
   | { kind: 'investors'; board: InvestorBoard | null }
+  | { kind: 'costs'; board: CostBoard | null }
   | { kind: 'filings'; board: FilingBoard }
   | { kind: 'inst'; view: InstView | null }
   | { kind: 'holders'; view: HoldersView | null }

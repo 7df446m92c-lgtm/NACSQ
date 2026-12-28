@@ -1,6 +1,6 @@
 // 실시간 순위 (토스 앱 순위 화면 구성): 거래대금 · 거래량 · 급상승 · 급하락 · 시가총액 · 거래 급증.
 // 한 줄에 순위, 종목 로고, 이름, 현재가와 등락률. 순위 탭의 넓은 화면(1000px 이상)에서는 거래대금·거래량·시가총액·오늘 범위까지 표로 펼친다.
-import { useEffect, useRef, useState } from 'react';
+import { useState } from 'react';
 import { COMPANIES, SECTORS, TICKER_INDEX } from '../../engine/data/companies';
 import type { Quote } from '../../engine/engine';
 import type { EngineView } from '../useEngine';
@@ -79,20 +79,9 @@ function DayRange({ q }: { q: Quote }) {
   );
 }
 
-/** 순위 목록 (가격이 바뀐 줄은 잠깐 깜빡인다) */
+/** 순위 목록 */
 export function RankList({ quotes, rankKey, open, limit, logo = 52, wide = false }: { quotes: Quote[]; rankKey: RankKey; open: (t: string) => void; limit?: number; logo?: number; wide?: boolean }) {
   const rows = [...quotes].sort((a, b) => metric(rankKey, b) - metric(rankKey, a)).slice(0, limit ?? quotes.length);
-  const [flash, setFlash] = useState<Record<string, number>>({});
-  const last = useRef<Record<string, number>>({});
-  useEffect(() => {
-    const f: Record<string, number> = {};
-    for (const q of quotes) {
-      const p = last.current[q.ticker];
-      if (p !== undefined && p !== q.price) f[q.ticker] = q.price > p ? 1 : -1;
-      last.current[q.ticker] = q.price;
-    }
-    setFlash(f);
-  }, [quotes]);
   return (
     <div className={`rk-rows ${wide ? 'rk-wide' : ''}`}>
       {wide && (
@@ -119,7 +108,7 @@ export function RankList({ quotes, rankKey, open, limit, logo = 52, wide = false
                 {q.halted && <span className="tag warn">정지</span>}
               </b>
               <span className="rk-px">
-                <span className={flash[q.ticker] ? (flash[q.ticker] > 0 ? 'flash-up' : 'flash-down') : ''}>{price(q.price)} NUD</span> <em className={tone(q.chgPct)}>{pp(q.chgPct, 1)}</em>
+                {price(q.price)} NUD <em className={tone(q.chgPct)}>{pp(q.chgPct, 1)}</em>
                 {v && <i className="rk-sub">{v}</i>}
               </span>
               {wide && (
@@ -131,7 +120,7 @@ export function RankList({ quotes, rankKey, open, limit, logo = 52, wide = false
             {wide &&
               COLS.map((x) => (
                 <span key={x.label} className={`rk-cell ${x.cls?.(q) ?? ''} ${x.on?.includes(rankKey) ? 'on' : ''}`}>
-                  {x.label === '현재가' ? <span className={flash[q.ticker] ? (flash[q.ticker] > 0 ? 'flash-up' : 'flash-down') : ''}>{x.text(q)}</span> : x.text(q)}
+                  {x.text(q)}
                 </span>
               ))}
             {wide && <DayRange q={q} />}

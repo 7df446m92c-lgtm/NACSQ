@@ -149,7 +149,7 @@
   height: 56px;
   padding: 0 max(12px, env(safe-area-inset-left));
   background: var(--t-bg);
-  max-width: 1240px;
+  max-width: 1400px;
   margin: 0 auto;
 }
 .ts-bar.compact {
@@ -321,11 +321,11 @@
 
 /* 본문 배치 */
 .ts-page {
-  max-width: 1240px;
+  max-width: 1400px;
   margin: 0 auto;
   display: grid;
-  grid-template-columns: minmax(0, 1fr) 340px;
-  gap: 32px;
+  grid-template-columns: minmax(0, 1fr) 280px;
+  gap: 24px;
   padding: 0 max(24px, env(safe-area-inset-right)) 60px max(24px, env(safe-area-inset-left));
 }
 .ts-main {
@@ -391,30 +391,6 @@
   color: var(--t-sub);
   margin-left: 8px;
   letter-spacing: 0;
-}
-.ts-session {
-  display: flex;
-  flex-direction: column;
-  align-items: flex-end;
-  gap: 2px;
-  font-size: 13px;
-}
-.ts-sess {
-  padding: 5px 12px;
-  border-radius: 999px;
-  background: var(--t-fill);
-  font-weight: 700;
-  font-size: 13px;
-  color: var(--t-text2);
-}
-.ts-sess.s-regular {
-  background: rgba(240, 68, 82, 0.1);
-  color: var(--tz-red);
-}
-.ts-sess.s-pre,
-.ts-sess.s-day {
-  background: rgba(255, 170, 0, 0.14);
-  color: #e08a00;
 }
 .ts-change {
   margin-top: 8px;
@@ -540,7 +516,6 @@
 
 /* ── 차트 ── */
 .tc-box {
-  width: 100%;
   touch-action: pan-y;
   user-select: none;
 }
@@ -834,6 +809,106 @@
   text-align: right;
   padding: 9px 4px;
   border-bottom: 1px solid var(--t-sep);
+}
+
+/* 투자자 평단가 */
+.ts-card.cost .ts-h3 {
+  margin-bottom: 4px;
+  font-size: 22px;
+}
+.cb-sub,
+.cb-note {
+  margin: 0;
+  font-size: 15px;
+  color: var(--t-sub);
+}
+.cb-help {
+  position: relative;
+  padding: 0;
+  color: var(--t-sub) !important;
+  vertical-align: -4px;
+}
+.cb-help svg {
+  display: block;
+}
+/* 모양은 그대로, 누르는 자리만 넓힌다 */
+.cb-help::after {
+  content: '';
+  position: absolute;
+  inset: -12px;
+}
+.cb-note {
+  margin-top: 10px;
+  padding: 12px 14px;
+  border-radius: 12px;
+  background: var(--t-fill);
+  color: var(--t-text2);
+  font-size: 14px;
+}
+.cb-plot {
+  margin-top: 22px;
+  border-bottom: 1.5px solid var(--t-line);
+}
+.cb-plot svg {
+  display: block;
+}
+.cb-plot circle {
+  fill: currentColor;
+}
+.cb-line {
+  stroke: var(--t-faint);
+  stroke-width: 1.8;
+  stroke-linecap: round;
+  stroke-dasharray: 0 4.5;
+}
+.cb-close {
+  fill: var(--t-sub);
+  font-size: 14px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+.cb-ends {
+  display: flex;
+  justify-content: space-between;
+  margin-top: 12px;
+  font-size: 14px;
+  color: var(--t-sub);
+}
+.cb-ends span:last-child {
+  text-align: right;
+}
+.cb-ends b {
+  display: block;
+  font-size: 16px;
+  font-weight: 600;
+}
+.cb-stats {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  margin: 26px 0 4px;
+}
+.cb-stats > div + div {
+  padding-left: 20px;
+  border-left: 1px solid var(--t-line);
+}
+.cb-stats dt {
+  font-size: 15px;
+  color: var(--t-sub);
+  white-space: nowrap;
+}
+.cb-stats dt i {
+  display: inline-block;
+  width: 8px;
+  height: 8px;
+  margin-right: 6px;
+  border-radius: 50%;
+  background: currentColor;
+  vertical-align: 1px;
+}
+.cb-stats dd {
+  margin: 2px 0 0;
+  font-size: 19px;
+  font-weight: 700;
 }
 
 /* 뉴스 */
@@ -1194,8 +1269,20 @@
     border-top: 10px solid var(--t-sep);
     padding-top: 22px;
   }
+  /* 차트는 글보다 넓게, 화면 끝 가까이까지 */
+  .tc-box {
+    margin-inline: -20px;
+  }
 }
 @media (max-width: 640px) {
+  .tc-box {
+    margin-inline: -12px;
+  }
+  /* 설명 한 줄에 물음표까지 들어가게 */
+  .cb-sub {
+    font-size: 14px;
+    letter-spacing: -0.03em;
+  }
   .ts-page {
     padding: 0 16px 40px;
   }

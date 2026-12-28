@@ -12,24 +12,6 @@
   --t-up: var(--tz-up);
   --t-down: var(--tz-down);
 }
-:root[data-updown='us'][data-theme] .flash-up {
-  animation-name: fu-us;
-}
-:root[data-updown='us'][data-theme] .flash-down {
-  animation-name: fd-us;
-}
-@keyframes fu-us {
-  from {
-    box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--tz-up) 70%, transparent);
-    background: color-mix(in srgb, var(--tz-up) 12%, transparent);
-  }
-}
-@keyframes fd-us {
-  from {
-    box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--tz-down) 70%, transparent);
-    background: color-mix(in srgb, var(--tz-down) 12%, transparent);
-  }
-}
 :root[data-updown='us'][data-theme] .bf-spark.up .area {
   fill: color-mix(in srgb, var(--tz-up) 10%, transparent);
 }

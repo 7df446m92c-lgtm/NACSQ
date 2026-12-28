@@ -149,7 +149,7 @@ export function TossChart({ ticker, request, live, now, session, range, setRange
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [data, liveNow, live, now, kind, w]);
 
-  const H = w < 560 ? 300 : 360;
+  const H = w < 560 ? 300 : w < 900 ? 360 : 420;
   const VOL_H = 44;
   // 가격과 거래량 사이. 최저가 글자가 들어갈 자리
   const GAP = 28;

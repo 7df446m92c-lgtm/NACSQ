@@ -137,99 +137,6 @@
   color: var(--tz-faint);
 }
 
-/* ── 시장 요약 ── */
-.mk-sum {
-  margin-top: 24px;
-}
-:root[data-theme] .mk .mk-sum-bar {
-  display: block;
-  width: 100%;
-}
-.mk-sum-tag {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  font-size: 15px;
-}
-.mk-sum-tag b {
-  font-weight: 700;
-  background: linear-gradient(90deg, #6d5cff, #3ba7ff);
-  -webkit-background-clip: text;
-  background-clip: text;
-  color: transparent;
-}
-.mk-sum-tag i {
-  color: var(--tz-faint);
-}
-.mk-sum-line {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  margin-top: 7px;
-  font-size: 19px;
-  line-height: 1.4;
-}
-.mk-sum-line b {
-  font-weight: 700;
-  word-break: keep-all;
-  overflow-wrap: anywhere;
-}
-.mk-sum-line svg {
-  flex: none;
-  transition: transform 0.2s;
-}
-.mk-sum.on .mk-sum-line svg {
-  transform: rotate(90deg);
-}
-.mk-sum-body {
-  margin-top: 14px;
-  padding: 18px 18px 16px;
-  border-radius: 18px;
-  background: var(--tz-fill-2);
-  font-size: 16px;
-  line-height: 1.55;
-  color: var(--tz-text-2);
-}
-.mk-sum-body p + p {
-  margin-top: 6px;
-}
-.mk-sum-body h3 {
-  margin: 20px 0 4px;
-  font-size: 16px;
-  font-weight: 700;
-  color: var(--tz-text);
-}
-:root[data-theme] .mk .mk-issue {
-  display: flex;
-  gap: 12px;
-  width: 100%;
-  padding: 9px 0;
-  font-weight: 600;
-  color: var(--tz-text);
-}
-.mk-issue b {
-  flex: none;
-  width: 14px;
-}
-.mk-issue-tk {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 6px;
-  padding: 0 0 6px 26px;
-}
-:root[data-theme] .mk .mk-issue-tk button {
-  padding: 5px 10px;
-  border-radius: 8px;
-  background: var(--tz-fill);
-  font-size: 14px;
-}
-.mk-sum-body > a {
-  display: inline-block;
-  padding: 10px 0 2px;
-  font-weight: 600;
-  color: var(--tz-blue);
-}
-
 /* ── 묶음 ── */
 .mk-sec {
   min-width: 0;
@@ -468,37 +375,6 @@
   padding: 28px 0;
   text-align: center;
   color: var(--tz-faint);
-}
-
-/* ── 뉴스 · 일정 ── */
-.mk-news {
-  margin: 8px 0;
-}
-:root[data-theme] .mk .mk-news button {
-  width: 100%;
-  padding: 11px 0;
-}
-.mk-news b {
-  display: block;
-  font-size: 17px;
-  font-weight: 600;
-  line-height: 1.4;
-  word-break: keep-all;
-  overflow-wrap: anywhere;
-}
-.mk-news button > span {
-  display: block;
-  margin-top: 3px;
-  font-size: 14px;
-  color: var(--tz-faint);
-}
-.mk-news em {
-  margin-right: 6px;
-  font-weight: 600;
-  color: var(--tz-sub);
-}
-.mk-news em.hot {
-  color: var(--tz-red);
 }
 
 /* ── 지수·선물 화면 ── */

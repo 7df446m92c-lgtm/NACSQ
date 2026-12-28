@@ -53,6 +53,7 @@ import type { KV } from './persist';
 import { simulateBar, type BarResult } from './sim';
 import type { Bar, DailyBar, MarketState, NewsItem, Post } from './types';
 import { nvxAt, buildBrief, pubDayOf, publishTime, type Brief } from './brief';
+import { costBoard, type CostBoard } from './costBasis';
 import { INVESTOR_STEP, investorNet, type InvestorBoard } from './investors';
 import { pendingLabel } from './president';
 import { buildMacro, type MacroView } from './macro';
@@ -1296,6 +1297,17 @@ export class Engine {
     }
     this.investorCache = { mark, board };
     return board;
+  }
+
+  // ── 투자자 평단가 ──
+  /** 정규장이 끝난 날까지의 일봉으로 추정한다. 상장 첫날처럼 끝난 정규장이 없으면 null */
+  costs(ticker: string, now: number): CostBoard | null {
+    const i = TICKER_INDEX[ticker];
+    if (i === undefined) return null;
+    const daily = this.dailyBars(ticker, now);
+    const cur = sessionAt(now);
+    if (cur.session !== 'closed' && daily.length && daily[daily.length - 1].time === dayTime(cur.tradingDay!)) daily.pop();
+    return costBoard(ticker, daily, this.ctx.shares[i], this.state.ipo?.[ticker]?.offer);
   }
 
   private snapshotIndexLevel(now: number): number {

@@ -1,18 +1,19 @@
 // 개별 종목 화면 (토스증권 종목 상세를 거의 그대로): 머리(이름·티커·가격·등락) → 탭(차트·옵션·종목정보·뉴스·커뮤니티).
-// 차트 탭: 프리마켓/정규장 분리 차트, 기간 탭, 캔들/선, 전일 종가 점선, 시세 범위, 실시간·일별 시세.
+// 차트 탭: 프리마켓/정규장 분리 차트, 기간 탭, 캔들/선, 전일 종가 점선, 시세 범위, 일별 시세, 투자자 평단가.
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { COMPANIES, SECTORS, TICKER_INDEX } from '../../engine/data/companies';
 import type { ChartBar, TossRange } from '../../engine/engine';
 import type { Book } from '../../engine/book';
 import type { NewsItem, Post } from '../../engine/types';
 import type { EngineView } from '../useEngine';
-import { ago, big, countdown, int, pp, price, signed, tone } from '../format';
+import { ago, big, int, pp, price, signed, tone } from '../format';
 import { PostCard } from '../hud/PostCard';
 import { StockInfo } from '../hud/StockInfo';
 import { CAT, useOpenNews } from '../hud/NewsDetail';
 import { useRegularRange } from './regularRange';
 import { TossChart, VS_LABEL, defaultRange, type ChartBase } from './TossChart';
 import { TossOptions } from './TossOptions';
+import { CostCard } from './CostCard';
 import { useAlerts, useBreakingOn, useChartKind, usePriceAlertOn, useTheme, useWatchlist } from './prefs';
 import './toss.css';
 
@@ -96,7 +97,6 @@ export function TossStock({ eng, ticker, back, open }: { eng: EngineView; ticker
   // 상장 첫날은 견줄 정규장이 없어 공모가가 기준이다
   const firstDay = range === '1d' && snap.ipos.some((v) => v.ticker === ticker && v.offer === q.prev);
   const vsLabel = hover ? hover.label : firstDay ? '공모가보다' : VS_LABEL[range];
-  const left = snap.sessionEnd - snap.now;
 
   return (
     <div className={`toss ${theme}`}>
@@ -167,10 +167,6 @@ export function TossStock({ eng, ticker, back, open }: { eng: EngineView; ticker
                 {price(shown)}
                 <small>NUD</small>
               </div>
-              <div className="ts-session">
-                <span className={`ts-sess s-${snap.session}`}>{snap.sessionLabel}</span>
-                {left > 0 && snap.session !== 'closed' && <span className="ts-sub">{countdown(left)} 남음</span>}
-              </div>
             </div>
             <div className="ts-change">
               <span className="ts-sub">{vsLabel}</span>{' '}
@@ -199,16 +195,7 @@ export function TossStock({ eng, ticker, back, open }: { eng: EngineView; ticker
             <section className="ts-sec chart">
               <TossChart ticker={ticker} request={eng.request} live={q.price} now={snap.now} session={snap.session} range={range} setRange={setRange} kind={kind} setKind={setKind} onBase={setRef} onHover={setHover} />
               <Quotes eng={eng} ticker={ticker} />
-              <PreviewNews news={news} now={snap.now} more={() => setTab('news')} self={ticker} />
-              <section className="ts-card">
-                <h3 className="ts-h3">
-                  커뮤니티 <button onClick={() => setTab('community')}>더 보기</button>
-                </h3>
-                {posts.slice(0, 3).map((p) => (
-                  <PostCard key={p.id} p={p} now={snap.now} compact news={p.news && news.find((n) => n.id === p.news!.id)} />
-                ))}
-                {!posts.length && <div className="ts-empty">아직 이 종목 글이 없어요.</div>}
-              </section>
+              <CostCard eng={eng} ticker={ticker} />
             </section>
           )}
 
@@ -426,18 +413,6 @@ function NewsList({ news, now, self }: { news: NewsItem[]; now: number; self: st
         );
       })}
     </ul>
-  );
-}
-
-function PreviewNews({ news, now, more, self }: { news: NewsItem[]; now: number; more: () => void; self: string }) {
-  return (
-    <section className="ts-card">
-      <h3 className="ts-h3">
-        관련 뉴스 <button onClick={more}>더 보기</button>
-      </h3>
-      <NewsList news={news.slice(0, 4)} now={now} self={self} />
-      {!news.length && <div className="ts-empty">아직 이 종목 기사가 없어요.</div>}
-    </section>
   );
 }
 
