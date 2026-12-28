@@ -35,7 +35,7 @@ import type { CloseAt } from './filings';
 import { Rng, STREAM, strKey } from './rng';
 import { cmMarketVolMul, cmSectorVolMul, cmStressLevel, decayCmStress } from './commodityShock';
 import { CM_BY_TARGET, CM_KEYS, Y_BY_TARGET, cmExposure, cmMoveSinceOpen, ensureOpexPlan, futValues, indexWeighted, opexEffect, rateSens, stepFutures, unoCurve, yMoveSinceOpen, type CmKey, type FutKey, type YKey } from './futures';
-import { joinIndex, stepIpo, syncListings } from './ipo';
+import { joinIndex, stepIpo, stepOutside, syncListings } from './ipo';
 import { ensureOptions, gammaVolMul, settleOptions, stepOptions } from './options';
 import type { Bar, CommodityState, DailyBar, Impulse, MarketState, NewsItem, Post } from './types';
 
@@ -213,6 +213,7 @@ export function simulateBar(state: MarketState, ctx: StaticCtx, bar: number, opt
   // ── A. 세션 전환 ──
   if (state.lastSession === 'regular' && rawSession !== 'regular') {
     dailyClose = finalizeRegular(state, ctx, t0, nctx);
+    stepOutside(state, dailyClose!.day, t0);
     if (opts.past) closeRecords(state, t0, dailyClose!.day, opts.past);
   }
   if (rawSession !== 'closed' && si.tradingDay !== state.tradingDay) {

@@ -28,6 +28,8 @@ export function newsArticle(n: NewsItem): Article {
   if (!n.ipo) return { paragraphs };
   // 상장 기사는 지금 단계가 무엇인지 설명을 붙인다
   const stage = n.eventId!.split('-').pop() as IpoStage;
-  const lead = stage === 's1' ? listingOf(n.ipo)?.s1.leader : undefined;
-  return { paragraphs: [...paragraphs, ...(IPO_CONTEXT[stage] ?? [])], quote: lead?.quote ? { who: `${lead.name} ${lead.title}`, text: lead.quote } : undefined };
+  const lead = stage === 's1' || stage === 'notice' ? listingOf(n.ipo)?.s1.leader : undefined;
+  // 옮겨 온 첫 거래는 공모 상장의 시초가 설명과 맞지 않는다
+  const context = stage === 'cross' && listingOf(n.ipo)?.transfer ? [] : (IPO_CONTEXT[stage] ?? []);
+  return { paragraphs: [...paragraphs, ...context], quote: lead?.quote ? { who: `${lead.name} ${lead.title}`, text: lead.quote } : undefined };
 }

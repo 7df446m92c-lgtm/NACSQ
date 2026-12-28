@@ -2,6 +2,7 @@
 import { ALL_COMPANIES, ALL_INDEX, COMPANIES, TICKER_INDEX } from '../data/companies';
 import { SPOKES, traitsOf } from '../data/companyTraits';
 import { shortName } from '../data/nicknames';
+import { listingOf } from '../listings';
 import type { NewsItem } from '../types';
 import type { Slots, Stance } from './dsl';
 import { KINDS } from './index';
@@ -89,6 +90,7 @@ export function kindOf(n: NewsItem): string | undefined {
   if (n.story?.kind) return n.story.kind;
   if (n.ipo) {
     const st = id.split('-').pop() ?? '';
+    if (listingOf(n.ipo)?.transfer) return st === 'cross' ? 'movelist' : 'movepre';
     return ['quote', 'cross'].includes(st) ? 'ipolist' : ['close', 'green', 'quiet', 'unlock'].includes(st) ? 'ipoafter' : 'ipopre';
   }
   if (id.startsWith('earn-')) {

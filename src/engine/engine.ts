@@ -62,7 +62,7 @@ import { ipoStale, ipoViews, syncListings, type IpoView } from './ipo';
 import { ipoTimes } from './listings/schedule';
 import { RECORD_FROM, joinCloses, type PastCloses } from './records';
 import { REST_FROM } from './restDay';
-import { LISTINGS, listedAt } from './listings';
+import { LISTINGS, listedAt, listingOf } from './listings';
 import { buildOptionBoard, type OptionBoard } from './optionBoard';
 import { FILING_FROM } from './filingNews';
 import { cloneWar } from './sideArcs';
@@ -504,7 +504,14 @@ export class Engine {
   };
 
   /** 종목의 지난 정규장 종가 전부 */
-  private pastCloses = (i: number): PastCloses => joinCloses(this.history.days, this.history.stocks[i], this.daily.stocks[i] ?? []);
+  private pastCloses = (i: number): PastCloses => joinCloses(this.history.days, this.history.stocks[i], this.liveDaily(i));
+
+  /** 시장을 시작한 뒤의 일봉. 옮겨 온 회사는 옛 거래소에서 거래된 날부터 이어 붙인다 */
+  private liveDaily(i: number): DailyBar[] {
+    const live = this.daily.stocks[i] ?? [];
+    const past = this.state.ipo?.[ALL_COMPANIES[i].ticker]?.past;
+    return past?.length && listedAt(ALL_COMPANIES[i].ticker, barStart(this.state.bar)) ? [...past, ...live] : live;
+  }
 
   /** now가 속한 바까지 계산한다 */
   advance(now: number, onProgress?: (p: number) => void): void {
@@ -581,7 +588,7 @@ export class Engine {
     const p = this.state.president;
     const brief = buildBrief(day, {
       indexDaily,
-      stocksDaily: this.daily.stocks,
+      stocksDaily: this.daily.stocks.map((_, i) => this.liveDaily(i)),
       vib: [...h.days.slice(-5).map((d, k): [string, number] => [d, h.vib[h.days.length - 5 + k]]), ...this.daily.vib],
       uno: [...h.days.slice(-5).map((d, k): [string, number] => [d, h.uno[h.days.length - 5 + k]]), ...this.daily.uno],
       oil: (this.daily.fut ?? []).map(([d, v]): [string, number] => [d, v[FUT_KEYS.indexOf('CL')]]),
@@ -774,7 +781,7 @@ export class Engine {
 
   /** 마지막 거래일의 바로 전 거래일 종가. 상장 첫날뿐인 종목은 공모가 */
   private closeBeforeLast(i: number | 'INDEX'): number {
-    const live = i === 'INDEX' ? this.daily.index : (this.daily.stocks[i] ?? []);
+    const live = i === 'INDEX' ? this.daily.index : this.liveDaily(i);
     if (live.length >= 2) return live[live.length - 2].c;
     const offer = i === 'INDEX' ? undefined : this.state.ipo?.[COMPANIES[i].ticker]?.offer;
     if (offer !== undefined) return offer;
@@ -1038,7 +1045,7 @@ export class Engine {
   private closes?: { days: number; at: CloseAt };
   private closeAt(): CloseAt {
     const n = this.daily.index.length;
-    if (this.closes?.days !== n) this.closes = { days: n, at: Object.assign(closeFinder(this.history.days, this.history.stocks, this.daily.stocks), { war: cloneWar(this.meta.seed, this.meta.startTime) }) };
+    if (this.closes?.days !== n) this.closes = { days: n, at: Object.assign(closeFinder(this.history.days, this.history.stocks, ALL_COMPANIES.map((_, i) => this.liveDaily(i))), { war: cloneWar(this.meta.seed, this.meta.startTime) }) };
     return this.closes!.at;
   }
   filings(now: number): FilingBoard {
@@ -1065,7 +1072,7 @@ export class Engine {
       .map((b) => ({ t: b.time * 1000, o: b.open, c: b.close }))
       .filter((b) => b.t >= start && b.t < end);
     const h = this.history.stocks[i];
-    const closes = [...Array.from(h.close.slice(Math.max(h.first, h.close.length - 330))), ...this.daily.stocks[i].map((b) => b.c)];
+    const closes = [...Array.from(h.close.slice(Math.max(h.first, h.close.length - 330))), ...this.liveDaily(i).map((b) => b.c)];
     const c = this.current;
     return buildOptionBoard({
       ticker,
@@ -1291,7 +1298,7 @@ export class Engine {
   private historyMarkers(target: string, tf: Timeframe): ChartMarker[] {
     const out: ChartMarker[] = [];
     for (const e of this.history.events) {
-      if (target !== 'INDEX' && !e.tickers.includes(target) && e.grade !== 'S') continue;
+      if (target !== 'INDEX' && !e.tickers.includes(target) && listingOf(target)?.transfer?.past[e.id] === undefined && e.grade !== 'S') continue;
       if (target === 'INDEX' && e.grade === 'B') continue;
       let t = dayTime(e.day);
       if (tf === '1w') t = weekStart(t);
@@ -1331,7 +1338,7 @@ export class Engine {
       const i = TICKER_INDEX[target];
       const s = h.stocks[i];
       pushHist(s.open, s.high, s.low, s.close, s.volume, s.first);
-      pushLive(this.daily.stocks[i]);
+      pushLive(this.liveDaily(i));
     }
     // 오늘 (진행 중인 거래일). 정규장이 열리면 정규장 봉으로만 만든다
     const snap = this.snapshot(now);

@@ -4,7 +4,7 @@ import { DAY_OPEN_MIN, REG_CLOSE_MIN, addDays, etToUtc, marketNotice, nextOpen, 
 import { SECTORS, TICKER_INDEX } from '../../engine/data/companies';
 import { NICKS } from '../../engine/data/nicknames';
 import { amount } from '../../engine/earningsReport';
-import { MACRO, eventsBetween, macroConsensus, type CalEvent, type EventKind } from '../../engine/events';
+import { MACRO, eventsBetween, isKnown, macroConsensus, type CalEvent, type EventKind } from '../../engine/events';
 import type { NewsItem } from '../../engine/types';
 import type { EngineView } from '../useEngine';
 import { hm, tone } from '../format';
@@ -120,12 +120,12 @@ export function NuxCalendar({ eng, open }: { eng: EngineView; open: (t: string) 
 
   // 작은 지표(실업수당·심리지수)는 빼고 모두 보여 준다
   const filt = (e: CalEvent) => e.importance >= 2;
-  const events = useMemo(() => eventsBetween(week, week + 7 * DAY), [week]).filter(filt);
+  const events = useMemo(() => eventsBetween(week, week + 7 * DAY), [week]).filter((e) => isKnown(e, snap.now) && filt(e));
 
   // 월 보기 (이번 주가 속한 달)
   const monthStart = Date.UTC(month.y, month.m, 1) - KST;
   const monthEnd = Date.UTC(month.y, month.m + 1, 1) - KST;
-  const monthEvents = useMemo(() => eventsBetween(monthStart, monthEnd), [monthStart]).filter(filt);
+  const monthEvents = useMemo(() => eventsBetween(monthStart, monthEnd), [monthStart]).filter((e) => isKnown(e, snap.now) && filt(e));
   const gridStart = sundayOf(monthStart);
   const cells = Math.ceil((monthEnd - gridStart) / DAY / 7) * 7;
   const today = kstMidnight(snap.now);

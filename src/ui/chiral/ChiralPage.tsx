@@ -6,6 +6,7 @@ import { CHAIN_KO, MATERIALS, OUTSIDE, TIERS, TIER_KO } from '../../engine/data/
 import { shortName } from '../../engine/data/nicknames';
 import { cmExposure } from '../../engine/futures';
 import { listingOf } from '../../engine/listings';
+import { VENUES } from '../../engine/listings/venues';
 import { STAGE_INFO } from '../../engine/listings/schedule';
 import { commodityQuote, openCommodity } from '../commodity';
 import type { Snapshot } from '../../engine/engine';
@@ -322,6 +323,7 @@ function Info({ node: n, snap, open }: { node: GNode; snap: Snapshot; open: (t: 
   if (qv) rows.push(['시가총액', big(qv.cap)]);
   if (ipo) {
     rows.push(['상장', `첫 거래 ${kstDay(ipo.stages.find((s) => s.stage === 'cross')!.time)}${ipo.stage ? ` · 지금 ${STAGE_INFO[ipo.stage].name} 단계` : ''}`]);
+    if (ipo.move) rows.push([`${VENUES[ipo.move.venue].short} 종가`, `${price(ipo.move.close)} NUD`]);
     if (ipo.offer) rows.push(['공모가', `${price(ipo.offer)} NUD`]);
     else if (ipo.range) rows.push(['공모가', `희망 범위 ${ipo.range[0]}~${ipo.range[1]} NUD`]);
   }

@@ -9,10 +9,19 @@
 import { DAY, addDays, etToUtc, isTradingDay, parseYmd, type YMD } from '../calendar';
 import { strKey } from '../rng';
 import type { IpoStage, ListingSpec } from './types';
+import { VENUES } from './venues';
 
 export const STAGES: IpoStage[] = ['draft', 's1', 'review', 'road', 'range', 'effective', 'price', 'quote', 'cross', 'close', 'green', 'quiet', 'unlock'];
 
+/** 이전 상장 단계. 실제로 뉴욕증권거래소와 나스닥 사이를 옮길 때의 순서다 */
+export const MOVE_STAGES: IpoStage[] = ['deal', 'notice', 'approve', 'last', 'cross'];
+export const stagesOf = (l: ListingSpec): IpoStage[] => (l.transfer ? MOVE_STAGES : STAGES);
+
 export const STAGE_INFO: Record<IpoStage, { name: string; real: string }> = {
+  deal: { name: '거래소 통합 합의', real: '두 거래소가 상장 부문을 합치기로 하고, 옮길 회사 명단과 날짜를 함께 공개해요.' },
+  notice: { name: '이전 결정 공시', real: '회사 이사회가 옮기기로 정하고 옛 거래소에 상장 폐지를 신청해요. 옮기기 열흘 전까지는 알려야 해요.' },
+  approve: { name: '이전 상장 승인', real: 'NACSQ가 상장 요건을 확인하고 등록 신고서를 받아요. 이미 상장사라서 공모나 로드쇼는 없어요.' },
+  last: { name: '옛 거래소 마지막 거래', real: '이날 종가가 다음 날 NACSQ 첫 거래의 기준가예요. 갖고 있던 주식은 그대로 옮겨 가요.' },
   draft: { name: '비공개 제출 공개', real: '증권거래위원회(NSEC)에 초안을 비공개로 먼저 내고 심사를 받아요. 회사는 이 사실만 짧게 알려요.' },
   s1: { name: '증권신고서(S-1) 공개', real: '사업, 재무, 위험 요인을 모두 공개해요. 로드쇼를 시작하기 15일 전까지는 공개해야 해요.' },
   review: { name: '정정 신고서 제출', real: 'NSEC가 보낸 질문에 답하고 고친 신고서를 다시 내요. 보통 여러 번 주고받아요.' },
@@ -51,12 +60,24 @@ export function ipoTimes(l: ListingSpec): IpoTimes {
   if (hit) return hit;
   const day = parseYmd(l.listDay);
   if (!isTradingDay(day)) throw new Error(`${l.company.ticker}: 상장일 ${l.listDay}은 휴장일이다`);
+  if (l.transfer) {
+    const t = moveTimes(l, day);
+    cache.set(key, t);
+    return t;
+  }
   const road = tradingDayFrom(day, -6);
-  const s1 = onOrAfter(addDays(road, -16));
+  // 로드쇼까지 15일이 모자라면 앞 거래일로 당긴다
+  const s1d = onOrAfter(addDays(road, -16));
+  const s1 = etToUtc(road, 0) - etToUtc(s1d, 0) < 16 * DAY ? tradingDayFrom(s1d, -1) : s1d;
   const eve = tradingDayFrom(day, -1);
   // 첫 거래는 11:00~12:55 사이. 회사마다 다르지만 정해져 있다
   const cross = 11 * 60 + 5 * (strKey(`cross-${l.company.ticker}`) % 24);
+  const draft = etToUtc(tradingDayFrom(s1, -2), 17 * 60);
   const t: IpoTimes = {
+    deal: draft,
+    notice: draft,
+    approve: draft,
+    last: draft,
     draft: etToUtc(tradingDayFrom(s1, -2), 17 * 60),
     s1: etToUtc(s1, 7 * 60 + 30),
     review: etToUtc(tradingDayFrom(road, -5), 17 * 60),
@@ -75,6 +96,22 @@ export function ipoTimes(l: ListingSpec): IpoTimes {
   return t;
 }
 
+/** 이전 상장 일정. 공모 단계는 없으므로 앞의 것은 명단 공개, 뒤의 것은 첫 거래 시각으로 채운다 */
+function moveTimes(l: ListingSpec, day: YMD): IpoTimes {
+  const v = VENUES[l.transfer!.venue];
+  const deal = etToUtc(parseYmd(v.deal), v.dealMin);
+  const cross = etToUtc(day, 9 * 60 + 30);
+  return {
+    deal,
+    notice: etToUtc(tradingDayFrom(day, -9), 7 * 60 + 5 * (strKey(`notice-${l.company.ticker}`) % 24)),
+    approve: etToUtc(tradingDayFrom(day, -3), 9 * 60 + 5 * (strKey(`approve-${l.company.ticker}`) % 60)),
+    last: etToUtc(tradingDayFrom(day, -1), 16 * 60),
+    cross,
+    draft: deal, s1: deal, review: deal, road: deal, range: deal, effective: deal, price: deal, quote: cross,
+    close: cross, green: cross, quiet: cross, unlock: cross,
+  };
+}
+
 /** 첫 실적 발표일: 상장 약 5주 뒤 */
 export function firstEarningsDay(l: ListingSpec): YMD {
   return onOrAfter(addDays(parseYmd(l.listDay), 34));
@@ -85,5 +122,5 @@ export const EARN_GRACE = 20 * DAY;
 /** 일정·공모 조건이 바뀌었는지 가리는 값. 저장된 시장이 옛 조건으로 상장을 진행했으면 다시 계산한다 */
 export function specRev(l: ListingSpec): number {
   const c = l.company;
-  return strKey(JSON.stringify([l.listDay, l.range, l.offered, l.greenshoe, l.hype, l.floatAfter, l.peers, l.firstQuarter, c.price, c.capT, c.beta, c.idio, c.growth, c.halfLife, c.sector, c.sector2, c.vib, c.uno]));
+  return strKey(JSON.stringify([l.listDay, l.range, l.offered, l.greenshoe, l.hype, l.floatAfter, l.peers, l.firstQuarter, c.price, c.capT, c.beta, c.idio, c.growth, c.halfLife, c.sector, c.sector2, c.vib, c.uno, ...(l.transfer ? [l.transfer] : [])]));
 }

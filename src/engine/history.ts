@@ -4,7 +4,7 @@
 //  3. 종목 = 베타 × 지수 + 섹터 + 원자재 노출 + 고유 노이즈 + 시대별 초과성장 + 사건 반응.
 //  4. 끝점을 V5 기준가에 고정하고, 공통 보정으로 지수가 키프레임을 정확히 지나게 한다.
 
-import { ALL_COMPANIES, COMPANIES, N, SECTOR_LIST, exposureCoefs, floatRatios, setListedCount, sharesOf, sectorLoadings, type SectorCode } from './data/companies';
+import { ALL_COMPANIES, COMPANIES, N, SECTOR_LIST, type Company, exposureCoefs, floatRatios, setListedCount, sharesOf, sectorLoadings, type SectorCode } from './data/companies';
 import {
   HISTORY_EVENTS,
   HISTORY_VOL_WINDOWS,
@@ -17,7 +17,7 @@ import {
 } from './data/world';
 import { parseYmd, tradingDaysBetween, ymdKey, type YMD } from './calendar';
 import { Rng, STREAM, strKey } from './rng';
-import { listedBy } from './listings';
+import { LISTINGS, listedBy, listingOf } from './listings';
 import { cappedWeights } from './indexCalc';
 
 export interface DailySeries {
@@ -31,12 +31,18 @@ export interface DailySeries {
 }
 
 export interface EventMarker {
+  id: string;
   day: string;
   grade: Grade;
   title: string;
   summary: string;
   tickers: string[];
 }
+
+/** 종목 고유 난수. 옮겨 온 회사는 상장 순서가 바뀌어도 차트가 그대로이게 티커로 정한다 */
+const ownKey = (c: Company, i: number) => (listingOf(c.ticker)?.transfer ? strKey(c.ticker) : i);
+/** 차트가 시작하는 날: 옮겨 온 회사는 옛 거래소에 상장한 날 */
+const chartFrom = (c: Company) => listingOf(c.ticker)?.transfer?.since ?? c.listed;
 
 export interface HistoryData {
   days: string[];
@@ -116,20 +122,21 @@ function eraOf(day: string): 0 | 1 | 2 {
   return 2;
 }
 
-/** 과거 차트. 그 뒤에 상장하는 회사는 빈 일봉으로 자리만 잡아 둔다 */
+/** 과거 차트. 그 뒤에 공모 상장하는 회사는 빈 일봉으로 자리만 잡아 두고, 옮겨 올 회사는 옛 거래소 차트를 넣어 둔다 */
 export function generateHistory(seed: number, lastDay: YMD): HistoryData {
   const now = N;
   setListedCount(ALL_COMPANIES.filter((c) => listedBy(c.ticker, ymdKey(lastDay))).length);
   try {
-    const h = buildHistory(seed, lastDay);
-    while (h.stocks.length < ALL_COMPANIES.length) h.stocks.push(emptySeries(h.days.length, h.days.length));
+    const outside = new Map<string, DailySeries>();
+    const h = buildHistory(seed, lastDay, outside);
+    for (const c of ALL_COMPANIES.slice(h.stocks.length)) h.stocks.push(outside.get(c.ticker) ?? emptySeries(h.days.length, h.days.length));
     return h;
   } finally {
     setListedCount(now);
   }
 }
 
-function buildHistory(seed: number, lastDay: YMD): HistoryData {
+function buildHistory(seed: number, lastDay: YMD, outside: Map<string, DailySeries>): HistoryData {
   const ymds = tradingDaysBetween(HIST_START, lastDay);
   const days = ymds.map(ymdKey);
   const n = days.length;
@@ -165,15 +172,11 @@ function buildHistory(seed: number, lastDay: YMD): HistoryData {
   }
 
   // 4. 종목 원경로 (로그)
-  const lnP: Float64Array[] = [];
-  const first: number[] = [];
-  for (let i = 0; i < N; i++) {
-    const c = COMPANIES[i];
-    const f = dayIndexOf(days, c.listed, last);
-    first.push(f);
+  const rawPath = (c: Company, i: number): Float64Array => {
+    const past = listingOf(c.ticker)?.transfer?.past;
     const e = exposureCoefs(c);
     const loads = sectorLoadings(c);
-    const rng = Rng.of(seed, STREAM.history, STREAM.idio, i);
+    const rng = Rng.of(seed, STREAM.history, STREAM.idio, ownKey(c, i));
     const p = new Float64Array(n);
     // 고유 노이즈 (평균 회귀, 끝점 0)
     const iw = ouPinned(n, c.idio / Math.sqrt(252), 252, volMul, rng);
@@ -183,7 +186,7 @@ function buildHistory(seed: number, lastDay: YMD): HistoryData {
     // 사건 초과 반응
     const ev = new Float64Array(n);
     for (const h of HISTORY_EVENTS) {
-      const r = h.reactions[c.ticker];
+      const r = h.reactions[c.ticker] ?? past?.[h.id];
       if (r === undefined) continue;
       const excess = Math.log(1 + r) - Math.log(1 + h.rest);
       const s = dayIndexOf(days, h.start, last);
@@ -210,8 +213,10 @@ function buildHistory(seed: number, lastDay: YMD): HistoryData {
         alpha[d] +
         (ev[d] - ev[last]);
     }
-    lnP.push(p);
-  }
+    return p;
+  };
+  const lnP = COMPANIES.map(rawPath);
+  const first = COMPANIES.map((c) => dayIndexOf(days, c.listed, last));
 
   // 5. 원경로로 지수를 만들고, 키프레임과의 차이를 모든 종목에 공통으로 보정한다.
   const fr = floatRatios();
@@ -238,15 +243,15 @@ function buildHistory(seed: number, lastDay: YMD): HistoryData {
   for (let i = 0; i < N; i++) for (let d = 0; d < n; d++) lnP[i][d] += corr[d];
 
   // 6. 일봉 OHLCV
-  const stocks: DailySeries[] = [];
-  for (let i = 0; i < N; i++) {
-    const c = COMPANIES[i];
-    const rng = Rng.of(seed, STREAM.history, STREAM.volume, i);
-    const s = emptySeries(n, first[i]);
+  const candles = (c: Company, i: number, ln: Float64Array): DailySeries => {
+    const rng = Rng.of(seed, STREAM.history, STREAM.volume, ownKey(c, i));
+    const from = dayIndexOf(days, chartFrom(c), last);
+    const all = sharesOf(c);
+    const s = emptySeries(n, from);
     const sdDay = Math.sqrt(c.beta * c.beta * 0.16 * 0.16 + c.idio * c.idio) / Math.sqrt(252);
-    for (let d = first[i]; d < n; d++) {
-      const close = round2(Math.exp(lnP[i][d]));
-      const prev = d > first[i] ? s.close[d - 1] : close * Math.exp(0.004 * rng.normal());
+    for (let d = from; d < n; d++) {
+      const close = round2(Math.exp(ln[d]));
+      const prev = d > from ? s.close[d - 1] : close * Math.exp(0.004 * rng.normal());
       const open = round2(prev * Math.exp(0.25 * sdDay * volMul[d] * rng.normal()));
       const hi = Math.max(open, close) * Math.exp(Math.abs(rng.normal()) * 0.45 * sdDay * volMul[d]);
       const lo = Math.min(open, close) * Math.exp(-Math.abs(rng.normal()) * 0.45 * sdDay * volMul[d]);
@@ -256,14 +261,17 @@ function buildHistory(seed: number, lastDay: YMD): HistoryData {
       s.close[d] = close;
       s.high[d] = round2(Math.max(hi, open, close));
       s.low[d] = round2(Math.min(lo, open, close));
-      s.volume[d] = Math.round(shares[i] * turnover);
+      s.volume[d] = Math.round(all * turnover);
     }
     // 마지막 종가는 정확히 기준가
     s.close[last] = c.price;
     s.high[last] = Math.max(s.high[last], c.price);
     s.low[last] = Math.min(s.low[last], c.price);
-    stocks.push(s);
-  }
+    return s;
+  };
+  const stocks = COMPANIES.map((c, i) => candles(c, i, lnP[i]));
+  // 아직 옛 거래소에 있는 회사: 지수에는 넣지 않고 차트만 만든다
+  for (const { company: c, transfer } of LISTINGS) if (transfer && !COMPANIES.includes(c)) outside.set(c.ticker, candles(c, 0, rawPath(c, 0).map((v, d) => v + corr[d])));
 
   const index = emptySeries(n, 0);
   {
@@ -291,6 +299,7 @@ function buildHistory(seed: number, lastDay: YMD): HistoryData {
   }
 
   const events: EventMarker[] = HISTORY_EVENTS.filter((h) => h.start <= days[last]).map((h) => ({
+    id: h.id,
     day: days[dayIndexOf(days, h.start, last)],
     grade: h.grade,
     title: h.title,

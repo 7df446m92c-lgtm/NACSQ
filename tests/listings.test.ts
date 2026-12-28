@@ -1,13 +1,14 @@
 import { describe, expect, it } from 'vitest';
-import { DAY, barOf, barStart, parseYmd, isTradingDay } from '../src/engine/calendar';
+import { DAY, barOf, barStart, parseYmd, isTradingDay, ymdKey } from '../src/engine/calendar';
 import { ALL_COMPANIES, BASE_N, N, setListedCount, sharesOf } from '../src/engine/data/companies';
 import { Engine, WORLD, worldStart } from '../src/engine/engine';
 import { eventsBetween } from '../src/engine/events';
 import { ipoViews } from '../src/engine/ipo';
 import { LISTINGS } from '../src/engine/listings';
-import { STAGES, ipoTimes } from '../src/engine/listings/schedule';
+import { MOVE_STAGES, STAGES, ipoTimes, tradingDayFrom } from '../src/engine/listings/schedule';
 import { buildCtx, createInitialState } from '../src/engine/model';
 import { newsArticle } from '../src/engine/newsArticle';
+import { VENUES } from '../src/engine/listings/venues';
 import { MemoryKV } from '../src/engine/persist';
 import { simulateBar } from '../src/engine/sim';
 import type { NewsItem } from '../src/engine/types';
@@ -24,7 +25,9 @@ describe('상장 자료 (모든 회사)', () => {
     expect(c.listed).toBe(l.listDay);
     expect(c.price).toBe((l.range[0] + l.range[1]) / 2);
     expect(l.offered * (1 + l.greenshoe)).toBeLessThan(sharesOf(c) * l.floatAfter);
-    for (const list of [l.s1.business, l.s1.proceeds, l.s1.holders, l.earnInfo.segs] as [string, number][][]) expect(sum(list)).toBeCloseTo(1, 6);
+    // 이전 상장은 새 주식을 팔지 않는다
+    expect(l.s1.proceeds.length > 0).toBe(!l.transfer);
+    for (const list of [l.s1.business, ...(l.transfer ? [] : [l.s1.proceeds]), l.s1.holders, l.earnInfo.segs] as [string, number][][]) expect(sum(list)).toBeCloseTo(1, 6);
     expect(l.s1.business.map(([k, w]) => [k, w])).toEqual(l.earnInfo.segs.map(([k, w]) => [k, w]));
     for (const sign of [1, -1]) expect(l.news.filter((n) => Math.sign(n.sign) === sign).length).toBeGreaterThanOrEqual(3);
     for (const r of l.relations) expect([r.from, r.to]).toContain(ticker);
@@ -32,7 +35,7 @@ describe('상장 자료 (모든 회사)', () => {
     expect(l.s1.risks.length).toBeGreaterThanOrEqual(3);
     expect(l.s1.financials.length).toBeGreaterThanOrEqual(2);
   });
-  it.each(LISTINGS.map((l) => [l.company.ticker, l] as const))('%s: 일정이 미국 상장 순서와 간격을 지킨다', (_, l) => {
+  it.each(LISTINGS.filter((l) => !l.transfer).map((l) => [l.company.ticker, l] as const))('%s: 일정이 미국 상장 순서와 간격을 지킨다', (_, l) => {
     const t = ipoTimes(l);
     for (let k = 1; k < STAGES.length; k++) expect(t[STAGES[k]], STAGES[k]).toBeGreaterThan(t[STAGES[k - 1]]);
     expect(t.road - t.s1).toBeGreaterThanOrEqual(15 * DAY);
@@ -105,9 +108,55 @@ describe('상장 진행', () => {
     for (const l of LISTINGS) {
       const T = ipoTimes(l);
       const ev = eventsBetween(T.draft, T.cross + 300 * DAY).filter((e) => e.kind === 'earnings' && e.tickers[0] === l.company.ticker);
+      // 2~3월에 공모한 회사는 첫 실적 다음에 바로 정규 시즌이 온다
       expect(ev[0].time).toBeGreaterThan(T.cross);
       expect(ev.length).toBeGreaterThanOrEqual(3);
-      for (let k = 1; k < ev.length; k++) expect(ev[k].time - ev[k - 1].time).toBeGreaterThan(45 * DAY);
+      for (let k = 1; k < ev.length; k++) expect(ev[k].time - ev[k - 1].time).toBeGreaterThan((l.transfer || k > 1 ? 45 : 25) * DAY);
     }
   });
+});
+
+describe('이전 상장', () => {
+  const moves = LISTINGS.filter((l) => l.transfer);
+  it.each(moves.map((l) => [l.company.ticker, l] as const))('%s: 옛 거래소와 이전 일정이 맞는다', (_, l) => {
+    const v = VENUES[l.transfer!.venue];
+    expect(v).toBeTruthy();
+    const t = ipoTimes(l);
+    for (let k = 1; k < MOVE_STAGES.length; k++) expect(t[MOVE_STAGES[k]], MOVE_STAGES[k]).toBeGreaterThan(t[MOVE_STAGES[k - 1]]);
+    // 실제 규정: 옮기기 열흘 전에는 공시한다
+    expect(t.cross - t.notice).toBeGreaterThan(10 * DAY);
+    expect(l.stories && l.lore && l.tale).toBeTruthy();
+  });
+
+  it('옛 거래소 종가를 이어받고, 단계마다 기사가 한 번씩 나오고, 지난 차트가 끊기지 않는다', async () => {
+    const first = moves[0];
+    const T = ipoTimes(first);
+    const mates = moves.filter((l) => l.listDay === first.listDay);
+    const kv = new MemoryKV();
+    const a = await Engine.open(kv, { now: T.last + 60_000 });
+    const before = a.snapshot(T.last + 60_000);
+    expect(before.quotes.some((q) => q.ticker === first.company.ticker)).toBe(false);
+    const close = before.ipos.find((v) => v.ticker === first.company.ticker)!.move!.close;
+    await a.save();
+    const now = T.cross + 10 * 60_000;
+    const b = await Engine.open(kv, { now });
+    const snap = b.snapshot(now);
+    for (const l of mates) {
+      const q = snap.quotes.find((x) => x.ticker === l.company.ticker)!;
+      const view = snap.ipos.find((v) => v.ticker === l.company.ticker)!;
+      expect(q.prev).toBeCloseTo(view.move!.close, 2);
+      expect(Math.abs(q.price / q.prev - 1), l.company.ticker).toBeLessThan(0.15);
+      const mine = b.news.filter((n) => n.ipo === l.company.ticker).map((n) => n.eventId!.split('-').pop());
+      expect(mine.sort()).toEqual(MOVE_STAGES.filter((s) => s !== 'deal').sort());
+    }
+    expect(b.news.filter((n) => n.eventId === `venue-${first.transfer!.venue}`).length).toBe(1);
+    expect(snap.ipos.find((v) => v.ticker === first.company.ticker)!.move!.close).toBe(close);
+    // 과거 생성 차트와 시장이 열린 뒤 옛 거래소에서 움직인 일봉이 하루도 빠짐없이 이어진다
+    const past = b.state.ipo![first.company.ticker].past!;
+    for (let k = 1; k < past.length; k++) expect(past[k].day).toBe(ymdKey(tradingDayFrom(parseYmd(past[k - 1].day), 1)));
+    expect(past.at(-1)!.c).toBe(close);
+    expect(ymdKey(tradingDayFrom(parseYmd(past.at(-1)!.day), 1))).toBe(first.listDay);
+    for (const n of b.news.filter((x) => x.ipo && x.ipo !== LISTINGS[0].company.ticker)) for (const p of [n.body, ...newsArticle(n).paragraphs]) expect(MARKET_TALK.test(p), p).toBe(false);
+    setListedCount(BASE_N);
+  }, 120_000);
 });

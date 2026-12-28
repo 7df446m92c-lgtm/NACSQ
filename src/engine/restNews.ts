@@ -6,7 +6,7 @@ import { COMPANY_PAST } from './data/companyPast';
 import { SPOKES, fits } from './data/companyTraits';
 import { CITY_FEATURES, COMPANY_FEATURES, HOLIDAY_FEATURES } from './data/restNews';
 import { shortName } from './data/nicknames';
-import { eventsBetween, type CalEvent } from './events';
+import { eventsBetween, isKnown, type CalEvent } from './events';
 import { emit, pickFresh, type NewsContext } from './news';
 import { REST_FROM, kstDayHour, type RestDay } from './restDay';
 import { Rng, strKey } from './rng';
@@ -138,6 +138,7 @@ function weekAhead(ctx: NewsContext, sun: YMD, time: number): void {
   const to = etToUtc(addDays(sun, 6), 0);
   const seen = new Set<string>();
   const list = eventsBetween(time, to)
+    .filter((e) => isKnown(e, time))
     .filter((e) => e.importance >= 2 && ['earnings', 'macro', 'rate', 'minutes', 'hearing', 'review', 'ipo', 'summit', 'gov'].includes(e.kind) && !seen.has(label(e)) && !!seen.add(label(e)))
     .sort((a, b) => b.importance - a.importance || a.time - b.time)
     .slice(0, 5)

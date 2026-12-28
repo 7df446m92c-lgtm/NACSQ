@@ -12,9 +12,10 @@ import { AGM_CUSTOM, CIVIC, COMPANY_EVENTS, HEARINGS, MARS_WINDOWS, REVIEWS, typ
 import { SPOKES } from './data/companyTraits';
 import { shortName } from './data/nicknames';
 import { LISTINGS, listedAt, listingOf } from './listings';
-import { EARN_GRACE, STAGES, STAGE_INFO, firstEarningsDay, ipoTimes } from './listings/schedule';
+import { EARN_GRACE, STAGE_INFO, firstEarningsDay, ipoTimes, stagesOf } from './listings/schedule';
 import type { IpoStage } from './listings/types';
-import { DAY, HOUR, addDays, dow, etToUtc, etWall, isTradingDay, ymdKey, type YMD } from './calendar';
+import { VENUES } from './listings/venues';
+import { DAY, HOUR, addDays, dow, etToUtc, etWall, isTradingDay, parseYmd, ymdKey, type YMD } from './calendar';
 import { Rng, strKey } from './rng';
 import { LEADERS, SUMMITS, SUMMIT_HOSTS } from './data/president';
 import { opexDayOf } from './futures';
@@ -181,10 +182,12 @@ function earningsFor(y: number, m: number): CalEvent[] {
     ALL_COMPANIES.forEach((c, i) => {
       const e = earningsEvent(i, y, m);
       const l = listingOf(c.ticker);
-      if (!l || e.time > ipoTimes(l).cross + EARN_GRACE) out.push(e);
+      if (!l || e.time > ipoTimes(l).cross + (l.transfer ? 0 : EARN_GRACE)) out.push(e);
     });
   // 신규 상장사의 첫 실적: 상장 약 5주 뒤. 막 끝난 분기의 정규 시즌 일정이 남아 있으면 그때 함께 낸다
   for (const l of LISTINGS) {
+    // 옮겨 온 회사는 원래 하던 대로 정규 시즌에 낸다
+    if (l.transfer) continue;
     const day = firstEarningsDay(l);
     if (day.y !== y || day.m !== m) continue;
     const season = Math.floor((m - 1) / 3) * 3 + 1;
@@ -524,7 +527,8 @@ function listingsFor(y: number, m: number): CalEvent[] {
   for (const l of LISTINGS) {
     const t = l.company.ticker;
     const times = ipoTimes(l);
-    for (const stage of STAGES) {
+    for (const stage of stagesOf(l)) {
+      if (stage === 'deal') continue;
       const et = etWall(times[stage]);
       if (et.y !== y || et.m !== m) continue;
       out.push({
@@ -532,13 +536,19 @@ function listingsFor(y: number, m: number): CalEvent[] {
         time: times[stage],
         kind: 'ipo',
         title: stage === 'cross' ? `${l.nick}(${t}) NACSQ 첫 거래` : `${l.nick} ${STAGE_INFO[stage].name}`,
-        detail: stage === 'cross' ? '모인 주문을 한 가격에 체결해 시초가를 정한다' : l.company.role,
+        detail: stage === 'cross' && !l.transfer ? '모인 주문을 한 가격에 체결해 시초가를 정한다' : l.company.role,
         tickers: times[stage] >= times.cross ? [t] : [],
-        importance: stage === 'cross' || stage === 'price' || stage === 's1' ? 3 : stage === 'review' || stage === 'close' || stage === 'quiet' ? 1 : 2,
+        importance: l.transfer ? (stage === 'cross' ? 2 : 1) : stage === 'cross' || stage === 'price' || stage === 's1' ? 3 : stage === 'review' || stage === 'close' || stage === 'quiet' ? 1 : 2,
         ipo: t,
         stage,
       });
     }
+  }
+  for (const v of Object.values(VENUES)) {
+    const ls = LISTINGS.filter((l) => l.transfer?.venue === v.key);
+    const d = parseYmd(v.deal);
+    if (!ls.length || d.y !== y || d.m !== m) continue;
+    out.push({ id: `venue-${v.key}`, time: ipoTimes(ls[0]).deal, kind: 'ipo', title: `NACSQ·${v.name} 통합 발표`, detail: `상장사 ${ls.length}곳이 차례로 NACSQ로 옮겨 온다`, tickers: [], importance: 3 });
   }
   return out;
 }
@@ -576,6 +586,13 @@ export function eventsBetween(from: number, to: number): CalEvent[] {
     }
   }
   return out.sort((x, z) => x.time - z.time);
+}
+
+/** 상장 계획이 아직 알려지지 않은 회사의 일정인가. 달력과 예고 기사에서는 알려진 뒤에만 보여 준다 */
+export function isKnown(e: CalEvent, now: number): boolean {
+  const l = listingOf(e.ipo ?? (ONE_COMPANY.has(e.kind) ? e.tickers[0] : ''));
+  if (l) return ipoTimes(l).draft <= now;
+  return e.kind !== 'ipo' || e.time <= now;
 }
 
 /** 종목의 다음 일정들 */

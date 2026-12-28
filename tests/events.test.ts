@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { eventsBetween } from '../src/engine/events';
 import { intradayShape } from '../src/engine/sim';
 import { ALL_COMPANIES } from '../src/engine/data/companies';
+import { listingOf } from '../src/engine/listings';
 import { Engine } from '../src/engine/engine';
 import { MemoryKV } from '../src/engine/persist';
 
@@ -11,8 +12,11 @@ describe('NUX Calendar 일정', () => {
   it('분기마다 모든 기업이 실적을 한 번 발표하고, 금융이 가장 먼저다', () => {
     const from = Date.parse('2027-01-01T00:00:00Z');
     const ev = eventsBetween(from, from + 75 * DAY).filter((e) => e.kind === 'earnings');
-    expect(new Set(ev.map((e) => e.tickers[0])).size).toBe(ALL_COMPANIES.length);
-    expect(ev.length).toBe(ALL_COMPANIES.length);
+    // 이번 시즌이 지난 뒤 상장한 회사는 다음 시즌부터 발표한다
+    const late = ALL_COMPANIES.filter((c) => listingOf(c.ticker) && !ev.some((e) => e.tickers[0] === c.ticker));
+    for (const c of late) expect(eventsBetween(from + 75 * DAY, from + 150 * DAY).some((e) => e.kind === 'earnings' && e.tickers[0] === c.ticker), c.ticker).toBe(true);
+    expect(new Set(ev.map((e) => e.tickers[0])).size).toBe(ALL_COMPANIES.length - late.length);
+    expect(ev.length).toBe(ALL_COMPANIES.length - late.length);
     expect(ev[0].tickers[0]).toBe('ARSK');
   });
   it('금리 결정은 1년에 8번', () => {

@@ -1,7 +1,7 @@
 // 뉴스 생성기 (엔진 7장). 범주별 포아송 과정 + 일정 사건(와칸다 회의, 화물선, RDA 가이던스) + 후속 뉴스.
 // 모든 난수는 (시드, 바, 용도) 키로 만들기 때문에 같은 시각에는 같은 뉴스가 나온다.
 
-import { COMPANIES, N, TICKER_INDEX, idx } from './data/companies';
+import { BASE_N, COMPANIES, N, TICKER_INDEX, idx } from './data/companies';
 import { SPOKES, fits } from './data/companyTraits';
 import { COMPANY_SPECIFIC, GENERIC_COMPANY, MACRO_NEWS, SECTOR_NEWS, type CompanyTemplate } from './data/newsTemplates';
 import type { Tag } from './data/world';
@@ -643,7 +643,7 @@ export function generateBarNews(ctx: NewsContext): void {
   const at = () => t0 + rng.int(0, 299) * 1000;
   if (bar % BARS_PER_DAY === 0) pruneRecentHeads(state, t0);
 
-  const nCompany = rng.poisson((NEW_COMPANY / BARS_PER_DAY) * w);
+  const nCompany = rng.poisson(((NEW_COMPANY * Math.sqrt(N / BASE_N)) / BARS_PER_DAY) * w);
   for (let k = 0; k < nCompany; k++) companyNews(ctx, rng, at());
   // 업종 기사는 관보, 거시 기사는 정부 통계라 쉬는 날에는 나오지 않는다
   if (!rest && rng.chance((1.5 / BARS_PER_DAY) * w)) sectorNews(ctx, rng, at());

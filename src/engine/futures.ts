@@ -9,6 +9,7 @@
 //   만기 규모와 딜러 감마(롱이면 가격이 행사가 근처에 묶이고, 숏이면 움직임을 키운다)를 만기마다 시드로 정한다.
 //   현실 참고(2026-12-18 미국): 사상 최대 약 7.6조 달러(시가총액 대비로도 최대), 딜러 감마는 2010년 이후 가장 마이너스, 마지막 1시간 거래 집중.
 
+import { listingOf } from './listings';
 import { ALL_COMPANIES, N } from './data/companies';
 import { BAR_MS, DAY, HOUR, MIN, REG_OPEN_MIN, addDays, dow, etToUtc, etWall, isCommodityOpen, isTradingDay, parseYmd, regularCloseMin, ymdKey, type SessionInfo, type YMD } from './calendar';
 import { marketGamma } from './options';
@@ -360,6 +361,7 @@ export function cmExposure(i: number): Partial<Record<CmKey, number>> {
   // 연료를 많이 쓰는 곳: 궤도 엘리베이터·발사(오르카·루청), 물류망(브리지스)
   const FUEL: Record<string, number> = { ORCA: -0.03, LUCH: -0.03, BRGS: -0.03 };
   cl += FUEL[c.ticker] ?? 0;
+  cl += listingOf(c.ticker)?.oil ?? 0;
   return cl ? { CL: cl } : {};
 }
 
