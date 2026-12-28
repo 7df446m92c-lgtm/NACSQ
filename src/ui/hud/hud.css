@@ -1501,18 +1501,6 @@ body {
   line-height: 1.2;
   font-weight: 500;
 }
-.hm-cell small {
-  max-width: 100%;
-  padding: 0 6px;
-  box-sizing: border-box;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-  font-family: var(--tz-font, inherit);
-  font-size: 13px;
-  font-weight: 500;
-  opacity: 0.85;
-}
 .hm-cell.hov {
   filter: brightness(0.92);
 }

@@ -40,24 +40,26 @@ const shortDay = (t: number) => {
 
 export function IpoPage({ eng, ticker, open }: { eng: EngineView; ticker: string | null; open: (t: string) => void }) {
   const snap = eng.snap!;
-  // 상장 계획이 아직 알려지지 않은 회사는 보여 주지 않는다
-  const known = snap.ipos.filter((x, i) => i === 0 || x.stage);
-  const v = known.find((x) => x.ticker === ticker) ?? current(known);
+  // 이 화면의 주인은 발표 전 회사도 미리 본다. 뉴스·커뮤니티·캘린더·시세는 발표된 뒤에야 안다
+  const known = snap.ipos.filter((x) => x.stage);
+  const v = snap.ipos.find((x) => x.ticker === ticker) ?? current(known.length ? known : snap.ipos);
   if (!v) return null;
   const l = listingOf(v.ticker)!;
   return (
     <div className="hud page ipo">
       <PageTop page="ipo" title="신규상장" sub="NACSQ에 새로 들어오는 회사와 상장 절차" />
-      {known.length > 1 && (
+      {snap.ipos.length > 1 && (
         <nav className="ipo-picks" aria-label="상장 회사">
           <Pick title="공모 상장" list={known.filter((x) => !x.move)} v={v} />
           {Object.values(VENUES).map((m) => (
             <Pick key={m.key} title={`${m.name}에서 옮겨 와요`} list={known.filter((x) => x.move?.venue === m.key)} v={v} />
           ))}
+          <Pick title="발표 전 미리 보기" list={snap.ipos.filter((x) => !x.stage)} v={v} />
         </nav>
       )}
       <div className="ipo-grid">
         <div className="ipo-main">
+          {!v.stage && <Preview v={v} />}
           <Head v={v} l={l} eng={eng} open={open} />
           {v.move ? <MoveTerms v={v} l={l} move={v.move} /> : <Terms v={v} l={l} now={snap.now} />}
           <Company l={l} />
@@ -65,6 +67,17 @@ export function IpoPage({ eng, ticker, open }: { eng: EngineView; ticker: string
         <Timeline v={v} eng={eng} />
       </div>
     </div>
+  );
+}
+
+/** 아직 발표되지 않은 상장이라고 알려 주는 안내 */
+function Preview({ v }: { v: IpoView }) {
+  const at = v.stages[0].time;
+  return (
+    <p className="ipo-pre" role="note">
+      <b>발표 전 미리 보기</b>
+      {dayText(at)} {hm(at)}에 뉴스로 발표돼요. 그때까지 다른 시장 참여자는 이 상장을 몰라요.
+    </p>
   );
 }
 
@@ -150,16 +163,19 @@ function Head({ v, l, eng, open }: { v: IpoView; l: ListingSpec; eng: EngineView
 function Terms({ v, l, now }: { v: IpoView; l: ListingSpec; now: number }) {
   const at = (s: IpoStage) => v.stages.find((x) => x.stage === s)!.time;
   const total = sharesOf(l.company);
-  const px = v.offer ?? (v.range ? (v.range[0] + v.range[1]) / 2 : null);
+  // 희망 범위가 나오기 전에는 계획한 범위를 미리 보여 준다
+  const [lo, hi] = v.range ?? l.range;
+  const px = v.offer ?? (lo + hi) / 2;
+  const basis = v.range ? '희망 범위 가운데 값 기준' : '계획한 범위 가운데 값 기준';
   const later = (s: IpoStage) => `${dayText(at(s))} 공개`;
   const rows: [string, string, string?][] = [
-    ['공모가 희망 범위', v.range ? `${v.range[0]}~${v.range[1]} NUD` : later('road'), v.moved ? `처음 ${l.range[0]}~${l.range[1]} NUD에서 ${v.moved > 0 ? '올렸어요' : '내렸어요'}` : undefined],
+    ['공모가 희망 범위', `${lo}~${hi} NUD`, !v.range ? `계획한 값이에요. ${later('road')}` : v.moved ? `처음 ${l.range[0]}~${l.range[1]} NUD에서 ${v.moved > 0 ? '올렸어요' : '내렸어요'}` : undefined],
     ['공모가', v.offer ? `${v.offer} NUD` : later('price')],
     ...(v.open ? ([['시초가', `${price(v.open)} NUD`, `공모가보다 ${pp((v.open / v.offer! - 1) * 100)}`]] as [string, string, string][]) : []),
     ['첫 거래', `${dayText(at('cross'))}`, at('cross') > now ? '개장 뒤 호가를 모아 새벽에 시작해요' : hm(at('cross'))],
     ['공모 주식', `${eok(l.offered)} 주`, `전체 ${eok(total)} 주의 ${pct(l.offered / total, 1)}`],
-    ['조달 금액', px ? money(px * l.offered) : later('road'), px && !v.offer ? '희망 범위 가운데 값 기준' : undefined],
-    ['예상 시가총액', px ? money(px * total) : later('road'), px && !v.offer ? '희망 범위 가운데 값 기준' : px ? '공모가 기준' : undefined],
+    ['조달 금액', money(px * l.offered), v.offer ? undefined : basis],
+    ['예상 시가총액', money(px * total), v.offer ? '공모가 기준' : basis],
     ['초과배정 옵션', `${eok(l.offered * l.greenshoe)} 주`, v.green === 'used' ? '모두 행사했어요' : v.green === 'bought' ? '시장에서 되사 채웠어요' : '상장 뒤 30일 안에 결정'],
     ['주관사', l.underwriters[0], l.underwriters.slice(1).join(', ')],
   ];

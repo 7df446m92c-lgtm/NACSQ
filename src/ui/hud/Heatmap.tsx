@@ -1,5 +1,5 @@
 // 지수 히트맵 (finviz 지도처럼): 산업별로 묶고, 넓이는 시가총액(또는 거래대금), 색은 등락률.
-// 두 손가락으로 벌리면 확대된다. 칸이 커지면 작은 종목도 티커 → 등락률 → 회사 이름 순으로 글자가 나타난다.
+// 두 손가락으로 벌리면 확대된다. 칸이 커지면 작은 종목도 티커 → 등락률 순으로 글자가 나타난다.
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { COMPANIES, SECTORS, SECTOR_LIST, TICKER_INDEX, type SectorCode } from '../../engine/data/companies';
 import type { Quote } from '../../engine/engine';
@@ -233,7 +233,6 @@ export function Heatmap({ eng, open }: { eng: EngineView; open: (t: string) => v
                 const fs = Math.min(26, Math.sqrt(c.w * c.h) / 5.2, (c.w - 8) / (c.key.length * 0.72));
                 const two = fs >= 10 && c.h >= fs * 1.1 + 18 && c.w >= 46;
                 const one = fs >= 9 && c.h >= 14;
-                const name = fs >= 15 && c.w >= 84 && c.h >= fs * 2 + 34;
                 return (
                   <button
                     key={c.key}
@@ -245,7 +244,6 @@ export function Heatmap({ eng, open }: { eng: EngineView; open: (t: string) => v
                     aria-label={`${COMPANIES[TICKER_INDEX[c.key]].name} ${pp(q.chgPct)}`}
                   >
                     {(one || two) && <b style={{ fontSize: fs }}>{c.key}</b>}
-                    {name && <small>{COMPANIES[TICKER_INDEX[c.key]].name}</small>}
                     {two && <span style={{ fontSize: Math.max(11, fs * 0.6) }}>{pp(q.chgPct)}</span>}
                   </button>
                 );
