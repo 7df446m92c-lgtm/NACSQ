@@ -93,6 +93,7 @@ export function kindOf(n: NewsItem): string | undefined {
     if (listingOf(n.ipo)?.transfer) return st === 'cross' ? 'movelist' : 'movepre';
     return ['quote', 'cross'].includes(st) ? 'ipolist' : ['close', 'green', 'quiet', 'unlock'].includes(st) ? 'ipoafter' : 'ipopre';
   }
+  if (id.startsWith('venue-')) return 'venue';
   if (id.startsWith('earn-')) {
     if (n.eventPhase === 'preview') return 'earnpre';
     const a = n.tickers[0] ? (n.impact[n.tickers[0]] ?? 0) : 0;

@@ -187,8 +187,10 @@ function contract(ctx: NewsContext, rng: Rng, time: number) {
 
 /** 감사는 의혹이 잦은 회사에 몰린다 */
 const AUDIT_POOL = ['UMBR', 'WYLT', 'RDA', 'ARSK', 'TYRL', 'OSCP', 'APTS', 'INGT', 'SHRA', 'BLKM', 'CYDY'];
+/** 상장한 뒤부터 감사 대상에 드는 회사 */
+const AUDIT_LATER = ['PTRC', 'SOVO', 'ZETA', 'KRSH', 'MCRT', 'NCRP'];
 function audit(ctx: NewsContext, rng: Rng, time: number, p: PresidentState) {
-  const t = rng.pick(AUDIT_POOL);
+  const t = rng.pick([...AUDIT_POOL, ...AUDIT_LATER.filter((x) => TICKER_INDEX[x] !== undefined)]);
   if (p.pending.some((x) => x.kind === 'audit' && x.target === t)) return;
   const c = COMPANIES[TICKER_INDEX[t]];
   const n = shortName(c.ticker, c.name);

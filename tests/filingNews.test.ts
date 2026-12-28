@@ -2,7 +2,7 @@
 import { beforeAll, describe, expect, it } from 'vitest';
 import { DAY, barOf, ymdKey, etWall } from '../src/engine/calendar';
 import { ALL_COMPANIES, TICKER_INDEX } from '../src/engine/data/companies';
-import { VENTURES, institutionOf } from '../src/engine/data/institutions';
+import { LATER_VENTURES, VENTURES, institutionOf } from '../src/engine/data/institutions';
 import { WORLD, worldStart } from '../src/engine/engine';
 import { eventsBetween } from '../src/engine/events';
 import { FILING_FROM, PENSION, gothamStake, isFilingNews, planFilings } from '../src/engine/filingNews';
@@ -49,10 +49,10 @@ describe('기사 고르기', () => {
     expect(Math.abs(sum / n)).toBeLessThan(0.002);
   });
   it('상장사의 새 투자는 2026년 4분기부터 있고, 기관 화면에도 같은 지분으로 나온다', () => {
-    for (const [a, b] of VENTURES) expect(institutionOf(a)!.stakes![b], `${a} ${b}`).toBeUndefined();
+    for (const [a, b] of [...VENTURES, ...LATER_VENTURES]) expect(institutionOf(a)!.stakes![b], `${a} ${b}`).toBeUndefined();
     let seen = 0;
     for (let q = FIRST_QUARTER - 4; q < FIRST_QUARTER + 12; q++)
-      for (const corp of new Set(VENTURES.map((v) => v[0])))
+      for (const corp of new Set([...VENTURES, ...LATER_VENTURES].map((v) => v[0])))
         for (const v of venturesAt(seed, corp, q)) {
           seen++;
           expect(q).toBeGreaterThanOrEqual(FIRST_QUARTER);
@@ -71,7 +71,7 @@ describe('기사 고르기', () => {
   });
   it('고담 이벤트가 밝히는 지분은 펀드 규모를 넘지 않는다', () => {
     const held = ALL_COMPANIES.filter((c) => gothamStake(c.ticker));
-    expect(held.length).toBe(9);
+    expect(held.length).toBe(12);
     expect(held.reduce((s, c) => s + (Number(gothamStake(c.ticker)) / 100) * c.capT, 0)).toBeLessThan(0.65);
   });
 });

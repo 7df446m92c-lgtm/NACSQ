@@ -11,12 +11,12 @@ export const PERSONAS: Persona[] = [
   {
     key: 'nc',
     nicks: ['NC불나방', '풀매수장인', '크롬심장'],
-    tickers: ['ARSK', 'MLTC', 'KANG', 'TRAT'],
+    tickers: ['ARSK', 'MLTC', 'KANG', 'TRAT', 'ZETA', 'KRSH', 'DYNL', 'REOM', 'QDRA', 'DLMN'],
   },
   {
     key: 'gotham',
     nicks: ['고담할배_배당받음', '웨인20년차'],
-    tickers: ['WAYN', 'BRGS', 'BIOT'],
+    tickers: ['WAYN', 'BRGS', 'BIOT', 'NCRP', 'EBM', 'ALFD'],
   },
   {
     key: 'midgar',
@@ -26,7 +26,7 @@ export const PERSONAS: Persona[] = [
   {
     key: 'mars',
     nicks: ['레드프로미스3년차', '화성간다'],
-    tickers: ['LUCH', 'BRAY', 'ORCA'],
+    tickers: ['LUCH', 'BRAY', 'ORCA', 'ORBA'],
   },
   {
     key: 'porter',
@@ -41,22 +41,22 @@ export const PERSONAS: Persona[] = [
   {
     key: 'commodity',
     nicks: ['화물선기다리는중', 'VIB만바라봄', '와칸다포에버_유학중'],
-    tickers: ['RDA', 'ORCA'],
+    tickers: ['RDA', 'ORCA', 'PTRC', 'SOVO', 'OTEC'],
   },
   {
     key: 'conspiracy',
     nicks: ['LV426신호들림', '라쿤각', '라쿤시티출근러'],
-    tickers: ['UMBR', 'WYLT', 'CYDY'],
+    tickers: ['UMBR', 'WYLT', 'CYDY', 'NWCH', 'NCRP', 'NFTF', 'WNS'],
   },
   {
     key: 'military',
     nicks: ['베너터급덕후', '건담은아님', '코랄냄새맡음'],
-    tickers: ['KUAT', 'ANHM', 'ARQB', 'BALM'],
+    tickers: ['KUAT', 'ANHM', 'ARQB', 'BALM', 'TSUN', 'KNDC'],
   },
   {
     key: 'omnic',
     nicks: ['옴닉도사람이다'],
-    tickers: ['OMNC', 'VSKA'],
+    tickers: ['OMNC', 'VSKA', 'DLMN', 'SCHO', 'MCRT'],
   },
   {
     key: 'meme',
