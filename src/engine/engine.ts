@@ -52,7 +52,8 @@ import { STATE_VERSION, buildCtx, createInitialState, luldBand, REGIMES, type St
 import type { KV } from './persist';
 import { simulateBar, type BarResult } from './sim';
 import type { Bar, DailyBar, MarketState, NewsItem, Post } from './types';
-import { buildBrief, pubDayOf, publishTime, type Brief } from './brief';
+import { nvxAt, buildBrief, pubDayOf, publishTime, type Brief } from './brief';
+import { INVESTOR_STEP, investorNet, type InvestorBoard } from './investors';
 import { pendingLabel } from './president';
 import { buildMacro, type MacroView } from './macro';
 import { isMajorNews, newsMagnitude } from './newsLevel';
@@ -131,8 +132,11 @@ export interface FutBoard {
 
 export type FutRange = '1d' | '1w' | '3m' | '1y' | '5y';
 
+/** 시장 탭 위쪽 카드와 지수·선물 화면에 나오는 것: 종합지수, 변동성 지수, 선물·국채·원자재 */
+export type BoardKey = FutKey | 'INDEX' | 'NVX';
+
 export interface FutChart {
-  key: FutKey;
+  key: BoardKey;
   range: FutRange;
   bars: ChartBar[];
   prevClose: number | null;
@@ -140,6 +144,8 @@ export interface FutChart {
   base: number | null;
   /** 기준 정산가의 거래일 */
   baseDay: string | null;
+  /** 1일: 거래일 전체 길이 (UTC 초). 아직 지나지 않은 시간을 비워 둘 때 쓴다 */
+  window?: [number, number];
 }
 
 export interface Quote {
@@ -202,6 +208,8 @@ export interface Snapshot {
   sessionEnd: number;
   quotes: Quote[];
   index: { name: string; level: number; prev: number; chg: number; chgPct: number; high: number; low: number };
+  /** 변동성 지수. 거래일 동안 전일 값에서 오늘 등락을 넣은 값으로 옮겨 가고, 마감 값은 리포트와 같다 */
+  nvx: { price: number; prev: number; chgPct: number };
   vib: { price: number; chgPct: number };
   uno: { price: number; chgPct: number };
   fut: FutBoard | null;
@@ -923,6 +931,7 @@ export class Engine {
       sessionEnd: session === 'closed' ? nextOpen(now) : si.end,
       quotes,
       index: { name: INDEX_NAME, level, prev: ip, chg: level - ip, chgPct: ip > 0 ? (level / ip - 1) * 100 : 0, high: ih, low: il },
+      nvx: this.nvxQuote(level, now),
       vib: this.spotQuote('vib', now),
       uno: this.spotQuote('uno', now),
       fut: this.futBoard(now, level, session),
@@ -1194,6 +1203,99 @@ export class Engine {
     const bars = range === '3m' ? clean.slice(-63) : range === '1y' ? clean.slice(-250) : aggregateWeekly(clean).slice(-261);
     const n = range === '3m' ? 63 : range === '1y' ? 250 : clean.filter((b) => b.time >= (bars[0]?.time ?? 0)).length;
     return { ...empty, ...back(n), bars };
+  }
+
+  // ── 종합지수·변동성 지수 차트 ──
+  /** 거래일의 시작(데이마켓, 없으면 프리마켓)과 정규장 마감 (ms) */
+  private dayWindow(day: string): [number, number] {
+    const d = parseYmd(day);
+    const pre = etToUtc(d, 4 * 60);
+    const before = sessionAt(pre - 60_000);
+    return [before.session === 'day' && before.tradingDay === day ? before.start : pre, etToUtc(d, regularCloseMin(d))];
+  }
+
+  /** 거래일이 얼마나 지났는지에 맞춰 전일 값에서 오늘 값으로 옮겨 간다 */
+  private nvxAtTime(before: number[], level: number, day: string, t: number): number {
+    const prev = nvxAt(before, before.length - 1);
+    const full = nvxAt([...before, level], before.length);
+    const [a, b] = this.dayWindow(day);
+    const p = Math.min(1, Math.max(0, (t - a) / (b - a)));
+    return Math.round((prev + (full - prev) * p) * 100) / 100;
+  }
+
+  private nvxQuote(level: number, now: number): Snapshot['nvx'] {
+    // 20일 변동성이라 마지막 스물두 번의 종가면 된다
+    const closes = [...this.history.index.close.slice(-24), ...this.daily.index.slice(-24).map((d) => d.c)].slice(-23);
+    const done = this.dayDone();
+    const price = done ? nvxAt(closes, closes.length - 1) : this.nvxAtTime(closes, level, this.state.tradingDay!, now);
+    const prev = nvxAt(closes, closes.length - (done ? 2 : 1));
+    return { price, prev, chgPct: (price / prev - 1) * 100 };
+  }
+
+  indexChart(key: 'INDEX' | 'NVX', range: FutRange, now: number): FutChart {
+    // 끝 봉 = 지금 거래일 (장이 쉬면 마지막 거래일)
+    const daily = this.dailyBars('INDEX', now);
+    const closes = daily.map((b) => b.close);
+    const live = !this.dayDone();
+    const flat = (time: number, v: number): ChartBar => ({ time, open: v, high: v, low: v, close: v, volume: 0 });
+    const dayOf = (b: ChartBar) => ymdKeyOf(b.time * 1000 + 12 * HOUR);
+    const snap = this.snapshot(now);
+    /** 일봉 k번째 날의 값 */
+    const at = (k: number) => (key === 'INDEX' ? closes[k] : k === closes.length - 1 && live ? snap.nvx.price : nvxAt(closes, k));
+    const last = daily.length - 1;
+    const back = (n: number) => {
+      const k = Math.max(0, last - n);
+      return { base: daily[k] ? at(k) : null, baseDay: daily[k] ? dayOf(daily[k]) : null };
+    };
+    const prevClose = key === 'INDEX' ? snap.index.prev : snap.nvx.prev;
+    const empty: FutChart = { key, range, bars: [], prevClose, base: null, baseDay: null };
+    if (!daily.length) return empty;
+    if (range === '1d' || range === '1w') {
+      const order = new Map(daily.map((b, k) => [dayOf(b), k]));
+      const days = new Set(daily.slice(range === '1d' ? -1 : -5).map(dayOf));
+      const out: ChartBar[] = [];
+      for (const b of this.intradayUtc('INDEX', now)) {
+        const day = sessionAt(b.time * 1000).tradingDay;
+        if (!day || !days.has(day)) continue;
+        if (key === 'INDEX') out.push(b);
+        else {
+          const k = order.get(day)!;
+          out.push(flat(b.time, this.nvxAtTime(closes.slice(Math.max(0, k - 22), k), b.close, day, Math.min(now, b.time * 1000 + BAR_MS))));
+        }
+      }
+      if (range === '1w') return { ...empty, ...back(5), bars: aggregateMinutes(out, 30) };
+      const [a, b] = this.dayWindow(dayOf(daily[last]));
+      return { ...empty, ...back(1), base: prevClose, bars: out, window: [a / 1000, b / 1000] };
+    }
+    const from = Math.max(key === 'NVX' ? 21 : 0, daily.length - (range === '3m' ? 63 : range === '1y' ? 250 : 261 * 5));
+    const rows = daily.slice(from).map((b, k) => (key === 'INDEX' ? b : flat(b.time, at(from + k))));
+    const n = range === '3m' ? 63 : range === '1y' ? 250 : rows.length;
+    return { ...empty, ...back(n), bars: range === '5y' ? aggregateWeekly(rows) : rows };
+  }
+
+  // ── 투자자별 매매 ──
+  private investorCache: { mark: number; board: InvestorBoard | null } | null = null;
+  /** 10분마다 새로 더한다. 장이 쉬거나 막 열렸으면 마지막 거래일 */
+  investors(now: number): InvestorBoard | null {
+    const mark = Math.floor(now / INVESTOR_STEP) * INVESTOR_STEP;
+    if (this.investorCache?.mark === mark && this.investorCache.board?.rows.length === this.state.stocks.length) return this.investorCache.board;
+    const ends = (b: { t: number }) => b.t + BAR_MS;
+    // 어느 거래일을 보여 줄지: 이 시각까지 끝난 봉이 있는 가장 최근 거래일
+    const last = [...this.bars5.index].reverse().find((b) => ends(b) <= mark && sessionAt(b.t).tradingDay);
+    let board: InvestorBoard | null = null;
+    if (last) {
+      const day = sessionAt(last.t).tradingDay!;
+      board = {
+        day,
+        asOf: ends(last),
+        rows: COMPANIES.map((c, i) => {
+          const bars = this.bars5.stocks[i].filter((b) => ends(b) <= mark && sessionAt(b.t).tradingDay === day);
+          return { ticker: c.ticker, ...investorNet(this.meta.seed, c.ticker, day, bars.map((b) => ({ time: b.t / 1000, open: b.o, close: b.c, volume: b.v }))) };
+        }),
+      };
+    }
+    this.investorCache = { mark, board };
+    return board;
   }
 
   private snapshotIndexLevel(now: number): number {

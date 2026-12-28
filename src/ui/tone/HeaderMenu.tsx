@@ -1,7 +1,7 @@
 // 위쪽 머리의 메뉴 버튼: 자주 쓰는 탭 줄에서 뺀 화면(카이랄 네트워크 · 기관 공시 · 신규상장 · 매크로 · 리포트)과 설정을 모아 둔다.
 import { useEffect, useRef, useState } from 'react';
 import type { Page } from '../hud/Nav';
-import { ICONS } from './Discover';
+import { ICONS } from './icons';
 
 const ITEMS: { k: Page; label: string; sub: string; hash: string }[] = [
   { k: 'chiral', label: '카이랄 네트워크', sub: '기업 공급망과 경쟁 관계', hash: '#/chiral' },

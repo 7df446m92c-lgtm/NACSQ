@@ -30,24 +30,6 @@
     background: color-mix(in srgb, var(--tz-down) 12%, transparent);
   }
 }
-:root[data-updown='us'][data-theme] .tm-flow i.up {
-  background: color-mix(in srgb, var(--tz-up) 80%, #000);
-}
-:root[data-updown='us'][data-theme] .tm-flow i.down {
-  background: color-mix(in srgb, var(--tz-down) 80%, #000);
-}
-:root[data-updown='us'][data-theme] .tm-spec i.up {
-  background: linear-gradient(0deg, color-mix(in srgb, var(--tz-up) 35%, transparent), var(--tz-up));
-}
-:root[data-updown='us'][data-theme] .tm-spec i.down {
-  background: linear-gradient(180deg, color-mix(in srgb, var(--tz-down) 35%, transparent), var(--tz-down));
-}
-:root[data-updown='us'][data-theme] .tm-hist i.up {
-  background: color-mix(in srgb, var(--tz-up) 55%, transparent);
-}
-:root[data-updown='us'][data-theme] .tm-hist i.down {
-  background: color-mix(in srgb, var(--tz-down) 55%, transparent);
-}
 :root[data-updown='us'][data-theme] .bf-spark.up .area {
   fill: color-mix(in srgb, var(--tz-up) 10%, transparent);
 }
@@ -91,10 +73,4 @@
 :root[data-motion='off'] *::after {
   animation: none !important;
   transition: none !important;
-}
-:root[data-motion='off'] .tk {
-  overflow-x: auto;
-}
-:root[data-motion='off'] .tk-item[aria-hidden] {
-  display: none;
 }

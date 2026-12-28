@@ -69,7 +69,7 @@ function squarify(items: Item[], r: Rect): (Rect & { key: string })[] {
 }
 
 /** 한국식은 오르면 빨강·내리면 파랑, 미국식은 오르면 초록·내리면 빨강. 0 근처는 어두운 남색(밝은 화면은 옅은 회색) */
-function colorOf(pct: number, light = false, ud: UpDown = 'kr'): string {
+export function colorOf(pct: number, light = false, ud: UpDown = 'kr'): string {
   const k = Math.max(-1, Math.min(1, pct / 3));
   const base = light ? [229, 232, 235] : [44, 44, 53];
   if (Math.abs(k) < 0.02) return `rgb(${base.join(',')})`;
@@ -83,7 +83,7 @@ function colorOf(pct: number, light = false, ud: UpDown = 'kr'): string {
 }
 
 /** 칸 위 글자색: 밝은 화면의 옅은 칸에서는 검정, 진한 칸에서는 흰색 */
-const inkOf = (pct: number, light: boolean) => (light && Math.abs(pct) < 2 ? '#191f28' : '#fff');
+export const inkOf = (pct: number, light: boolean) => (light && Math.abs(pct) < 2 ? '#191f28' : '#fff');
 
 /** 업종 사이 간격과 종목 칸 사이 간격 (px) */
 const SECTOR_GAP = 10;

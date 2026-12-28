@@ -1,0 +1,172 @@
+/* 공통 색 변수와 패널·탭 제목·밝기 전환 단추의 바탕 모양. 최종 색은 tone.css가 덮어쓴다 */
+:root {
+  --bg: #17171c;
+  --bg2: #1b1b21;
+  --panel: #202027;
+  --panel-2: #26262e;
+  --edge: #2c2c35;
+  --edge-hi: #3a3a45;
+  --text: #e4e4e7;
+  --muted: #9e9ea8;
+  --dim-2: #6b6b76;
+  --orange: #3182f6;
+  --amber: #f5b83d;
+  --blue: #3182f6;
+  --purple: #9b7bff;
+  --green: #35d07f;
+  --up: #f04452;
+  --down: #3182f6;
+  --warn: #f5b83d;
+  --ok: #35d07f;
+  --gold: #3182f6;
+  --gold-2: #f5b83d;
+  --gold-dim: #9e9ea8;
+  --panel-edge: #2c2c35;
+  --panel-edge-hi: #3a3a45;
+  --hud: #9e9ea8;
+  --hud-hi: #f2f2f4;
+  --hud-dim: #76767f;
+  --hud-faint: #2c2c35;
+  --hud-bg: #17171c;
+}
+body {
+  background: var(--bg);
+  color: var(--text);
+}
+.hud-bg {
+  background:
+    radial-gradient(1100px 600px at 20% -10%, transparent, transparent 60%),
+    radial-gradient(900px 600px at 100% 100%, transparent, transparent 60%),
+    var(--bg) !important;
+}
+.hud-bg::after {
+  display: none;
+}
+.hud-panel {
+  background: var(--panel) !important;
+  border: 1px solid var(--edge) !important;
+  border-radius: 6px !important;
+}
+.hud-panel::before,
+.hud-panel::after {
+  display: none !important;
+}
+.hud-panel h3 {
+  color: var(--text);
+  font-size: 12.5px;
+  letter-spacing: 0.08em;
+  border-bottom-color: var(--edge);
+}
+.hud-panel h3 b {
+  color: var(--orange);
+}
+.hud-nav {
+  letter-spacing: 0.02em;
+}
+.hud-nav a {
+  clip-path: none;
+  border-radius: 4px;
+  border-color: var(--edge);
+  background: transparent;
+  color: var(--muted);
+  padding: 4px 11px;
+}
+.hud-nav a:hover {
+  color: var(--text);
+  border-color: var(--edge-hi);
+}
+.hud-nav a.on {
+  color: #fff;
+  background: rgba(155, 123, 255, 0.16);
+  border-color: rgba(155, 123, 255, 0.5);
+}
+.hud-logo {
+  font-weight: 700;
+  letter-spacing: 0.12em;
+  color: #f4f4f6;
+}
+.hud-online i {
+  background: var(--green);
+  box-shadow: none;
+}
+.page-top {
+  border-bottom-color: var(--edge);
+}
+.dim {
+  color: var(--muted);
+}
+
+/* 다른 탭 머리 */
+.page-top {
+  justify-content: flex-start;
+}
+.page-top .hud-nav {
+  margin-left: auto;
+}
+
+/* 밝은/어두운 모드 전환 단추 (탭 줄 오른쪽 끝) */
+.theme-toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  margin-left: 8px;
+  padding: 3px 9px 3px 4px;
+  border: 1px solid var(--edge);
+  border-radius: 999px;
+  background: var(--panel);
+  color: var(--muted);
+  font: inherit;
+  font-size: 12px;
+  cursor: pointer;
+  white-space: nowrap;
+}
+.theme-toggle:hover {
+  color: var(--text);
+  border-color: var(--edge-hi);
+}
+.theme-toggle .tt-track {
+  position: relative;
+  width: 30px;
+  height: 16px;
+  border-radius: 999px;
+  background: var(--panel-2);
+  border: 1px solid var(--edge);
+}
+.theme-toggle .tt-knob {
+  position: absolute;
+  top: 1px;
+  left: 1px;
+  width: 12px;
+  height: 12px;
+  border-radius: 50%;
+  display: grid;
+  place-items: center;
+  background: var(--purple);
+  color: #17171c;
+  transition: transform 0.18s ease;
+}
+.theme-toggle.light .tt-knob {
+  transform: translateX(14px);
+  background: var(--amber);
+}
+.theme-toggle .tt-knob svg {
+  width: 9px;
+  height: 9px;
+}
+@media (max-width: 760px) {
+  .theme-toggle {
+    margin-right: 6px;
+    padding-right: 4px;
+  }
+  .theme-toggle .tt-label {
+    display: none;
+  }
+}
+
+/* 좁은 화면: 탭 제목은 언제나 로고 아래 줄에 왼쪽 맞춤 */
+@media (max-width: 900px) {
+  .page-top-title {
+    flex: 1 0 100%;
+    text-align: left;
+  }
+}

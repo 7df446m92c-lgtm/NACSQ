@@ -149,7 +149,7 @@ export function NuxSpace({ eng, open }: { eng: EngineView; open: (t: string) => 
               ))}
             </ol>
           </section>
-          <p className="dim small nux-note">글은 메인 화면의 실시간 이슈와 요즘 장 분위기를 따라 올라와요. 보유 수익률은 글쓴이가 그 종목을 들고 있을 때만 보여요.</p>
+          <p className="dim small nux-note">글은 시장 탭의 시장 요약와 요즘 장 분위기를 따라 올라와요. 보유 수익률은 글쓴이가 그 종목을 들고 있을 때만 보여요.</p>
         </aside>
       </div>
     </div>

@@ -1,6 +1,6 @@
 // 매크로 탭 (#/macro): 지금 NUCA 시장에 걸려 있는 큰 흐름.
 // 세계관 사건(판도라 분쟁·클론 전쟁·와칸다 왕위 계승), 대통령 위협, 금리·지표 일정, 과거 큰 사건.
-// 금리·원자재 시세는 메인 화면 선물 칸에서 본다.
+// 금리·원자재 시세는 지수·선물 화면(#/ix)에서 본다.
 import { useEffect, useState } from 'react';
 import type { MacroView } from '../../engine/macro';
 import type { CalEvent } from '../../engine/events';
