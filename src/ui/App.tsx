@@ -56,6 +56,7 @@ export function App() {
   const [ticker, setTicker] = useState<string | null>(readRoute);
   const [page, setPage] = useState(readPage);
   const [inst, setInst] = useState<string | null>(readInst);
+  const [ipo, setIpo] = useState<string | null>(readIpo);
   // 뉴스 상세는 화면 위에 겹쳐 띄운다. 뒤로 가기로 닫힌다
   const [news, setNews] = useState<NewsItem | null>(null);
   const openNews = useCallback((n: NewsItem) => {
@@ -86,6 +87,7 @@ export function App() {
       setTicker(readRoute());
       setPage(readPage());
       setInst(readInst());
+      setIpo(readIpo());
       spot.go();
     };
     window.addEventListener('hashchange', on);
@@ -113,7 +115,7 @@ export function App() {
     <NewsOpen.Provider value={openNews}>
       <SiteHeader eng={eng} page={unlisted ? 'ipo' : ticker ? 'stock' : page} open={open} />
       {unlisted || (!ticker && page === 'ipo') ? (
-        <IpoPage eng={eng} ticker={ticker ?? readIpo()} open={open} />
+        <IpoPage eng={eng} ticker={ticker ?? ipo} open={open} />
       ) : ticker ? (
         <TossStock eng={eng} ticker={ticker} back={back} open={open} />
       ) : page === 'chiral' ? (

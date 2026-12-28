@@ -82,6 +82,21 @@
   color: var(--tz-page);
 }
 
+/* 발표 전 안내 */
+.ipo .ipo-pre {
+  padding: 14px 16px;
+  border-radius: 14px;
+  background: var(--tz-blue-bg);
+  font-size: 14.5px;
+  line-height: 1.6;
+  color: var(--tz-text-2);
+  word-break: keep-all;
+}
+.ipo-pre b {
+  display: block;
+  color: var(--tz-blue);
+}
+
 /* 머리 */
 .ipo-id {
   display: flex;
