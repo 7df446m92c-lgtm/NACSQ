@@ -7,6 +7,7 @@ import type { EngineView } from '../useEngine';
 import { big, int, pp, price, tone } from '../format';
 import { CompanyLogo } from '../components/CompanyLogo';
 import { LogoEditor } from './LogoEditor';
+import { useKept } from '../kept';
 import { PageTop } from './Nav';
 
 export type RankKey = 'cap' | 'value' | 'volume' | 'gain' | 'loss' | 'heat';
@@ -143,7 +144,7 @@ export function RankList({ quotes, rankKey, open, limit, logo = 52, wide = false
 
 export function Ranking({ eng, open }: { eng: EngineView; open: (t: string) => void }) {
   const snap = eng.snap!;
-  const [key, setKey] = useState<RankKey>('value');
+  const [key, setKey] = useKept<RankKey>('rank.key', 'value');
   const [logoEdit, setLogoEdit] = useState(false);
   return (
     <div className="hud page">

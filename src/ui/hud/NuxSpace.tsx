@@ -1,5 +1,5 @@
 // NUX Space: 토스증권 커뮤니티처럼 카드로 보는 종목 이야기
-import { useMemo, useState } from 'react';
+import { useMemo } from 'react';
 import { ALL_COMPANIES, ALL_INDEX, COMPANIES, TICKER_INDEX } from '../../engine/data/companies';
 import { listingOf, upcomingListings } from '../../engine/listings';
 import { boardStartOf } from '../../engine/calendar';
@@ -7,6 +7,7 @@ import { COMMODITIES, commodityOf, commodityQuote, openCommodity } from '../comm
 import { commentsBy, likesBy } from '../../engine/community';
 import type { EngineView } from '../useEngine';
 import { int, pp, tone } from '../format';
+import { useKept } from '../kept';
 import { PageTop } from './Nav';
 import { PostCard } from './PostCard';
 import { useArchive } from './useArchive';
@@ -19,10 +20,10 @@ export function NuxSpace({ eng, open }: { eng: EngineView; open: (t: string) => 
   const snap = eng.snap!;
   const { posts, news, loaded } = useArchive(eng, null, 3000);
   const newsOf = useMemo(() => new Map(news.map((n) => [n.id, n])), [news]);
-  const [tab, setTab] = useState<Tab>('인기');
-  const [ticker, setTicker] = useState<string>('');
-  const [q, setQ] = useState('');
-  const [shown, setShown] = useState(PAGE);
+  const [tab, setTab] = useKept<Tab>('nux.tab', '인기');
+  const [ticker, setTicker] = useKept<string>('nux.ticker', '');
+  const [q, setQ] = useKept('nux.q', '');
+  const [shown, setShown] = useKept('nux.shown', PAGE);
 
   // 원자재와 상장을 앞둔 회사는 글에 티커가 붙지 않으므로 글 내용으로 찾는다
   const cm = commodityOf(ticker);

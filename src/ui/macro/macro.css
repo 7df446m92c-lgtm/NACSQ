@@ -1,6 +1,6 @@
 /* 매크로 탭. 터미널 색 변수를 그대로 쓴다. 밝은 화면은 자동 생성 */
 .mc-doc {
-  max-width: 1180px;
+  max-width: none;
   margin: 12px auto 40px;
   display: flex;
   flex-direction: column;
@@ -9,7 +9,7 @@
 .mc-none {
   padding: 12px 0;
   color: var(--muted);
-  font-size: 13px;
+  font-size: 14.5px;
 }
 .mc-title {
   margin: 6px 0 0;
@@ -19,25 +19,15 @@
 .mc-arcs {
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: 12px;
+  gap: 16px;
 }
 .mc-arc,
 .mc-card {
-  background: var(--panel);
-  border: 1px solid var(--edge);
-  border-radius: 10px;
-  padding: 14px 16px;
+  background: var(--tz-card);
+  border: 1px solid var(--tz-card-line);
+  border-radius: 20px;
+  padding: 20px 18px;
   min-width: 0;
-}
-.mc-arc {
-  border-top: 3px solid var(--purple);
-}
-.mc-arc.st-발화,
-.mc-arc.st-확산 {
-  border-top-color: var(--orange);
-}
-.mc-arc.st-정점 {
-  border-top-color: var(--tz-red);
 }
 .mc-arc header {
   display: flex;
@@ -50,21 +40,23 @@
   color: var(--text);
 }
 .mc-stage {
-  font-size: 12px;
-  padding: 2px 8px;
-  border-radius: 999px;
-  border: 1px solid var(--edge-hi);
-  color: var(--orange);
+  font-size: 13px;
+  flex: none;
+  padding: 4px 10px;
+  border-radius: 8px;
+  background: var(--tz-blue-bg);
+  font-weight: 600;
+  color: var(--tz-blue);
 }
 .mc-sum {
   margin: 8px 0;
-  font-size: 13px;
+  font-size: 14.5px;
   line-height: 1.55;
   color: var(--muted);
 }
 .mc-now {
   margin: 8px 0;
-  font-size: 13.5px;
+  font-size: 15px;
   line-height: 1.55;
   color: var(--text);
 }
@@ -74,7 +66,7 @@
 }
 .mc-since {
   color: var(--muted);
-  font-size: 12px;
+  font-size: 13px;
 }
 .mc-steps {
   display: flex;
@@ -89,7 +81,7 @@
   flex-direction: column;
   align-items: center;
   gap: 4px;
-  font-size: 11px;
+  font-size: 13px;
   color: var(--dim-2);
   position: relative;
 }
@@ -119,7 +111,7 @@
 .mc-steps li.done i,
 .mc-steps li.done::before,
 .mc-steps li.on::before {
-  background: var(--purple);
+  background: var(--tz-blue);
 }
 .mc-steps li.on {
   color: var(--text);
@@ -137,32 +129,28 @@
 }
 .mc-imp .chip {
   font: inherit;
-  font-size: 12px;
-  padding: 3px 8px;
-  border-radius: 6px;
-  border: 1px solid var(--edge);
-  background: var(--panel-2);
+  font-size: 13px;
+  min-height: 32px;
+  padding: 5px 11px;
   cursor: pointer;
 }
 .mc-meta {
   display: flex;
   flex-direction: column;
   gap: 2px;
-  font-size: 12px;
+  font-size: 13px;
   color: var(--muted);
 }
 .mc-arc h4,
 .mc-card h4 {
-  margin: 12px 0 4px;
-  font-size: 13px;
+  margin: 18px 0 4px;
+  font-size: 15px;
   color: var(--text);
 }
 .mc-card h2 {
-  margin: 0 0 10px;
-  font-size: 16px;
+  margin: 0 0 12px;
+  font-size: 19px;
   color: var(--text);
-  padding-bottom: 8px;
-  border-bottom: 1px solid var(--edge);
 }
 .mc-news,
 .mc-cal,
@@ -175,16 +163,17 @@
 }
 .mc-news li button {
   display: flex;
-  gap: 8px;
+  gap: 10px;
   width: 100%;
   text-align: left;
   background: none;
   border: 0;
   border-bottom: 1px solid var(--edge);
-  padding: 6px 0;
+  padding: 11px 0;
+  line-height: 1.45;
   color: var(--text);
   font: inherit;
-  font-size: 13px;
+  font-size: 14.5px;
   cursor: pointer;
 }
 .mc-news li button:hover .mc-h {
@@ -192,15 +181,14 @@
 }
 .mc-ago {
   flex: none;
-  width: 64px;
+  width: 72px;
   color: var(--muted);
-  font-size: 12px;
+  font-size: 13px;
 }
 .mc-h {
   min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+  word-break: keep-all;
+  overflow-wrap: anywhere;
 }
 .mc-cal li {
   display: flex;
@@ -208,13 +196,13 @@
   gap: 8px;
   padding: 6px 0;
   border-bottom: 1px solid var(--edge);
-  font-size: 13px;
+  font-size: 14.5px;
   color: var(--text);
 }
 .mc-when {
   flex: none;
   color: var(--muted);
-  font-size: 12px;
+  font-size: 13px;
 }
 .mc-star {
   color: var(--amber);
@@ -228,20 +216,20 @@
   display: flex;
   flex-direction: column;
   gap: 2px;
-  padding: 8px 10px;
-  margin-bottom: 6px;
-  border-left: 3px solid var(--orange);
-  background: var(--panel-2);
-  border-radius: 4px;
-  font-size: 13px;
+  padding: 13px 14px;
+  margin-bottom: 8px;
+  background: var(--tz-fill-2);
+  border-radius: 14px;
+  line-height: 1.5;
+  font-size: 14.5px;
   color: var(--text);
 }
-.mc-threats li.k-mega {
-  border-left-color: var(--tz-red);
+.mc-threats li.k-mega b {
+  color: var(--tz-red);
 }
 .mc-threats li span {
   color: var(--muted);
-  font-size: 12px;
+  font-size: 13px;
 }
 .mc-dormant li,
 .mc-past li {
@@ -250,7 +238,7 @@
   align-items: baseline;
   padding: 7px 0;
   border-bottom: 1px solid var(--edge);
-  font-size: 13px;
+  font-size: 14.5px;
   color: var(--text);
 }
 .mc-dormant li {
@@ -262,7 +250,7 @@
 .mc-dormant li > span,
 .mc-past li div span {
   color: var(--muted);
-  font-size: 12px;
+  font-size: 13px;
 }
 .mc-past li div {
   display: flex;
@@ -276,23 +264,25 @@
 }
 .mc-tk button {
   font: inherit;
-  font-size: 11px;
-  background: var(--panel-2);
-  border: 1px solid var(--edge);
-  color: var(--muted);
-  border-radius: 4px;
-  padding: 1px 6px;
+  font-size: 13px;
+  min-height: 30px;
+  background: var(--tz-fill);
+  border: 0;
+  color: var(--tz-sub);
+  border-radius: 8px;
+  padding: 4px 9px;
   cursor: pointer;
 }
 .mc-grade {
   flex: none;
-  font-size: 11px;
+  font-size: 13px;
   font-weight: 700;
-  width: 18px;
+  width: 22px;
+  line-height: 22px;
   text-align: center;
-  border-radius: 4px;
+  border-radius: 7px;
   color: #fff;
-  background: var(--purple);
+  background: var(--tz-sub);
 }
 .mc-grade.g-S {
   background: var(--tz-red);
@@ -318,14 +308,14 @@
   display: flex;
   gap: 6px;
   align-items: baseline;
-  font-size: 12px;
+  font-size: 13px;
   color: var(--muted);
-  border: 1px solid var(--edge);
-  border-radius: 4px;
-  padding: 3px 8px;
+  border-radius: 9px;
+  background: var(--tz-fill-2);
+  padding: 5px 10px;
 }
 .mc-sched li.next {
-  border-color: var(--orange);
+  background: var(--tz-blue-bg);
   color: var(--text);
 }
 .mc-sched-st {
@@ -343,7 +333,7 @@
   display: flex;
   flex-wrap: wrap;
   gap: 6px 18px;
-  font-size: 12px;
+  font-size: 13px;
   opacity: 0.85;
   margin: 2px 0 10px;
 }

@@ -46,7 +46,7 @@ export function IpoPage({ eng, ticker, open }: { eng: EngineView; ticker: string
   if (!v) return null;
   const l = listingOf(v.ticker)!;
   return (
-    <div className="hud ipo">
+    <div className="hud page ipo">
       <PageTop page="ipo" title="신규상장" sub="NACSQ에 새로 들어오는 회사와 상장 절차" />
       {known.length > 1 && (
         <nav className="ipo-picks" aria-label="상장 회사">

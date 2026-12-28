@@ -6,6 +6,7 @@ import type { Request } from '../../worker/protocol';
 import type { EngineView } from '../useEngine';
 import { CompanyLogo } from '../components/CompanyLogo';
 import { big, int, pct, tone } from '../format';
+import { useKept } from '../kept';
 import { PageTop } from '../hud/Nav';
 import { InstIcon } from './InstIcon';
 import './inst.css';
@@ -58,15 +59,15 @@ const FILTERS: { k: Filter; label: string }[] = [
 
 function List({ eng, open }: { eng: EngineView; open: (t: string) => void }) {
   const r = useFiling(eng, { kind: 'filings' }) as { board: FilingBoard } | null;
-  const [f, setF] = useState<Filter>('all');
+  const [f, setF] = useKept<Filter>('inst.filter', 'all');
   const b = r?.board;
-  if (!b) return <div className="hud inst"><PageTop page="inst" title="기관 공시" sub="큰손들이 분기마다 공개하는 보유 종목" /></div>;
+  if (!b) return <div className="hud page inst"><PageTop page="inst" title="기관 공시" sub="큰손들이 분기마다 공개하는 보유 종목" /></div>;
   const rows = b.rows.filter((x) => f === 'all' || (x.type === '상장사') === (f === 'corp'));
   const net = b.moves.map((m) => ({ ...m, net: m.up - m.down }));
   const up = net.filter((m) => m.net > 0).sort((x, y) => y.net - x.net || y.up - x.up).slice(0, 5);
   const down = net.filter((m) => m.net < 0).sort((x, y) => x.net - y.net || y.down - x.down).slice(0, 5);
   return (
-    <div className="hud inst">
+    <div className="hud page inst">
       <PageTop page="inst" title="기관 공시" sub="큰손들이 분기마다 공개하는 보유 종목" />
       <div className="in-grid">
         <section>
@@ -176,7 +177,7 @@ function Detail({ eng, id, open }: { eng: EngineView; id: string; open: (t: stri
       ‹ 기관 공시
     </a>
   );
-  if (!v) return <div className="hud inst">{back}{r && <p className="in-empty">찾는 기관이 없어요.</p>}</div>;
+  if (!v) return <div className="hud page inst">{back}{r && <p className="in-empty">찾는 기관이 없어요.</p>}</div>;
   const x = v.row;
   const g = x.value && x.prevValue ? x.value / x.prevValue - 1 : 0;
   const count = (c: Change) => v.holdings.filter((h) => h.change === c).length;
@@ -184,7 +185,7 @@ function Detail({ eng, id, open }: { eng: EngineView; id: string; open: (t: stri
   const peak = Math.max(...v.past.map((p) => p.value));
   const calls = v.options.some((o) => o.side === 'call');
   return (
-    <div className="hud inst">
+    <div className="hud page inst">
       {back}
       <header className="in-id">
         <InstIcon id={x.key} type={x.type} size={56} />

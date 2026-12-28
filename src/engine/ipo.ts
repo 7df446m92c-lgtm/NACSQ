@@ -272,7 +272,7 @@ function announceVenues(nctx: NewsContext): void {
       time: at,
       category: 'market',
       source: 'NACSQ 상장부',
-      headline: `NACSQ, ${v.name} 통합 합의… ${ls.length}개사 이전 상장`,
+      headline: `${v.headline} ${ls.length}개사 이전 상장`,
       body: `${v.body} ${ls.length}개사가 ${dayKo(days[0])}부터 ${dayKo(days[days.length - 1])}까지 ${days.length}차례로 나눠 옮겨 온다. 날짜는 뉴욕 기준이다.\n${days.map((d, k) => `${k + 1}차 ${dayKo(d)}: ${ls.filter((l) => l.listDay === d).map((l) => l.nick).join(', ')}`).join('\n')}\n주주가 갖고 있는 주식 수는 그대로이고, 새 주식은 팔지 않는다.`,
       certainty: '공식',
       importance: 3,

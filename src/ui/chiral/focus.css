@@ -217,6 +217,16 @@
   white-space: nowrap;
   color: var(--tz-text);
 }
+.cf-node > span {
+  display: -webkit-box;
+  max-width: 100%;
+  overflow: hidden;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  white-space: normal;
+  word-break: keep-all;
+  overflow-wrap: anywhere;
+}
 .chiral-page .cf-node.side {
   margin-top: -20px;
 }

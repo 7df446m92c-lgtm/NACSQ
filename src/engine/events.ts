@@ -548,7 +548,7 @@ function listingsFor(y: number, m: number): CalEvent[] {
     const ls = LISTINGS.filter((l) => l.transfer?.venue === v.key);
     const d = parseYmd(v.deal);
     if (!ls.length || d.y !== y || d.m !== m) continue;
-    out.push({ id: `venue-${v.key}`, time: ipoTimes(ls[0]).deal, kind: 'ipo', title: `NACSQ·${v.name} 통합 발표`, detail: `상장사 ${ls.length}곳이 차례로 NACSQ로 옮겨 온다`, tickers: [], importance: 3 });
+    out.push({ id: `venue-${v.key}`, time: ipoTimes(ls[0]).deal, kind: 'ipo', title: `새해맞이 NACSQ·${v.name} 통합 발표`, detail: `상장사 ${ls.length}곳이 차례로 NACSQ로 옮겨 온다`, tickers: [], importance: 3 });
   }
   return out;
 }

@@ -129,7 +129,7 @@
 }
 :root[data-theme] .cv-d em {
   font-style: normal;
-  font-size: 10.5px;
+  font-size: 12px;
   font-weight: 600;
   line-height: 14px;
   color: var(--tz-sub);

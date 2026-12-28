@@ -21,6 +21,7 @@ import { InstPage } from './inst/InstPage';
 import { ChiralPage } from './chiral/ChiralPage';
 import { Settings } from './settings/Settings';
 import { useAwayOn, useLook, useSystemTheme } from './toss/prefs';
+import { keepScroll } from './kept';
 import { SiteHeader } from './tone/SiteHeader';
 import './hud/hud.css';
 import './term/term.css';
@@ -78,15 +79,20 @@ export function App() {
     return () => window.removeEventListener('popstate', on);
   }, []);
 
+  // 새 화면은 맨 위에서, 뒤로 가면 보던 자리에서
   useEffect(() => {
+    const spot = keepScroll();
     const on = () => {
       setTicker(readRoute());
       setPage(readPage());
       setInst(readInst());
-      window.scrollTo(0, 0);
+      spot.go();
     };
     window.addEventListener('hashchange', on);
-    return () => window.removeEventListener('hashchange', on);
+    return () => {
+      spot.stop();
+      window.removeEventListener('hashchange', on);
+    };
   }, []);
 
   if (eng.status !== 'ready' || !eng.snap) return <Loading stage={eng.progress.stage} p={eng.progress.p} error={eng.error} />;

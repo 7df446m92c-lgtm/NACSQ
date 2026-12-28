@@ -1,4 +1,5 @@
-// 지수 히트맵 (finviz 지도처럼): 산업별로 묶고, 넓이는 시가총액(또는 거래대금), 색은 등락률
+// 지수 히트맵 (finviz 지도처럼): 산업별로 묶고, 넓이는 시가총액(또는 거래대금), 색은 등락률.
+// 두 손가락으로 벌리면 확대된다. 칸이 커지면 작은 종목도 티커 → 등락률 → 회사 이름 순으로 글자가 나타난다.
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { COMPANIES, SECTORS, SECTOR_LIST, TICKER_INDEX, type SectorCode } from '../../engine/data/companies';
 import type { Quote } from '../../engine/engine';
@@ -6,7 +7,9 @@ import { useTheme, useUpDown, type UpDown } from '../toss/prefs';
 import { COMMODITIES, commodityQuote, openCommodity } from '../commodity';
 import type { EngineView } from '../useEngine';
 import { big, pp, price, tone } from '../format';
+import { useKept } from '../kept';
 import { PageTop } from './Nav';
+import { MAX_ZOOM, useZoom } from './useZoom';
 
 interface Rect {
   x: number;
@@ -89,13 +92,19 @@ const CELL_GAP = 3;
 /** 바깥쪽 여백 없이 칸 사이에만 간격이 생기게, 사방을 반씩 줄인다 */
 const inset = <T extends Rect>(r: T, d: number): T => ({ ...r, x: r.x + d, y: r.y + d, w: Math.max(0, r.w - d * 2), h: Math.max(0, r.h - d * 2) });
 
+/** 업종 이름 줄의 높이. 칸이 작으면 이름을 뺀다 */
+const headOf = (o: Rect) => (o.h > 44 && o.w > 56 ? 22 : 0);
+
+/** 손가락으로 쓰는 화면인지 (안내 글만 바꾼다) */
+const touch = typeof matchMedia !== 'undefined' && matchMedia('(pointer: coarse)').matches;
+
 const sectorOf = (t: string): SectorCode => COMPANIES[TICKER_INDEX[t]].sector;
 
 export function Heatmap({ eng, open }: { eng: EngineView; open: (t: string) => void }) {
   const snap = eng.snap!;
   const light = useTheme()[0] === 'light';
   const ud = useUpDown()[0];
-  const [size, setSize] = useState<'cap' | 'value'>('cap');
+  const [size, setSize] = useKept<'cap' | 'value'>('map.size', 'cap');
   const box = useRef<HTMLDivElement>(null);
   const [dim, setDim] = useState({ w: 900, h: 560 });
   const [hover, setHover] = useState<string | null>(null);
@@ -110,6 +119,8 @@ export function Heatmap({ eng, open }: { eng: EngineView; open: (t: string) => v
     return () => ro.disconnect();
   }, []);
 
+  const { z, to, onClickCapture } = useZoom('map.zoom', box, dim, SECTOR_GAP / 2);
+
   const when = snap.session === 'closed' ? '마지막 거래일' : '오늘';
   const val = (q: Quote) => Math.max(1, size === 'cap' ? q.cap : q.value);
   const layout = useMemo(() => {
@@ -118,17 +129,33 @@ export function Heatmap({ eng, open }: { eng: EngineView; open: (t: string) => v
       groups.map((g) => ({ key: g.sc, v: g.qs.reduce((a, q) => a + val(q), 0) })),
       { x: -SECTOR_GAP / 2, y: -SECTOR_GAP / 2, w: dim.w + SECTOR_GAP, h: dim.h + SECTOR_GAP },
     );
+    // 종목 칸은 업종 칸 안의 비율로 적어 둔다. 업종 이름 줄은 확대해도 같은 높이라서, 비율로 두면 확대한 뒤에도 칸이 어긋나지 않는다
     return outer.map((r) => {
       const o = inset(r, SECTOR_GAP / 2);
       const g = groups.find((x) => x.sc === o.key)!;
-      const head = o.h > 44 && o.w > 56 ? 22 : 0;
+      const h = Math.max(1, o.h - headOf(o));
+      const w = Math.max(1, o.w);
       const cells = squarify(
         g.qs.map((q) => ({ key: q.ticker, v: val(q) })),
-        { x: o.x - CELL_GAP / 2, y: o.y + head - CELL_GAP / 2, w: o.w + CELL_GAP, h: o.h - head + CELL_GAP },
-      ).map((c) => inset(c, CELL_GAP / 2));
-      return { sector: o, head, cells };
+        { x: 0, y: 0, w, h },
+      ).map((c) => ({ key: c.key, x: c.x / w, y: c.y / h, w: c.w / w, h: c.h / h }));
+      return { r, cells };
     });
   }, [snap.quotes, dim, size]);
+
+  // 지금 배율로 놓은 칸. 화면 밖은 그리지 않는다
+  const view = useMemo(() => {
+    const p = SECTOR_GAP / 2;
+    const seen = (c: Rect) => c.x < dim.w && c.y < dim.h && c.x + c.w > 0 && c.y + c.h > 0;
+    return layout
+      .map(({ r, cells }) => {
+        const o = inset({ key: r.key, x: (r.x + p) * z.k - p + z.x, y: (r.y + p) * z.k - p + z.y, w: r.w * z.k, h: r.h * z.k }, p);
+        const head = headOf(o);
+        const b = { x: o.x - CELL_GAP / 2, y: o.y + head - CELL_GAP / 2, w: o.w + CELL_GAP, h: o.h - head + CELL_GAP };
+        return { sector: o, head, cells: cells.map((c) => inset({ key: c.key, x: b.x + c.x * b.w, y: b.y + c.y * b.h, w: c.w * b.w, h: c.h * b.h }, CELL_GAP / 2)).filter(seen) };
+      })
+      .filter((s) => seen(s.sector));
+  }, [layout, z, dim]);
 
   // 산업별 등락 (시총 가중)
   const sectors = useMemo(
@@ -168,24 +195,45 @@ export function Heatmap({ eng, open }: { eng: EngineView; open: (t: string) => v
               <span>+3%</span>
             </div>
           </div>
-          <div className="hm-map" ref={box} style={{ height: dim.h }}>
-            {layout.map(({ sector: o, head }) => {
+          <div className="hm-zoom">
+            <span>{z.k > 1.01 ? touch ? '밀어서 옮겨 보세요' : '끌어서 옮겨 보세요' : touch ? '두 손가락으로 벌려 확대해 보세요' : '단추나 Ctrl+휠로 확대해 보세요'}</span>
+            <div role="group" aria-label="확대와 축소">
+              {z.k > 1.01 && (
+                <button className="txt" onClick={() => to(1)}>
+                  전체 보기
+                </button>
+              )}
+              <button onClick={() => to(z.k / 1.6)} disabled={z.k <= 1.01} aria-label="축소">
+                <svg width="18" height="18" viewBox="0 0 18 18" aria-hidden>
+                  <path d="M3.5 9h11" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" />
+                </svg>
+              </button>
+              <button onClick={() => to(z.k * 1.6)} disabled={z.k >= MAX_ZOOM - 0.01} aria-label="확대">
+                <svg width="18" height="18" viewBox="0 0 18 18" aria-hidden>
+                  <path d="M3.5 9h11M9 3.5v11" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" />
+                </svg>
+              </button>
+            </div>
+          </div>
+          <div className={`hm-map ${z.k > 1.01 ? 'zoomed' : ''}`} ref={box} style={{ height: dim.h }} onClickCapture={onClickCapture}>
+            {view.map(({ sector: o, head }) => {
               if (!head) return null;
               const s = sectors.find((x) => x.sc === o.key)!;
               return (
-                <div key={o.key} className="hm-head" style={{ left: o.x, top: o.y, width: o.w, height: head }}>
+                <div key={o.key} className="hm-head" style={{ left: Math.max(0, o.x), top: o.y, width: Math.min(dim.w, o.x + o.w) - Math.max(0, o.x), height: head }}>
                   <b>{SECTORS[o.key as SectorCode]}</b>
                   {o.w > 150 && <span className={`mono ${tone(s.chg)}`}>{pp(s.chg)}</span>}
                 </div>
               );
             })}
-            {layout.flatMap(({ cells }) =>
+            {view.flatMap(({ cells }) =>
               cells.map((c) => {
                 const q = snap.quotes[TICKER_INDEX[c.key]];
                 // 글자는 칸 폭에 맞춘다. 두 줄이 안 들어가면 티커만, 그것도 안 되면 비운다
                 const fs = Math.min(26, Math.sqrt(c.w * c.h) / 5.2, (c.w - 8) / (c.key.length * 0.72));
-                const two = fs >= 9 && c.h >= fs * 1.1 + 18 && c.w >= 44;
-                const one = fs >= 8 && c.h >= 14;
+                const two = fs >= 10 && c.h >= fs * 1.1 + 18 && c.w >= 46;
+                const one = fs >= 9 && c.h >= 14;
+                const name = fs >= 15 && c.w >= 84 && c.h >= fs * 2 + 34;
                 return (
                   <button
                     key={c.key}
@@ -197,7 +245,8 @@ export function Heatmap({ eng, open }: { eng: EngineView; open: (t: string) => v
                     aria-label={`${COMPANIES[TICKER_INDEX[c.key]].name} ${pp(q.chgPct)}`}
                   >
                     {(one || two) && <b style={{ fontSize: fs }}>{c.key}</b>}
-                    {two && <span style={{ fontSize: Math.max(10, fs * 0.6) }}>{pp(q.chgPct)}</span>}
+                    {name && <small>{COMPANIES[TICKER_INDEX[c.key]].name}</small>}
+                    {two && <span style={{ fontSize: Math.max(11, fs * 0.6) }}>{pp(q.chgPct)}</span>}
                   </button>
                 );
               }),

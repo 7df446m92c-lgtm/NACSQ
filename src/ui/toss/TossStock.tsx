@@ -11,7 +11,7 @@ import { PostCard } from '../hud/PostCard';
 import { StockInfo } from '../hud/StockInfo';
 import { CAT, useOpenNews } from '../hud/NewsDetail';
 import { useRegularRange } from './regularRange';
-import { TossChart, VS_LABEL, type ChartBase } from './TossChart';
+import { TossChart, VS_LABEL, defaultRange, type ChartBase } from './TossChart';
 import { TossOptions } from './TossOptions';
 import { useAlerts, useBreakingOn, useChartKind, usePriceAlertOn, useTheme, useWatchlist } from './prefs';
 import './toss.css';
@@ -33,7 +33,10 @@ export function TossStock({ eng, ticker, back, open }: { eng: EngineView; ticker
   const q = snap.quotes[i];
   const [theme] = useTheme();
   const [tab, setTab] = useState<Tab>('chart');
-  const [range, setRange] = useState<TossRange>('1d');
+  // 처음 여는 기간은 장 시간에 맞춘다: 데이·프리마켓에는 프리마켓, 그 밖에는 1일. 직접 고르면 그 종목을 보는 동안 그대로 둔다
+  const [picked, setPicked] = useState<{ ticker: string; range: TossRange } | null>(null);
+  const range = picked?.ticker === ticker ? picked.range : defaultRange(snap.session);
+  const setRange = (r: TossRange) => setPicked({ ticker, range: r });
   const [ref, setRef] = useState<ChartBase | null>(null);
   const [kind, setKind] = useChartKind();
   const [hover, setHover] = useState<{ bar: ChartBar; base: number | null; label: string } | null>(null);
@@ -81,10 +84,10 @@ export function TossStock({ eng, ticker, back, open }: { eng: EngineView; ticker
   const toggleLike = () => setWatch(liked ? watch.filter((t) => t !== ticker) : [ticker, ...watch]);
 
   // 머리 가격: 차트를 누르고 있으면 그 시점 값
-  // 가격은 정규장 기준: 정규장 중에는 지금 가격, 그 밖에는 지난 정규장 종가. 데이·프리마켓 시세는 해 모양 탭에서만 보인다
+  // 가격은 정규장 기준: 정규장 중에는 지금 가격, 그 밖에는 지난 정규장 종가. 데이·프리마켓 시세는 해 모양 탭을 골랐을 때 보인다
   // 데이·프리마켓 중에만 q.prev가 지난 정규장 종가다. 장이 닫혀 있으면 q.price가 마지막 종가다
   const extended = snap.session === 'day' || snap.session === 'pre';
-  const now = extended && !(tab === 'chart' && range === 'pre') ? q.prev : q.price;
+  const now = extended && range !== 'pre' ? q.prev : q.price;
   const shown = hover ? hover.bar.close : now;
   // 등락은 고른 기간 시작 전 거래일의 정규장 종가와 비교한다. 기간을 바꿔 새 기준가를 받기 전에는 비워 둔다
   const base = hover ? hover.base : ref?.ticker === ticker && ref.range === range ? ref.base : null;

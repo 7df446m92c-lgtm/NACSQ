@@ -9,6 +9,7 @@ import { useOpenNews } from '../hud/NewsDetail';
 import { RankList, RankTabs, RANK_TABS, type RankKey } from '../hud/Ranking';
 import { openFutures } from '../commodity';
 import { rankIssues } from '../../engine/issues';
+import { useKept } from '../kept';
 
 /* ── 바로가기 타일 아이콘: 토스 아이콘처럼 둥글고 꽉 찬 색 도형 ── */
 export const ICONS: Record<string, ReactNode> = {
@@ -282,7 +283,7 @@ export function Discover({ eng, open }: { eng: EngineView; open: (t: string) => 
 /** 실시간 차트 (거래대금·거래량·급상승·급하락 10위) */
 export function LiveChart({ eng, open }: { eng: EngineView; open: (t: string) => void }) {
   const snap = eng.snap!;
-  const [key, setKey] = useState<RankKey>('value');
+  const [key, setKey] = useKept<RankKey>('main.rank', 'value');
   const tabs = RANK_TABS.filter((t) => t.k === 'value' || t.k === 'volume' || t.k === 'gain' || t.k === 'loss');
   return (
     <section className="dv-chart">

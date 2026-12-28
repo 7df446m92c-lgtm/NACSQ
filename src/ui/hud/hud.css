@@ -61,7 +61,7 @@ body {
 }
 .hud-online {
   font-family: var(--mono);
-  font-size: 11px;
+  font-size: 12px;
   letter-spacing: 0.18em;
   color: var(--hud);
   margin-top: 2px;
@@ -85,7 +85,7 @@ body {
 .hud-compass {
   display: flex;
   gap: 18px;
-  font-size: 10px;
+  font-size: 12px;
   color: var(--hud-dim);
   border-top: 1px solid var(--hud-faint);
   padding-top: 6px;
@@ -102,7 +102,7 @@ body {
   letter-spacing: 0.06em;
 }
 .hud-clock .dim {
-  font-size: 11px;
+  font-size: 12px;
   letter-spacing: 0.16em;
 }
 
@@ -122,7 +122,7 @@ body {
 }
 .hud-log {
   margin: 0;
-  font-size: 10.5px;
+  font-size: 12px;
   line-height: 1.55;
   color: rgba(190, 175, 225, 0.55);
   height: calc(1.55em * 7);
@@ -162,7 +162,7 @@ body {
 .hud-panel h3 {
   margin: 0 0 8px;
   font-family: var(--mono);
-  font-size: 11.5px;
+  font-size: 12.5px;
   letter-spacing: 0.16em;
   color: #ececf0;
   display: flex;
@@ -181,7 +181,7 @@ body {
 }
 .ix-name {
   font-family: var(--mono);
-  font-size: 11px;
+  font-size: 12px;
   letter-spacing: 0.1em;
   color: var(--hud);
 }
@@ -199,7 +199,7 @@ body {
   justify-content: space-between;
   flex-wrap: wrap;
   gap: 4px 10px;
-  font-size: 11px;
+  font-size: 12px;
   color: #cfcfd6;
   margin-top: 4px;
 }
@@ -208,7 +208,7 @@ body {
 }
 .ix-session {
   margin-top: 8px;
-  font-size: 11.5px;
+  font-size: 12.5px;
   display: flex;
   flex-wrap: wrap;
   gap: 6px;
@@ -275,7 +275,7 @@ body {
 }
 .ai-lines em {
   font-style: normal;
-  font-size: 11px;
+  font-size: 12px;
 }
 .link {
   cursor: pointer;
@@ -354,7 +354,7 @@ body {
   text-align: center;
   font-style: normal;
   font-family: var(--mono);
-  font-size: 9px;
+  font-size: 12px;
   color: var(--hud-dim);
 }
 .holo-base {
@@ -374,7 +374,7 @@ body {
   justify-content: space-between;
   width: min(100%, 560px);
   margin-top: 16px;
-  font-size: 10.5px;
+  font-size: 12px;
   letter-spacing: 0.12em;
   color: var(--hud-dim);
 }
@@ -430,7 +430,7 @@ body {
   justify-content: space-between;
   gap: 4px;
   padding: 3px 6px;
-  font-size: 11px;
+  font-size: 12px;
   background: rgba(158, 158, 168, 0.05);
   border: 1px solid var(--hud-faint);
   border-radius: 2px;
@@ -468,7 +468,7 @@ body {
 /* 아래 띠 */
 .hud-bottom {
   margin-top: 14px;
-  font-size: 11px;
+  font-size: 12px;
 }
 .tape {
   overflow: hidden;
@@ -554,7 +554,7 @@ body {
 }
 .board-sector h4 {
   margin: 14px 0 6px;
-  font-size: 11.5px;
+  font-size: 12.5px;
   color: var(--hud);
   font-weight: 500;
   letter-spacing: 0.08em;
@@ -581,7 +581,7 @@ body {
   font-family: var(--mono);
 }
 .tile-name {
-  font-size: 11.5px;
+  font-size: 12.5px;
   color: rgba(228, 228, 231, 0.7);
   overflow: hidden;
   text-overflow: ellipsis;
@@ -875,7 +875,7 @@ body {
   display: flex;
   gap: 4px;
   font-family: var(--mono);
-  font-size: 11.5px;
+  font-size: 12.5px;
   letter-spacing: 0.12em;
 }
 .hud-nav a {
@@ -946,7 +946,7 @@ body {
 }
 .ev-kind {
   flex: none;
-  font-size: 10.5px;
+  font-size: 12px;
   padding: 0 5px;
   border-radius: 2px;
   border: 1px solid currentColor;
@@ -1043,11 +1043,15 @@ body {
 }
 .nux-filters select,
 .nux-filters input {
-  background: rgba(23, 23, 28, 0.8);
-  border: 1px solid var(--hud-faint);
-  color: #d6d6dc;
-  padding: 5px 8px;
-  border-radius: 2px;
+  height: 42px;
+  box-sizing: border-box;
+  margin: 0;
+  background: var(--tz-fill);
+  border: 0;
+  color: var(--tz-text);
+  padding: 0 14px;
+  border-radius: 12px;
+  font-size: 15px;
   min-width: 0;
 }
 .nux-filters input {
@@ -1098,7 +1102,7 @@ body {
 }
 .nux-time,
 .nux-up {
-  font-size: 11.5px;
+  font-size: 12.5px;
   text-align: right;
 }
 .nux-up {
@@ -1183,14 +1187,32 @@ body {
     flex: 1;
     text-align: center;
     padding: 7px 4px;
-    font-size: 11px;
+    font-size: 12px;
     letter-spacing: 0.04em;
   }
   .nux-grid {
     grid-template-columns: minmax(0, 1fr);
   }
-  .nux-side {
+  /* 뉴스는 '이번 주 시장을 움직인 뉴스'를 먼저, 커뮤니티는 글을 먼저 보여 준다 */
+  .nw-board + .nux-side {
     order: -1;
+  }
+  /* 분류가 많아도 한 줄로 두고 옆으로 민다 */
+  .nux-grid .nux-tabs,
+  .nux-grid .nw-cats {
+    flex-wrap: nowrap;
+    overflow-x: auto;
+    scrollbar-width: none;
+    margin-inline: -16px;
+    padding-inline: 16px;
+  }
+  .nux-tabs::-webkit-scrollbar,
+  .nw-cats::-webkit-scrollbar {
+    display: none;
+  }
+  .nux-tabs button,
+  .nw-cats button {
+    flex: none;
   }
   .nux-side .hud-panel:nth-child(2),
   .nux-note {
@@ -1211,8 +1233,9 @@ body {
   }
 }
 @media (max-width: 900px) {
-  .nux-filters {
-    flex-direction: column;
+  .nux-filters select {
+    flex: none;
+    width: 116px;
   }
 }
 
@@ -1263,7 +1286,7 @@ body {
 }
 .rt-head {
   cursor: default;
-  font-size: 11.5px;
+  font-size: 12.5px;
   color: var(--hud-dim);
   position: sticky;
   top: 0;
@@ -1284,7 +1307,7 @@ body {
 }
 .rt-row .rk em {
   font-style: normal;
-  font-size: 10px;
+  font-size: 12px;
 }
 .rt-row .nm {
   display: flex;
@@ -1304,7 +1327,7 @@ body {
 .rt-row .nm i {
   flex: none;
   font-style: normal;
-  font-size: 11px;
+  font-size: 12px;
 }
 .tag.hot {
   color: var(--amber);
@@ -1383,9 +1406,55 @@ body {
   height: 8px;
   border-radius: 4px;
 }
+.hm-zoom {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  min-height: 38px;
+  margin-bottom: 12px;
+  font-size: 13px;
+  color: var(--tz-sub);
+}
+.hm-zoom > div {
+  display: flex;
+  flex: none;
+  gap: 6px;
+}
+.hm-zoom button {
+  display: grid;
+  place-items: center;
+  width: 38px;
+  height: 38px;
+  padding: 0;
+  border: 0;
+  border-radius: 12px;
+  background: var(--tz-fill);
+  color: var(--tz-text);
+}
+.hm-zoom button.txt {
+  width: auto;
+  padding: 0 14px;
+  font-size: 14px;
+  font-weight: 600;
+}
+.hm-zoom button:disabled {
+  opacity: 0.35;
+}
 .hm-map {
   position: relative;
   width: 100%;
+  overflow: hidden;
+  border-radius: 4px;
+  /* 벌리기는 지도가 직접 받는다. 전체 보기일 때 위아래로 미는 것은 화면 넘기기로 남겨 둔다 */
+  touch-action: pan-y;
+  user-select: none;
+  -webkit-user-select: none;
+  -webkit-touch-callout: none;
+}
+.hm-map.zoomed {
+  touch-action: none;
+  cursor: grab;
 }
 .hm-head {
   position: absolute;
@@ -1431,6 +1500,18 @@ body {
 .hm-cell span {
   line-height: 1.2;
   font-weight: 500;
+}
+.hm-cell small {
+  max-width: 100%;
+  padding: 0 6px;
+  box-sizing: border-box;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-family: var(--tz-font, inherit);
+  font-size: 13px;
+  font-weight: 500;
+  opacity: 0.85;
 }
 .hm-cell.hov {
   filter: brightness(0.92);
@@ -1603,7 +1684,7 @@ body {
 }
 .pc-badge {
   margin-left: 6px;
-  font-size: 10.5px;
+  font-size: 12px;
   padding: 1px 6px;
   border-radius: 999px;
   color: var(--amber);
@@ -1614,7 +1695,7 @@ body {
 }
 .pc-hold {
   flex: none;
-  font-size: 11.5px;
+  font-size: 12.5px;
   padding: 2px 8px;
   border-radius: 999px;
   background: rgba(255, 255, 255, 0.05);
@@ -1651,10 +1732,12 @@ body {
   border: 0;
   color: inherit;
   cursor: pointer;
-  padding: 0;
+  /* 글자는 그대로, 누르는 자리만 넓게 */
+  padding: 9px 6px;
+  margin: -9px -6px;
 }
 .pc-foot .right {
-  margin-left: auto;
+  margin-left: auto !important;
   color: var(--hud);
 }
 .pc-comments {
@@ -1688,12 +1771,12 @@ body {
   flex-wrap: wrap;
   align-items: center;
   gap: 6px;
-  font-size: 11.5px;
+  font-size: 12.5px;
 }
 .pc-op {
   padding: 0 6px;
   border-radius: 999px;
-  font-size: 10.5px;
+  font-size: 12px;
   color: #3182f6;
   background: rgba(49, 130, 246, 0.14);
 }
@@ -1720,7 +1803,7 @@ body {
 .pc-news i {
   flex: none;
   font-style: normal;
-  font-size: 11px;
+  font-size: 12px;
   font-weight: 600;
   color: #3182f6;
 }
@@ -1734,10 +1817,10 @@ body {
 .pc-best {
   display: block;
   width: 100%;
-  margin-top: 8px;
-  padding: 0;
+  margin-top: 6px;
+  padding: 6px 0;
   font: inherit;
-  font-size: 13px;
+  font-size: 14px;
   text-align: left;
   color: var(--hud-dim);
   background: none;
@@ -1839,7 +1922,7 @@ body {
   margin-bottom: 6px;
 }
 .proof-kind {
-  font-size: 11px;
+  font-size: 12px;
   padding: 1px 7px;
   border-radius: 999px;
   background: rgba(158, 158, 168, 0.16);
@@ -1862,7 +1945,7 @@ body {
 .proof-body i {
   font-style: normal;
   font-family: var(--sans, inherit);
-  font-size: 10.5px;
+  font-size: 12px;
   color: var(--hud-dim);
 }
 
@@ -1953,7 +2036,7 @@ body {
 .nd-sn i,
 .nd-exp i {
   font-style: normal;
-  font-size: 11px;
+  font-size: 12px;
 }
 .nd-stock em,
 .nd-exp em {
@@ -2042,7 +2125,7 @@ body {
   gap: 8px;
 }
 .ec-live {
-  font-size: 11px;
+  font-size: 12px;
   color: #f04452;
   letter-spacing: 0.06em;
   animation: ec-blink 1.4s ease-in-out infinite;
@@ -2166,7 +2249,7 @@ body {
 .nw-next {
   margin-right: 6px;
   padding: 1px 6px;
-  font-size: 11px;
+  font-size: 12px;
   font-style: normal;
   font-weight: 600;
   color: #3182f6;
@@ -2302,7 +2385,7 @@ body {
 .si-new {
   padding: 2px 7px;
   border-radius: 6px;
-  font-size: 11px;
+  font-size: 12px;
   font-weight: 700;
   color: #3182f6;
   background: rgba(49, 130, 246, 0.16);
@@ -2555,7 +2638,7 @@ body {
     height: 90px;
   }
   .si-col > span.mono {
-    font-size: 9.5px;
+    font-size: 12px;
   }
 }
 
@@ -2639,23 +2722,23 @@ body {
   flex-wrap: wrap;
   gap: 6px;
   align-items: center;
-  font-size: 11.5px;
+  font-size: 12.5px;
   margin-bottom: 3px;
 }
 .nw-flag {
   font-style: normal;
   font-weight: 700;
-  font-size: 10.5px;
-  padding: 0 5px;
-  border-radius: 3px;
+  font-size: 12px;
+  padding: 1px 6px;
+  border-radius: 6px;
 }
 .nw-flag.b {
-  background: rgba(240, 68, 82, 0.18);
-  color: #ff7d8a;
+  background: rgba(240, 68, 82, 0.16);
+  color: var(--tz-red);
 }
 .nw-flag.m {
-  background: rgba(49, 130, 246, 0.16);
-  color: #ffa36b;
+  background: var(--tz-blue-bg);
+  color: var(--tz-blue);
 }
 .nw-cert {
   color: var(--warn, #f5b83d);
@@ -2678,15 +2761,13 @@ body {
 .nw-imp {
   display: flex;
   flex-wrap: wrap;
-  gap: 4px;
-  margin-top: 5px;
+  gap: 5px;
+  margin-top: 8px;
 }
 .nw-imp .chip {
-  font-size: 11px;
-  padding: 0 7px;
-  border-radius: 999px;
-  border: 1px solid rgba(158, 158, 168, 0.18);
-  background: rgba(158, 158, 168, 0.05);
+  font-size: 12.5px;
+  line-height: 20px;
+  padding: 5px 7px;
 }
 .nw-top {
   list-style: none;
@@ -2696,15 +2777,16 @@ body {
 .nw-top li {
   display: grid;
   grid-template-columns: 18px minmax(0, 1fr);
-  gap: 6px;
-  padding: 7px 0;
-  border-bottom: 1px dashed rgba(158, 158, 168, 0.08);
+  gap: 8px;
+  padding: 11px 0;
+  border-bottom: 1px solid var(--tz-line);
   cursor: pointer;
-  font-size: 12.5px;
+  font-size: 15px;
 }
 .nw-top li i {
   font-style: normal;
-  color: var(--amber);
+  font-weight: 700;
+  color: var(--tz-blue);
 }
 .nw-top li b {
   display: block;
