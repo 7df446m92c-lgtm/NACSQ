@@ -24,7 +24,7 @@ describe('실적 발표 숫자', () => {
   it('회사마다 부문 비중이 1이고, 부문 매출을 더하면 전체 매출이다', () => {
     for (const c of ALL_COMPANIES) expect(EARN_INFO[c.ticker].segs.reduce((a, [, s]) => a + s, 0), c.ticker).toBeCloseTo(1, 6);
     const state = fresh();
-    const evs = season(2027, 1);
+    const evs = season(2027, 4);
     expect(evs.length).toBe(ALL_COMPANIES.length);
     for (const ev of evs) {
       const r = buildReport(state, ev);

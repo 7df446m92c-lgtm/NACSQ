@@ -7,7 +7,7 @@ import { COMPANIES, N, SECTORS, SECTOR_LIST, type SectorCode } from './data/comp
 import { INDEX_NAME } from './data/world';
 import { PRESIDENT } from './data/president';
 import { addDays, dow, etToUtc, isTradingDay, parseYmd, regularCloseMin, ymdKey, REG_OPEN_MIN, type YMD } from './calendar';
-import { eventsBetween, type CalEvent } from './events';
+import { eventsBetween, isKnown, type CalEvent } from './events';
 import type { Bar, DailyBar, NewsItem } from './types';
 
 /** 발행 시각: 정규장 마감 30분 뒤 */
@@ -241,9 +241,9 @@ export function buildBrief(pubDay: string, inp: BriefInput): Brief | null {
   const commodity = inWin.filter((n) => n.category === 'commodity' || n.category === 'arc').sort((a, b) => b.time - a.time).slice(0, 6);
 
   // 일정: 지금부터 다음 거래일 장 마감까지 (애프터마켓 실적·다음 날 지표·실적)
-  const todayEv = eventsBetween(publishedAt, etToUtc(nx, regularCloseMin(nx) + 60)).filter((e) => e.importance >= 2 || e.kind === 'earnings');
+  const todayEv = eventsBetween(publishedAt, etToUtc(nx, regularCloseMin(nx) + 60)).filter((e) => (e.importance >= 2 || e.kind === 'earnings') && isKnown(e, publishedAt));
   const mon = addDays(nx, dow(nx) === 0 ? -6 : 1 - dow(nx));
-  const weekEv = eventsBetween(etToUtc(mon, 0), etToUtc(addDays(mon, 5), 0));
+  const weekEv = eventsBetween(etToUtc(mon, 0), etToUtc(addDays(mon, 5), 0)).filter((e) => isKnown(e, publishedAt));
   const names = (es: CalEvent[]) => es.map((e) => (e.kind === 'earnings' ? COMPANIES.find((c) => c.ticker === e.tickers[0])?.name ?? e.tickers[0] : e.title));
   const uniq = (xs: string[]) => [...new Set(xs)];
   const week = [

@@ -2,6 +2,7 @@
 import { listingOf, upcomingListings } from '../../engine/listings';
 import { useRegularRange } from '../toss/regularRange';
 import { ipoTimes } from '../../engine/listings/schedule';
+import { VENUES } from '../../engine/listings/venues';
 import { PROFILES } from '../../engine/data/profiles';
 import { useMemo, useState } from 'react';
 import { ALL_COMPANIES, ALL_INDEX, COMPANIES, SECTORS, TICKER_INDEX } from '../../engine/data/companies';
@@ -39,6 +40,8 @@ const TABS: { k: Tab; label: string }[] = [
 
 const untilText = (ms: number) => (ms > 86400_000 ? `${Math.floor(ms / 86400_000)}일 뒤` : ms > 3600_000 ? `${Math.floor(ms / 3600_000)}시간 뒤` : `${Math.max(1, Math.ceil(ms / 60_000))}분 뒤`);
 const PROGRAM = { new: '첫 프로그램 승인', stop: '중단', off: '중단', resume: '재개', on: '' } as const;
+/** 2027-01-28 → RE27.1.28 */
+const reDay = (key: string) => `RE${key.split('-').map((x, i) => Number(x) - (i ? 0 : 2000)).join('.')}`;
 const pct = (v: number, d = 1) => (Number.isFinite(v) ? `${(v * 100).toFixed(d)}%` : '—');
 const x = (v: number) => (Number.isFinite(v) && v > 0 ? `${v.toFixed(1)}배` : '—');
 
@@ -281,7 +284,8 @@ export function StockInfo({ eng, q, news, open }: { eng: EngineView; q: Quote; n
               {PROFILES[c.ticker]?.leader && <Row k="대표 인물" v={PROFILES[c.ticker]!.leader!} />}
               <Row k="산업" v={[SECTORS[c.sector], c.sector2 ? SECTORS[c.sector2] : ''].filter(Boolean).join(' · ')} />
               <Row k="본사" v={c.home} />
-              <Row k="상장일" v={`RE${Number(c.listed.slice(0, 4)) - 2000}.${Number(c.listed.slice(5, 7))}.${Number(c.listed.slice(8, 10))}`} />
+              <Row k="상장일" v={reDay(c.listed)} />
+              {listing?.transfer && <Row k="이전 거래소" v={`${VENUES[listing.transfer.venue].name} (${reDay(listing.transfer.since)}부터)`} />}
               <Row k="발행주식 수" v={`${big(shares)}주`} />
               <Row k="임직원" v={listing?.s1.facts.find(([k]) => k === '임직원')?.[1] ?? `${f.employees.toLocaleString('en-US')}명`} />
               <Row k="시가총액 순위" v={`NACSQ ${capRank}위`} />

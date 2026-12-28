@@ -4,6 +4,7 @@ import { BAR_MS, DAY, HOUR, etToUtc, etWall, isTradingDay } from '../calendar';
 import { REST_FROM, restDayAt } from '../restDay';
 import { COMPANIES, TICKER_INDEX } from '../data/companies';
 import { SPOKES, traitsOf } from '../data/companyTraits';
+import { LISTINGS } from '../listings';
 import { shortName } from '../data/nicknames';
 import { ROLES, execOf, makeName } from '../data/people';
 import { emit, labelFor, type NewsContext } from '../news';
@@ -18,7 +19,7 @@ import { branchMoves, parseStories, type Beat, type Script } from './dsl';
 import { COMMODITY_STORIES, EVENT_STORIES, SECTOR_STORIES } from './world';
 
 export const SCRIPTS: Record<Story['scope'], Script[]> = {
-  company: parseStories([COMMON_STORIES, COMPANY_STORIES1, COMPANY_STORIES2].join('\n')),
+  company: parseStories([COMMON_STORIES, COMPANY_STORIES1, COMPANY_STORIES2, ...LISTINGS.flatMap((l) => l.stories ?? [])].join('\n')),
   sector: parseStories(SECTOR_STORIES),
   vib: [],
   uno: [],

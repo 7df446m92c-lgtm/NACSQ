@@ -5,13 +5,14 @@
 import { josa } from './president';
 import { ALL_COMPANIES, BASE_N, COMPANIES, N, TICKER_INDEX, setListedCount, sharesOf } from './data/companies';
 import { LISTINGS, listingOf } from './listings';
-import { STAGES, ipoTimes, specRev, tradingDayFrom } from './listings/schedule';
+import { ipoTimes, specRev, stagesOf, tradingDayFrom } from './listings/schedule';
 import type { IpoStage, ListingSpec } from './listings/types';
+import { VENUES, type Venue } from './listings/venues';
 import { BAR_MS, DAY, barStart, HOUR, MIN, etWall, parseYmd, ymdKey } from './calendar';
 import { emit, type EmitSpec, type NewsContext } from './news';
 import type { StaticCtx } from './model';
 import { Rng, strKey } from './rng';
-import type { MarketState, StockState } from './types';
+import type { DailyBar, MarketState, StockState } from './types';
 
 /** 상장 한 건의 진행 기록 (저장된다) */
 export interface IpoRec {
@@ -31,6 +32,10 @@ export interface IpoRec {
   float: number;
   green?: 'used' | 'bought';
   unlocked?: boolean;
+  /** 이전 상장: 우리 시장이 시작된 뒤 옛 거래소에서 거래된 일봉. 첫 거래가 시작되면 더 늘지 않는다 */
+  past?: DailyBar[];
+  /** 이전 상장: 마지막으로 일봉을 만든 때의 지수 */
+  idx?: number;
 }
 
 const STREAM_IPO = strKey('ipo');
@@ -40,6 +45,7 @@ const r2 = (x: number) => Math.round(x * 100) / 100;
 const rngOf = (seed: number, l: ListingSpec, salt: string) => Rng.of(seed, STREAM_IPO, strKey(l.company.ticker), strKey(salt));
 
 function newRec(l: ListingSpec, level: number): IpoRec {
+  if (l.transfer) return { rev: specRev(l), low: 0, high: 0, demand: 0, idx0: level, float: Math.round(sharesOf(l.company) * l.floatAfter), unlocked: true, past: [], idx: level };
   return { rev: specRev(l), low: l.range[0], high: l.range[1], demand: l.hype, idx0: level, float: l.offered };
 }
 
@@ -75,9 +81,14 @@ export function listedCountAt(t: number): number {
 export function initIpo(state: MarketState, now: number): void {
   for (const l of LISTINGS) {
     const t = ipoTimes(l);
+    // 옮겨 올 회사는 옛 거래소에서 이미 거래되고 있으므로 처음부터 시세를 만든다
+    if (l.transfer) {
+      (state.ipo ??= {})[l.company.ticker] = newRec(l, state.index.level);
+      continue;
+    }
     if (t.draft >= now) continue;
     const rec = newRec(l, state.index.level);
-    for (const s of STAGES) if (t[s] < now) advance(state, l, rec, s);
+    for (const s of stagesOf(l)) if (t[s] < now) advance(state, l, rec, s);
     if (t.green < now) (rec.green = 'used'), (rec.float += Math.round(l.offered * l.greenshoe));
     if (t.unlock < now) (rec.unlocked = true), (rec.float = Math.round(sharesOf(l.company) * l.floatAfter));
     (state.ipo ??= {})[l.company.ticker] = rec;
@@ -89,7 +100,7 @@ export function ipoStale(state: MarketState): boolean {
   const now = barStart(state.bar);
   for (const l of LISTINGS) {
     const rec = state.ipo?.[l.company.ticker];
-    if (rec ? rec.rev !== specRev(l) : ipoTimes(l).draft < now) return true;
+    if (rec ? rec.rev !== specRev(l) : l.transfer || ipoTimes(l).draft < now) return true;
   }
   return Object.keys(state.ipo ?? {}).some((t) => !listingOf(t)) || state.stocks.length !== listedCountAt(now - 1);
 }
@@ -100,12 +111,17 @@ export function syncListings(state: MarketState, ctx: StaticCtx, t0: number): vo
     const l = listingOf(ALL_COMPANIES[state.stocks.length].ticker)!;
     if (ipoTimes(l).cross > t0) break;
     const rec = (state.ipo ??= {})[l.company.ticker] ?? newRec(l, state.index.level);
+    if (l.transfer) {
+      state.stocks.push(moveIn(state, l, rec));
+      state.index.calc.factors.push(0);
+      continue;
+    }
     if (rec.offer === undefined) advance(state, l, rec, 'price');
     state.ipo[l.company.ticker] = rec;
     state.stocks.push(firstQuote(rec.offer!, rec.open!));
     // 첫날은 지수 밖에서 거래하고, 그날 정규장이 끝나면 들어간다 (joinIndex)
     state.index.calc.factors.push(0);
-    (state.earnGuide ??= {})[l.company.ticker] = { ...l.firstQuarter };
+    if (l.firstQuarter) (state.earnGuide ??= {})[l.company.ticker] = { ...l.firstQuarter };
   }
   setListedCount(state.stocks.length);
   for (let i = BASE_N; i < N; i++) {
@@ -113,13 +129,47 @@ export function syncListings(state: MarketState, ctx: StaticCtx, t0: number): vo
     if (!rec) continue;
     ctx.floatShares[i] = rec.float;
     ctx.levelQty[i] = rec.float * 0.00002;
-    ctx.turnover[i] = turnoverOf(rec, t0 - ipoTimes(listingOf(COMPANIES[i].ticker)!).cross);
+    // 옮겨 온 회사의 회전율은 다른 상장사와 같다
+    if (!rec.past) ctx.turnover[i] = turnoverOf(rec, t0 - ipoTimes(listingOf(COMPANIES[i].ticker)!).cross);
   }
 }
 
 /** 하루 회전율. 풀린 물량이 적을 때는 손바뀜이 훨씬 잦고, 상장 첫 며칠은 공모 물량의 절반쯤이 주인을 바꾼다 */
 function turnoverOf(rec: IpoRec, age: number): number {
   return rec.unlocked ? 0.008 : 0.03 + 0.25 * Math.exp(-Math.max(0, age) / (1.5 * DAY));
+}
+
+/** 옛 거래소의 마지막 종가 */
+const oldClose = (l: ListingSpec, rec: IpoRec): number => rec.past?.at(-1)?.c ?? l.company.price;
+
+/** 정규장이 끝날 때마다: 아직 옮겨 오지 않은 회사가 옛 거래소에서 하루 동안 움직인 일봉을 만든다 */
+export function stepOutside(state: MarketState, day: string, t0: number): void {
+  for (const l of LISTINGS) {
+    if (!l.transfer || ipoTimes(l).cross <= t0) continue;
+    const rec = state.ipo?.[l.company.ticker];
+    if (!rec?.past) continue;
+    const c = l.company;
+    const r = Rng.of(state.seed, STREAM_IPO, strKey(c.ticker), strKey(day));
+    const sd = c.idio / Math.sqrt(252);
+    const prev = oldClose(l, rec);
+    const move = c.beta * Math.log(state.index.level / (rec.idx ?? state.index.level)) + 0.8 * sd * r.t4() + c.growth / 252;
+    const o = r2(prev * Math.exp(0.25 * move + 0.2 * sd * r.normal()));
+    const cl = r2(prev * Math.exp(clamp(move, -0.25, 0.25)));
+    const hi = Math.max(o, cl) * Math.exp(Math.abs(r.normal()) * 0.4 * sd);
+    const lo = Math.min(o, cl) * Math.exp(-Math.abs(r.normal()) * 0.4 * sd);
+    const v = Math.round(rec.float * 0.005 * (1 + 20 * Math.abs(move)) * Math.exp(0.3 * r.normal()));
+    rec.past.push({ day, t: t0, o, h: r2(Math.max(hi, o, cl)), l: r2(Math.min(lo, o, cl)), c: cl, v });
+    rec.idx = state.index.level;
+  }
+}
+
+/** 옮겨 온 첫날 시세. 옛 거래소 종가가 전일 종가가 된다 */
+function moveIn(state: MarketState, l: ListingSpec, rec: IpoRec): StockState {
+  const r = rngOf(state.seed, l, 'move');
+  const prev = oldClose(l, rec);
+  rec.open = r2(prev * Math.exp(l.company.beta * Math.log(state.index.level / (rec.idx ?? state.index.level)) + 0.006 * r.normal()));
+  const s = firstQuote(prev, rec.open);
+  return { ...s, lnV: Math.log(prev) + clamp(0.07 * r.normal(), -0.15, 0.15), volHeat: 1.5, earnVol: undefined };
 }
 
 function firstQuote(offer: number, open: number): StockState {
@@ -170,7 +220,7 @@ function setFloat(state: MarketState, ctx: StaticCtx, i: number, rec: IpoRec, ne
 const shares억 = (n: number) => `${(Math.round(n / 1e6) / 100).toLocaleString('ko-KR')}억 주`;
 const nud억 = (n: number) => `${Math.round(n / 1e8).toLocaleString('ko-KR')}억 NUD`;
 
-const PRE: IpoStage[] = ['draft', 's1', 'review', 'road', 'range', 'effective', 'price', 'quote'];
+const PRE: IpoStage[] = ['deal', 'notice', 'approve', 'last', 'draft', 's1', 'review', 'road', 'range', 'effective', 'price', 'quote'];
 /** 상장 단계별로 경쟁·협력사가 반응하는 크기 (신고서 공개 = 1) */
 const RIPPLE: Partial<Record<IpoStage, number>> = { draft: 0.5, s1: 1, range: 0.3, price: 0.3 };
 
@@ -178,16 +228,18 @@ const RIPPLE: Partial<Record<IpoStage, number>> = { draft: 0.5, s1: 1, range: 0.
 export function stepIpo(nctx: NewsContext, ctx: StaticCtx): void {
   const { state, t0 } = nctx;
   const t1 = t0 + BAR_MS;
+  announceVenues(nctx);
   for (const l of LISTINGS) {
     const times = ipoTimes(l);
     if (times.draft >= t1 || times.unlock < t0) continue;
     const t = l.company.ticker;
     const rec = ((state.ipo ??= {})[t] ??= newRec(l, state.index.level));
-    for (const stage of STAGES) {
-      if (times[stage] < t0 || times[stage] >= t1) continue;
+    for (const stage of stagesOf(l)) {
+      // 통합 합의는 회사마다가 아니라 거래소마다 한 번만 낸다
+      if (stage === 'deal' || times[stage] < t0 || times[stage] >= t1) continue;
       const before: [number, number] = [rec.low, rec.high];
       advance(state, l, rec, stage);
-      const story = write(state, ctx, l, rec, stage, before);
+      const story = l.transfer ? writeMove(l, rec, stage) : write(state, ctx, l, rec, stage, before);
       const pre = PRE.includes(stage);
       const k = RIPPLE[stage];
       emit(nctx, {
@@ -204,6 +256,55 @@ export function stepIpo(nctx: NewsContext, ctx: StaticCtx): void {
         body: l.notes?.[stage] ? `${story.body} ${l.notes[stage]}` : story.body,
       });
     }
+  }
+}
+
+/** 두 거래소의 통합 합의: 어느 회사가 언제 옮겨 오는지 한꺼번에 알린다 */
+function announceVenues(nctx: NewsContext): void {
+  const { t0 } = nctx;
+  for (const v of Object.values(VENUES)) {
+    const ls = movesOf(v);
+    if (!ls.length) continue;
+    const at = ipoTimes(ls[0]).deal;
+    if (at < t0 || at >= t0 + BAR_MS) continue;
+    const days = [...new Set(ls.map((l) => l.listDay))];
+    emit(nctx, {
+      time: at,
+      category: 'market',
+      source: 'NACSQ 상장부',
+      headline: `NACSQ, ${v.name} 통합 합의… ${ls.length}개사 이전 상장`,
+      body: `${v.body} ${ls.length}개사가 ${dayKo(days[0])}부터 ${dayKo(days[days.length - 1])}까지 ${days.length}차례로 나눠 옮겨 온다. 날짜는 뉴욕 기준이다.\n${days.map((d, k) => `${k + 1}차 ${dayKo(d)}: ${ls.filter((l) => l.listDay === d).map((l) => l.nick).join(', ')}`).join('\n')}\n주주가 갖고 있는 주식 수는 그대로이고, 새 주식은 팔지 않는다.`,
+      certainty: '공식',
+      importance: 3,
+      eventId: `venue-${v.key}`,
+      eventPhase: 'result',
+    });
+  }
+}
+/** 이 거래소에서 옮겨 오는 회사 (첫 거래 순서) */
+export const movesOf = (v: Venue): ListingSpec[] => LISTINGS.filter((l) => l.transfer?.venue === v.key);
+
+const dayKo = (key: string) => `${parseYmd(key).m}월 ${parseYmd(key).d}일`;
+
+function writeMove(l: ListingSpec, rec: IpoRec, stage: IpoStage): Story {
+  const c = l.company;
+  const nm = l.nick;
+  const v = VENUES[l.transfer!.venue];
+  const cap = (oldClose(l, rec) * sharesOf(c)) / 1e12;
+  switch (stage) {
+    case 'notice':
+      return { headline: `${nm} 이사회, NACSQ 이전 상장 의결`, body: `${josa(nm, '은/는')} ${dayKo(l.listDay)}부터 NACSQ에서 티커 ${c.ticker}로 거래된다고 공시했다. ${v.short}에는 상장 폐지를 신청했다. ${josa(l.s1.financials[1][0], '은/는')} 매출 ${l.s1.financials[1][1].toLocaleString('ko-KR')}억 NUD, 순이익 ${l.s1.financials[1][3].toLocaleString('ko-KR')}억 NUD였다.` };
+    case 'approve':
+      return { source: 'NACSQ 상장부', headline: `NACSQ, ${nm}(${c.ticker}) 이전 상장 승인`, body: `상장 요건 심사를 마쳤다. 첫 거래일은 뉴욕 시각 ${dayKo(l.listDay)}이다.` };
+    case 'last':
+      return { source: v.short, headline: `${nm}, ${v.short} 마지막 거래 마쳐`, body: `마지막 종가는 ${oldClose(l, rec).toFixed(2)} NUD다. 다음 거래일 정규장 개장과 함께 NACSQ에서 거래를 시작한다.` };
+    default:
+      return {
+        source: 'NACSQ 상장부',
+        headline: `${nm}(${c.ticker}) NACSQ 첫 거래, ${rec.open!.toFixed(2)} NUD에 시작`,
+        body: `시가총액은 ${cap >= 1 ? `${cap.toFixed(2)}조` : `${Math.round(cap * 1e4).toLocaleString('ko-KR')}억`} NUD다. 상장 종목은 ${N}개로 늘었다. NACSQ Composite에는 다음 거래일부터 들어간다.`,
+        importance: 2,
+      };
   }
 }
 
@@ -301,6 +402,8 @@ function write(state: MarketState, ctx: StaticCtx, l: ListingSpec, rec: IpoRec, 
         heat: { [c.ticker]: 3 },
       };
     }
+    default:
+      throw new Error(`공모 상장에 없는 단계: ${stage}`);
   }
 }
 
@@ -309,6 +412,8 @@ export interface IpoView {
   ticker: string;
   /** upcoming 상장 전, quote 첫날 호가 접수 중, listed 거래 중 */
   status: 'upcoming' | 'quote' | 'listed';
+  /** 다른 거래소에서 옮겨 오는 회사면 그 거래소와 가장 최근 종가 */
+  move: { venue: string; close: number } | null;
   /** 지금까지 끝난 마지막 단계 */
   stage: IpoStage | null;
   stages: { stage: IpoStage; time: number; done: boolean }[];
@@ -330,17 +435,18 @@ export function ipoViews(state: MarketState, now: number): IpoView[] {
     const t = l.company.ticker;
     const times = ipoTimes(l);
     const rec = state.ipo?.[t];
-    const stages = STAGES.map((stage) => ({ stage, time: times[stage], done: times[stage] <= now }));
+    const stages = stagesOf(l).map((stage) => ({ stage, time: times[stage], done: times[stage] <= now }));
     const last = stages.filter((s) => s.done).pop()?.stage ?? null;
     const status = times.cross <= now ? 'listed' : times.quote <= now ? 'quote' : 'upcoming';
     const has = (s: IpoStage) => !!rec && times[s] <= now;
     return {
       ticker: t,
       status,
+      move: l.transfer ? { venue: l.transfer.venue, close: rec ? oldClose(l, rec) : l.company.price } : null,
       stage: last,
       stages,
-      range: has('road') ? [rec!.low, rec!.high] : null,
-      moved: has('range') ? (Math.sign(rec!.low - l.range[0]) as 1 | -1 | 0) : 0,
+      range: !l.transfer && has('road') ? [rec!.low, rec!.high] : null,
+      moved: !l.transfer && has('range') ? (Math.sign(rec!.low - l.range[0]) as 1 | -1 | 0) : 0,
       offer: has('price') ? (rec!.offer ?? null) : null,
       open: has('cross') ? (rec!.open ?? null) : null,
       offered: l.offered,
@@ -372,7 +478,8 @@ export function optionsReady(i: number, now: number): boolean {
   if (i < BASE_N) return true;
   const l = listingOf(ALL_COMPANIES[i].ticker)!;
   const et = etWall(now + 4 * HOUR);
-  return ymdKey({ y: et.y, m: et.m, d: et.d }) >= ymdKey(tradingDayFrom(parseYmd(l.listDay), 3));
+  // 옮겨 온 회사는 옵션도 다음 거래일에 바로 이어진다
+  return ymdKey({ y: et.y, m: et.m, d: et.d }) >= ymdKey(tradingDayFrom(parseYmd(l.listDay), l.transfer ? 1 : 3));
 }
 
 

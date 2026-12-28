@@ -1,10 +1,12 @@
 // 신규상장 (#/ipo, #/ipo/티커): 상장 진행 상황, 공모 조건, 첫날 예상 체결가, 기업 상세정보.
+// 다른 거래소에서 옮겨 오는 회사(이전 상장)는 공모 대신 옛 거래소 종가와 이전 일정을 보여 준다.
 // 회사별 내용은 모두 src/engine/listings/의 자료에서 온다. 회사가 늘면 위쪽에 고르는 줄이 생긴다.
 import { useMemo } from 'react';
 import { SECTORS, TICKER_INDEX, sharesOf } from '../../engine/data/companies';
-import { LISTINGS, listingOf } from '../../engine/listings';
+import { listingOf } from '../../engine/listings';
 import { STAGE_INFO } from '../../engine/listings/schedule';
 import type { IpoStage, ListingSpec } from '../../engine/listings/types';
+import { VENUES } from '../../engine/listings/venues';
 import type { IpoView } from '../../engine/ipo';
 import type { NewsItem } from '../../engine/types';
 import type { EngineView } from '../useEngine';
@@ -30,29 +32,34 @@ const pct = (v: number, d = 0) => `${(v * 100).toFixed(d).replace(/\.0$/, '')}%`
 
 /** 화면에 보여 줄 회사: 진행 중인 상장이 먼저, 없으면 가장 최근에 상장한 회사 */
 const current = (ipos: IpoView[]) => ipos.find((v) => v.status !== 'listed') ?? ipos[ipos.length - 1];
+const crossOf = (v: IpoView) => v.stages.find((s) => s.stage === 'cross')!.time;
+const shortDay = (t: number) => {
+  const d = new Date(t + KST);
+  return `${d.getUTCMonth() + 1}/${d.getUTCDate()}`;
+};
 
 export function IpoPage({ eng, ticker, open }: { eng: EngineView; ticker: string | null; open: (t: string) => void }) {
   const snap = eng.snap!;
-  const v = snap.ipos.find((x) => x.ticker === ticker) ?? current(snap.ipos);
+  // 상장 계획이 아직 알려지지 않은 회사는 보여 주지 않는다
+  const known = snap.ipos.filter((x, i) => i === 0 || x.stage);
+  const v = known.find((x) => x.ticker === ticker) ?? current(known);
   if (!v) return null;
   const l = listingOf(v.ticker)!;
   return (
     <div className="hud ipo">
       <PageTop page="ipo" title="신규상장" sub="NACSQ에 새로 들어오는 회사와 상장 절차" />
-      {LISTINGS.length > 1 && (
-        <nav className="ipo-pick" aria-label="상장 회사">
-          {snap.ipos.map((x) => (
-            <a key={x.ticker} href={`#/ipo/${x.ticker}`} className={x === v ? 'on' : ''}>
-              <CompanyLogo ticker={x.ticker} size={22} />
-              {listingOf(x.ticker)!.nick}
-            </a>
+      {known.length > 1 && (
+        <nav className="ipo-picks" aria-label="상장 회사">
+          <Pick title="공모 상장" list={known.filter((x) => !x.move)} v={v} />
+          {Object.values(VENUES).map((m) => (
+            <Pick key={m.key} title={`${m.name}에서 옮겨 와요`} list={known.filter((x) => x.move?.venue === m.key)} v={v} />
           ))}
         </nav>
       )}
       <div className="ipo-grid">
         <div className="ipo-main">
           <Head v={v} l={l} eng={eng} open={open} />
-          <Terms v={v} l={l} now={snap.now} />
+          {v.move ? <MoveTerms v={v} l={l} move={v.move} /> : <Terms v={v} l={l} now={snap.now} />}
           <Company l={l} />
         </div>
         <Timeline v={v} eng={eng} />
@@ -61,10 +68,28 @@ export function IpoPage({ eng, ticker, open }: { eng: EngineView; ticker: string
   );
 }
 
+function Pick({ title, list, v }: { title: string; list: IpoView[]; v: IpoView }) {
+  if (!list.length) return null;
+  return (
+    <div>
+      <h3>{title}</h3>
+      <div className="ipo-pick">
+        {list.map((x) => (
+          <a key={x.ticker} href={`#/ipo/${x.ticker}`} className={x === v ? 'on' : ''}>
+            <CompanyLogo ticker={x.ticker} size={22} />
+            {listingOf(x.ticker)!.nick}
+            <i className="tnum">{x.status === 'listed' ? '거래 중' : shortDay(crossOf(x))}</i>
+          </a>
+        ))}
+      </div>
+    </div>
+  );
+}
+
 function Head({ v, l, eng, open }: { v: IpoView; l: ListingSpec; eng: EngineView; open: (t: string) => void }) {
   const snap = eng.snap!;
   const c = l.company;
-  const cross = v.stages.find((s) => s.stage === 'cross')!.time;
+  const cross = crossOf(v);
   const q = v.status === 'listed' ? snap.quotes[TICKER_INDEX[c.ticker]] : undefined;
   const left = dLeft(cross, snap.now);
   return (
@@ -105,6 +130,18 @@ function Head({ v, l, eng, open }: { v: IpoView; l: ListingSpec; eng: EngineView
           <button onClick={() => open(c.ticker)}>종목 화면 보기</button>
         </div>
       )}
+      {v.move && (
+        <div className="ipo-live">
+          <span>{q ? '지금 가격' : `${VENUES[v.move.venue].short} 최근 종가`}</span>
+          <strong className="tnum">{price(q?.price ?? v.move.close)}</strong>
+          {q && (
+            <em className={`tnum ${tone(q.price - v.move.close)}`}>
+              {VENUES[v.move.venue].short} 마지막 종가보다 {pp((q.price / v.move.close - 1) * 100)}
+            </em>
+          )}
+          {q ? <button onClick={() => open(c.ticker)}>종목 화면 보기</button> : <p>옮겨 오기 전날 종가가 NACSQ 첫 거래의 기준가예요.</p>}
+        </div>
+      )}
       <p className="ipo-role">{l.profile.about}</p>
     </section>
   );
@@ -126,9 +163,31 @@ function Terms({ v, l, now }: { v: IpoView; l: ListingSpec; now: number }) {
     ['초과배정 옵션', `${eok(l.offered * l.greenshoe)} 주`, v.green === 'used' ? '모두 행사했어요' : v.green === 'bought' ? '시장에서 되사 채웠어요' : '상장 뒤 30일 안에 결정'],
     ['주관사', l.underwriters[0], l.underwriters.slice(1).join(', ')],
   ];
+  return <TermList title="공모 조건" rows={rows} />;
+}
+
+/** 이전 상장: 새 주식을 팔지 않으므로 공모 조건 대신 옮겨 오는 조건을 보여 준다 */
+function MoveTerms({ v, l, move }: { v: IpoView; l: ListingSpec; move: NonNullable<IpoView['move']> }) {
+  const venue = VENUES[move.venue];
+  const total = sharesOf(l.company);
+  const [y, m] = l.transfer!.since.split('-').map(Number);
+  const rows: [string, string, string?][] = [
+    ['옛 거래소', venue.short, `RE${y - 2000}년 ${m}월부터 거래`],
+    ['첫 거래', dayText(crossOf(v)), `${hm(crossOf(v))} 개장과 함께`],
+    [`${venue.short} ${v.status === 'listed' ? '마지막' : '최근'} 종가`, `${price(move.close)} NUD`],
+    ...(v.open ? ([['NACSQ 첫 가격', `${price(v.open)} NUD`, `마지막 종가보다 ${pp((v.open / move.close - 1) * 100)}`]] as [string, string, string][]) : []),
+    ['새로 파는 주식', '없음', '갖고 있던 주식 수는 그대로예요'],
+    ['시가총액', money(move.close * total), `${venue.short} 종가 기준`],
+    ['유동 주식', `${eok(v.float)} 주`, `전체 ${eok(total)} 주의 ${pct(v.float / total, 0)}`],
+  ];
+  return <TermList title="이전 조건" note={venue.about} rows={rows} />;
+}
+
+function TermList({ title, note, rows }: { title: string; note?: string; rows: [string, string, string?][] }) {
   return (
     <section className="ipo-card">
-      <h3>공모 조건</h3>
+      <h3>{title}</h3>
+      {note && <p className="ipo-p ipo-lead">{note}</p>}
       <dl className="ipo-terms">
         {rows.map(([k, val, sub]) => (
           <div key={k}>
@@ -228,16 +287,23 @@ function Company({ l }: { l: ListingSpec }) {
         </table>
       </section>
 
-      <div className="ipo-two">
+      {s.proceeds.length > 0 ? (
+        <div className="ipo-two">
+          <section className="ipo-card">
+            <h3>공모 자금은 어디에 쓰나요</h3>
+            <Bars list={s.proceeds} />
+          </section>
+          <section className="ipo-card">
+            <h3>상장 뒤 주주</h3>
+            <Bars list={s.holders} />
+          </section>
+        </div>
+      ) : (
         <section className="ipo-card">
-          <h3>공모 자금은 어디에 쓰나요</h3>
-          <Bars list={s.proceeds} />
-        </section>
-        <section className="ipo-card">
-          <h3>상장 뒤 주주</h3>
+          <h3>주주</h3>
           <Bars list={s.holders} />
         </section>
-      </div>
+      )}
 
       <section className="ipo-card">
         <h3>지나온 길</h3>
@@ -272,14 +338,17 @@ function Timeline({ v, eng }: { v: IpoView; eng: EngineView }) {
   const { news } = useArchive(eng, null, 3000);
   const byStage = useMemo(() => {
     const m = new Map<string, NewsItem>();
-    for (const n of news) if (n.ipo === v.ticker && n.eventId) m.set(n.eventId.split('-').pop()!, n);
+    for (const n of news) {
+      if (n.ipo === v.ticker && n.eventId) m.set(n.eventId.split('-').pop()!, n);
+      if (v.move && n.eventId === `venue-${v.move.venue}`) m.set('deal', n);
+    }
     return m;
-  }, [news, v.ticker]);
+  }, [news, v.ticker, v.move?.venue]);
   const next = v.stages.findIndex((s) => !s.done);
   return (
     <aside className="ipo-card ipo-steps">
-      <h3>상장 절차</h3>
-      <p className="ipo-note">실제 미국 증시의 상장 순서를 따라요. 한국 시각이에요.</p>
+      <h3>{v.move ? '이전 절차' : '상장 절차'}</h3>
+      <p className="ipo-note">실제 미국 증시에서 {v.move ? '거래소를 옮기는' : '상장하는'} 순서를 따라요. 한국 시각이에요.</p>
       <ol>
         {v.stages.map((s, i) => {
           const n = byStage.get(s.stage);
@@ -292,7 +361,7 @@ function Timeline({ v, eng }: { v: IpoView; eng: EngineView }) {
                 {i === next && <em className="tnum">{left < DAY && s.stage !== 'cross' ? `${countdown(left)} 뒤` : `D-${Math.max(0, dLeft(s.time, now))}`}</em>}
               </time>
               <b>{STAGE_INFO[s.stage].name}</b>
-              <p>{STAGE_INFO[s.stage].real}</p>
+              <p>{v.move && s.stage === 'cross' ? '정규장 개장과 함께 거래를 시작해요. 옵션은 다음 거래일부터 생겨요.' : STAGE_INFO[s.stage].real}</p>
               {n && <button onClick={() => openNews(n)}>{n.headline} ›</button>}
             </li>
           );

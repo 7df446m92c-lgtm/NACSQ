@@ -3,7 +3,7 @@
 // 공시가 나올 때의 기사와 주가 반응은 filingNews.ts가 맡는다.
 import { addDays, etToUtc, isTradingDay, ymdKey, type YMD } from './calendar';
 import { ALL_COMPANIES, ALL_INDEX, BASE_N, floatRatios, sharesOf } from './data/companies';
-import { FILING_MIN, GOV_STAKE, INSTITUTIONS, OTHERS_OF_FLOAT, PUT_TARGETS, VENTURES, institutionOf, type InstType, type Institution } from './data/institutions';
+import { FILING_MIN, GOV_STAKE, INSTITUTIONS, LATER_VENTURES, OTHERS_OF_FLOAT, PUT_TARGETS, VENTURES, institutionOf, type InstType, type Institution } from './data/institutions';
 import { listedBy, listingOf } from './listings';
 import { Rng, strKey } from './rng';
 
@@ -73,7 +73,7 @@ function ventureOf(seed: number, from: Quarter): Venture | null {
     if (r.chance(0.65)) {
       // 요 몇 년 사이 이미 고른 짝은 뺀다
       const used = Array.from({ length: LONGEST }, (_, k) => ventureOf(seed, from - 1 - k)).map((x) => x && `${x.corp}|${x.ticker}`);
-      const [corp, ticker, field] = r.pick(VENTURES.filter(([a, b]) => !used.includes(`${a}|${b}`)));
+      const [corp, ticker, field] = r.pick((from >= LATER_FROM ? [...VENTURES, ...LATER_VENTURES] : VENTURES).filter(([a, b]) => !used.includes(`${a}|${b}`)));
       v = { corp, ticker, field, own: Math.round(r.range(8, 30)) / 1000, from, until: from + r.int(3, LONGEST) };
     }
     ventureCache.set(key, v);
@@ -81,6 +81,7 @@ function ventureOf(seed: number, from: Quarter): Venture | null {
   return v;
 }
 const LONGEST = 8;
+const LATER_FROM: Quarter = 2027 * 4;
 /** q분기 말에 이 상장사가 갖고 있는 새 투자 */
 export function venturesAt(seed: number, corp: string, q: Quarter): Venture[] {
   return Array.from({ length: LONGEST }, (_, k) => ventureOf(seed, q - k)).filter((v): v is Venture => v !== null && v.corp === corp && q < v.until);

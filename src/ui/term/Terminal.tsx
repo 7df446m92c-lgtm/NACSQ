@@ -13,7 +13,7 @@ import { Discover, LiveChart } from '../tone/Discover';
 import { SavePanel } from '../hud/SavePanel';
 import { useOpenNews } from '../hud/NewsDetail';
 import { KIND_LABEL } from '../hud/NuxCalendar';
-import { eventsBetween } from '../../engine/events';
+import { eventsBetween, isKnown } from '../../engine/events';
 import { Avatar } from '../hud/Avatar';
 import { defaultRange } from '../toss/TossChart';
 import { MiniChart } from './MiniChart';
@@ -303,7 +303,7 @@ function Report({ eng, adv, dec }: { eng: EngineView; adv: number; dec: number }
 }
 
 function Upcoming({ now, open }: { now: number; open: (t: string) => void }) {
-  const list = useMemo(() => eventsBetween(now, now + 7 * 86400_000).filter((e) => e.importance >= 2).slice(0, 8), [Math.floor(now / 60_000)]);
+  const list = useMemo(() => eventsBetween(now, now + 7 * 86400_000).filter((e) => e.importance >= 2 && isKnown(e, now)).slice(0, 8), [Math.floor(now / 60_000)]);
   const day = (t: number) => {
     const d = Math.floor((t + 9 * 3600_000) / 86400_000) - Math.floor((now + 9 * 3600_000) / 86400_000);
     if (d === 0) return '오늘';
