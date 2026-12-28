@@ -53,7 +53,7 @@ export interface PriceAlert {
 export const useWatchlist = () => useStored<string[]>('nacsq.watch', []);
 export const useAlerts = () => useStored<PriceAlert[]>('nacsq.alerts', []);
 /** 종목 차트 모양. 종목 화면의 전환 버튼과 설정 화면이 같은 값을 쓴다 */
-export const useChartKind = () => useStored<'candle' | 'line'>('nacsq.chartKind', 'candle');
+export const useChartKind = () => useStored<'candle' | 'line'>('nacsq.chartKind', 'line');
 export type Theme = 'light' | 'dark';
 /** 화면 전체 밝은/어두운 모드. 모든 화면이 이 값 하나를 따른다 (index.html이 첫 그리기 전에 미리 적용) */
 export const THEME_KEY = 'nacsq.theme';

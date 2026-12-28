@@ -1,13 +1,14 @@
 // 투자자별(외국인·기관·개인) 순매수. 시장 탭의 "투자자별 매매 순위"가 쓴다.
 // 5분봉의 거래대금과 등락, 시드로 정해지는 그날의 성향에서 만든다. 보여 주기만 하고 시장 계산에는 쓰지 않는다.
+// 외국인 = NUCA 밖에 본거지를 둔 투자자 (와칸다·유럽·일본·행성간 공화국의 국부펀드·연기금·은행). 기관은 NUCA 안의 기관만 센다.
 // 산 만큼 누군가 팔았으므로 세 투자자의 합은 늘 0이다.
 import { Rng, hash32, strKey } from './rng';
 
 export type Investor = 'foreign' | 'inst' | 'retail';
-export const INVESTORS: { k: Investor; label: string }[] = [
-  { k: 'foreign', label: '외국인' },
-  { k: 'inst', label: '기관' },
-  { k: 'retail', label: '개인' },
+export const INVESTORS: { k: Investor; label: string; about: string }[] = [
+  { k: 'foreign', label: '외국인', about: '와칸다·유럽·일본·행성간 공화국처럼 NUCA 밖에 본거지를 둔 투자자예요.' },
+  { k: 'inst', label: '기관', about: 'NUCA의 연기금·운용사·은행이에요.' },
+  { k: 'retail', label: '개인', about: '직접 사고파는 NUCA 시민이에요.' },
 ];
 
 export interface InvestorBoard {

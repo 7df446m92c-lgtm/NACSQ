@@ -1,0 +1,187 @@
+/* 시장 탭의 실시간 이슈. 앞의 :root[data-theme] .mk는 market.css의 공통 단추 규칙을 이기려고 붙였다 */
+:root[data-theme] .mk .is {
+  position: relative;
+  margin-top: 24px;
+  border-radius: 20px;
+  padding: 1.5px;
+  background: linear-gradient(100deg, #c9bfff, #b9d8ff 55%, #bfe6ff);
+}
+:root[data-theme='dark'] .mk .is {
+  background: linear-gradient(100deg, #4b3f8f, #2b4f88 55%, #2a5c7a);
+}
+:root[data-theme] .mk .is-bar,
+:root[data-theme] .mk .is-list {
+  background: var(--tz-page);
+}
+:root[data-theme] .mk .is-bar {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  gap: 18px;
+  height: 64px;
+  padding: 0 22px;
+  border: 0;
+  border-radius: 18.5px;
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+  text-align: left;
+  overflow: hidden;
+}
+:root[data-theme] .mk .is.wide .is-bar {
+  border-radius: 18.5px 18.5px 0 0;
+}
+:root[data-theme] .mk .is-label {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 17px;
+  font-weight: 700;
+  background: linear-gradient(90deg, #6d5cff, #3ba7ff);
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+}
+:root[data-theme] .mk .is-cur {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  font-size: 17px;
+  font-weight: 600;
+  color: var(--tz-text);
+  animation: is-in 0.45s cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+:root[data-theme] .mk .is-all-title {
+  animation: none;
+  color: var(--tz-sub);
+}
+@keyframes is-in {
+  from {
+    opacity: 0;
+    transform: translateY(70%);
+  }
+}
+:root[data-theme] .mk .is-cur b,
+:root[data-theme] .mk .is-item b {
+  flex: none;
+  width: 18px;
+  font-weight: 700;
+  color: var(--tz-text);
+}
+:root[data-theme] .mk .is-head {
+  min-width: 0;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+:root[data-theme] .mk .is-move {
+  flex: none;
+  width: 0;
+  height: 0;
+  border-left: 6px solid transparent;
+  border-right: 6px solid transparent;
+  font-style: normal;
+}
+:root[data-theme] .mk .is-move.up {
+  border-bottom: 9px solid var(--tz-up);
+}
+:root[data-theme] .mk .is-move.down {
+  border-top: 9px solid var(--tz-down);
+}
+:root[data-theme] .mk .is-move.same {
+  width: auto;
+  height: auto;
+  border: 0;
+  color: var(--tz-faint-2);
+}
+:root[data-theme] .mk .is-chev {
+  flex: none;
+  margin-left: auto;
+  color: #9cc3f5;
+  transition: transform 0.2s;
+}
+:root[data-theme] .mk .is.wide .is-chev {
+  transform: rotate(180deg);
+}
+:root[data-theme] .mk .is-list {
+  list-style: none;
+  margin: 0;
+  padding: 4px 10px 12px;
+  border-radius: 0 0 18.5px 18.5px;
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 0 18px;
+}
+:root[data-theme] .mk .is-list li {
+  min-width: 0;
+  padding: 6px 0;
+  border-top: 1px solid var(--tz-line);
+}
+:root[data-theme] .mk .is-item {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 8px 12px;
+  border: 0;
+  border-radius: 12px;
+  background: none;
+  color: var(--tz-text);
+  font: inherit;
+  font-size: 16px;
+  font-weight: 600;
+  text-align: left;
+  cursor: pointer;
+}
+:root[data-theme] .mk .is-item:hover {
+  background: var(--tz-hover);
+}
+:root[data-theme] .mk .is-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  padding: 0 12px 4px 42px;
+}
+:root[data-theme] .mk .is-chip {
+  border: 0;
+  border-radius: 8px;
+  padding: 4px 8px;
+  background: var(--tz-fill);
+  color: var(--tz-text-2);
+  font: inherit;
+  font-size: 13px;
+  font-weight: 500;
+  cursor: pointer;
+}
+:root[data-theme] .mk .is-chip em {
+  font-style: normal;
+  margin-left: 2px;
+}
+
+@media (max-width: 900px) {
+  :root[data-theme] .mk .is-bar {
+    height: 56px;
+    gap: 12px;
+    padding: 0 16px;
+  }
+  :root[data-theme] .mk :is(.is-label, .is-cur) {
+    font-size: 15.5px;
+  }
+  :root[data-theme] .mk .is-list {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+@media (max-width: 760px) {
+  :root[data-theme] .mk .is-bar {
+    gap: 10px;
+  }
+  :root[data-theme] .mk .is-cur .is-move.same {
+    display: none;
+  }
+  :root[data-theme] .mk :is(.is-label, .is-cur) {
+    font-size: 15px;
+  }
+}

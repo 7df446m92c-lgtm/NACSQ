@@ -1,5 +1,5 @@
 // 실시간 이슈: 최근 뉴스를 중요도·관련 종목·충격·새로움으로 점수 매겨 순위를 낸다.
-// 시장 탭의 "시장 요약"와 커뮤니티 글감이 같은 순위를 쓴다.
+// 시장 탭의 "실시간 이슈"와 커뮤니티 글감이 같은 순위를 쓴다.
 import { isFilingNews } from './filingNews';
 import { isRecordNews } from './records';
 import { storyKey } from './stories/key';

@@ -201,7 +201,6 @@
 }
 .gnb-session.s-regular i {
   background: #2fca73;
-  box-shadow: 0 0 0 3px rgba(47, 202, 115, 0.18);
 }
 .gnb-session.s-pre i,
 .gnb-session.s-after i,
@@ -215,9 +214,7 @@
   font-weight: 500;
 }
 .gnb-clock {
-  margin-left: 4px;
-  padding-left: 10px;
-  border-left: 1px solid var(--tz-line-2);
+  margin-left: 6px;
   color: var(--tz-sub);
   font-weight: 500;
 }

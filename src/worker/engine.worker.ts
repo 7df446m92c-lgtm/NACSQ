@@ -92,6 +92,8 @@ async function handle(body: Request): Promise<Response> {
       return { kind: 'options', board: e.optionBoard(body.ticker, t) };
     case 'investors':
       return { kind: 'investors', board: e.investors(t) };
+    case 'costs':
+      return { kind: 'costs', board: e.costs(body.ticker, t) };
     case 'filings':
       return { kind: 'filings', board: e.filings(t) };
     case 'inst':
