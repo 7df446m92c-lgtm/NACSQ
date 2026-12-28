@@ -9,6 +9,7 @@ import { ago, hm, int, pp, tone } from '../format';
 import { upcomingListings } from '../../engine/listings';
 import { COMMODITIES, commodityOf, commodityQuote, openCommodity } from '../commodity';
 import { shortName } from '../../engine/data/nicknames';
+import { useKept } from '../kept';
 import { PageTop } from './Nav';
 import { CAT, useOpenNews } from './NewsDetail';
 
@@ -80,14 +81,14 @@ export function tickerFromQuery(q: string, now: number): string | null {
 export function NewsPage({ eng, open }: { eng: EngineView; open: (t: string) => void }) {
   const snap = eng.snap!;
   const openNews = useOpenNews();
-  const [level, setLevel] = useState<Level>('major');
-  const [cat, setCat] = useState<NewsItem['category'] | ''>('');
-  const [q, setQ] = useState('');
+  const [level, setLevel] = useKept<Level>('news.level', 'major');
+  const [cat, setCat] = useKept<NewsItem['category'] | ''>('news.cat', '');
+  const [q, setQ] = useKept('news.q', '');
   // 검색칸에 티커나 종목 이름을 넣으면 그 종목 기사만, 아니면 제목·본문 검색
   const ticker = tickerFromQuery(q, snap.now) ?? '';
   const cur = commodityOf(ticker);
   const curQ = cur ? commodityQuote(snap, cur.key) : snap.quotes[TICKER_INDEX[ticker]];
-  const [limit, setLimit] = useState(PAGE);
+  const [limit, setLimit] = useKept('news.limit', PAGE);
   // 새 기사가 들어오면 다시 불러온다
   const latest = eng.news[0]?.id ?? '';
   const page = useNewsPage(eng, { level, category: cat || null, ticker: ticker || null, q: ticker ? '' : q, limit }, latest);
@@ -129,7 +130,7 @@ export function NewsPage({ eng, open }: { eng: EngineView; open: (t: string) => 
             ))}
           </div>
           <div className="nux-filters">
-            <input value={q} onChange={(e) => (setQ(e.target.value), reset())} placeholder="티커·종목 이름·제목·본문 검색 (예: KUAT, 웨인, 원유)" aria-label="검색" />
+            <input value={q} onChange={(e) => (setQ(e.target.value), reset())} placeholder="종목이나 기사 검색" aria-label="검색" />
           </div>
           {ticker && (
             <div className="nux-cur">

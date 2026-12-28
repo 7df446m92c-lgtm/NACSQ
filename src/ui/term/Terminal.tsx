@@ -191,7 +191,7 @@ function SectorFlow({ quotes, open }: { quotes: Quote[]; open: (t: string) => vo
   }).filter((r) => r.list.length);
   const maxV = Math.max(1, ...rows.map((r) => r.value));
   return (
-    <table className="tm-table mono">
+    <table className="tm-table tm-sec mono">
       <thead>
         <tr>
           <th>업종</th>
@@ -213,16 +213,14 @@ function SectorFlow({ quotes, open }: { quotes: Quote[]; open: (t: string) => vo
             <td className="wide">
               <div className="tm-flow" style={{ width: `${(r.value / maxV) * 100}%` }}>
                 {r.list.map((q) => (
-                  <i key={q.ticker} title={`${q.ticker} ${big(q.value)}`} onClick={() => open(q.ticker)} className={q.chgPct >= 0 ? 'up' : 'down'} style={{ flex: Math.max(q.value, 1) }}>
-                    {q.value / r.value > 0.2 ? q.ticker : ''}
-                  </i>
+                  <i key={q.ticker} title={`${q.ticker} ${big(q.value)}`} onClick={() => open(q.ticker)} className={q.chgPct >= 0 ? 'up' : 'down'} style={{ flex: Math.max(q.value, 1) }} />
                 ))}
               </div>
             </td>
             <td>{big(r.value)}</td>
             <td>
               <button className="link" onClick={() => open(r.list[0].ticker)}>
-                {r.list[0].ticker}
+                {shortName(r.list[0].ticker, r.list[0].ticker)}
               </button>
             </td>
           </tr>
@@ -250,7 +248,7 @@ function MarketTable({ list, open }: { list: Quote[]; open: (t: string) => void 
           <tr key={q.ticker} className="link" onClick={() => open(q.ticker)}>
             <td className="dim">{k + 1}</td>
             <td>
-              <b>{q.ticker}</b>
+              <b>{shortName(q.ticker, q.ticker)}</b>
             </td>
             <td>{price(q.price)}</td>
             <td className={tone(q.chgPct)}>{pp(q.chgPct)}</td>
@@ -409,11 +407,11 @@ function Tile({ q, onClick }: { q: Quote; onClick: () => void }) {
   const col = q.chgPct > 0 ? tint('--up') : q.chgPct < 0 ? tint('--down') : 'rgba(160,140,200,0.06)';
   return (
     <button className="tm-tile" onClick={onClick} style={{ background: col }}>
-      <div className="mono">
-        <b>{q.ticker}</b>
+      <b className="tm-tile-name">{shortName(c.ticker, c.name)}</b>
+      <div className="tm-tile-tk">
+        {q.ticker}
         {q.halted && <em className="warn"> 정지</em>}
       </div>
-      <div className="tm-tile-name">{c.name}</div>
       <div className="mono">
         {price(q.price)} <span className={tone(q.chgPct)}>{pp(q.chgPct)}</span>
       </div>

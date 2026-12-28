@@ -251,7 +251,7 @@ function FocusGraph({ node, rel, snap, pick, more }: { node: GNode; rel: Record<
     const y = k === 'in' ? ROW_Y : LOW_Y;
     const at = (i: number) => cx + (i - (n - 1) / 2) * gap;
     const curve = (x: number) => {
-      const y1 = k === 'in' ? y + 46 : y - 28;
+      const y1 = k === 'in' ? y + 60 : y - 28;
       const y2 = k === 'in' ? MID_Y - 40 : MID_Y + 86;
       const m = (y1 + y2) / 2;
       return `M${x} ${y1}C${x} ${m} ${cx} ${m} ${cx} ${y2}`;

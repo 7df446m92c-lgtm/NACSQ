@@ -51,7 +51,7 @@ export function SiteHeader({ eng, page, open }: { eng: EngineView; page: Page; o
         </a>
         <nav className="gnb-tabs" aria-label="화면">
           {TABS.map((t) => (
-            <a key={t.k} href={t.hash} className={page === t.k ? 'on' : ''} aria-current={page === t.k ? 'page' : undefined}>
+            <a key={t.k} href={t.hash} className={page === t.k ? 'on' : ''} aria-current={page === t.k ? 'page' : undefined} onClick={() => page === t.k && window.scrollTo({ top: 0, behavior: 'smooth' })}>
               {t.label}
             </a>
           ))}

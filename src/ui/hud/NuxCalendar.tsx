@@ -1,5 +1,5 @@
 // 캘린더: 휴장·조기 폐장, 실적 발표·경제 지표·금리 결정·기업 행사·업종 박람회·원자재 일정 (한국 시각)
-import { useMemo, useRef, useState, type ReactNode } from 'react';
+import { useMemo, useRef, type ReactNode } from 'react';
 import { DAY_OPEN_MIN, REG_CLOSE_MIN, addDays, etToUtc, marketNotice, nextOpen, regularCloseMin, upcomingNotices, type MarketNotice, type YMD } from '../../engine/calendar';
 import { SECTORS, TICKER_INDEX } from '../../engine/data/companies';
 import { NICKS } from '../../engine/data/nicknames';
@@ -9,6 +9,7 @@ import type { NewsItem } from '../../engine/types';
 import type { EngineView } from '../useEngine';
 import { hm, tone } from '../format';
 import { CompanyLogo } from '../components/CompanyLogo';
+import { useKept } from '../kept';
 import { PageTop } from './Nav';
 import { useArchive } from './useArchive';
 import { useOpenNews } from './NewsDetail';
@@ -92,9 +93,9 @@ export function useEventNews(eng: EngineView): Map<string, EvNews> {
 
 export function NuxCalendar({ eng, open }: { eng: EngineView; open: (t: string) => void }) {
   const snap = eng.snap!;
-  const [week, setWeekRaw] = useState(() => sundayOf(snap.now));
+  const [week, setWeekRaw] = useKept('cal.week', () => sundayOf(snap.now));
   // 왼쪽 달력에 보이는 달은 따로 둔다. 주(週)에서 달을 거꾸로 구하면 월말·월초가 걸친 주에서 지난달·다음달 단추가 같은 달에 머문다
-  const [month, setMonth] = useState(() => monthOf(sundayOf(snap.now) + 3 * DAY));
+  const [month, setMonth] = useKept('cal.month', () => monthOf(sundayOf(snap.now) + 3 * DAY));
   const setWeek = (w: number) => {
     setWeekRaw(w);
     setMonth(monthOf(w + 3 * DAY));
@@ -420,7 +421,7 @@ function EventRow({ e, eng, info, open }: { e: CalEvent; eng: EngineView; info?:
           </div>
         )}
       </div>
-      {move !== undefined && (
+      {move !== undefined && Math.abs(move) >= 0.05 && (
         <span className={`cv-move ${tone(move)}`} title="이 일정이 주가에 준 충격">
           {move > 0 ? '+' : ''}
           {move.toFixed(1)}%
