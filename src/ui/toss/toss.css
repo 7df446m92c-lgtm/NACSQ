@@ -149,7 +149,7 @@
   height: 56px;
   padding: 0 max(12px, env(safe-area-inset-left));
   background: var(--t-bg);
-  max-width: 1400px;
+  max-width: 1240px;
   margin: 0 auto;
 }
 .ts-bar.compact {
@@ -321,11 +321,11 @@
 
 /* 본문 배치 */
 .ts-page {
-  max-width: 1400px;
+  max-width: 1240px;
   margin: 0 auto;
   display: grid;
-  grid-template-columns: minmax(0, 1fr) 280px;
-  gap: 24px;
+  grid-template-columns: minmax(0, 1fr) 340px;
+  gap: 32px;
   padding: 0 max(24px, env(safe-area-inset-right)) 60px max(24px, env(safe-area-inset-left));
 }
 .ts-main {
@@ -516,6 +516,7 @@
 
 /* ── 차트 ── */
 .tc-box {
+  width: 100%;
   touch-action: pan-y;
   user-select: none;
 }
@@ -1269,15 +1270,8 @@
     border-top: 10px solid var(--t-sep);
     padding-top: 22px;
   }
-  /* 차트는 글보다 넓게, 화면 끝 가까이까지 */
-  .tc-box {
-    margin-inline: -20px;
-  }
 }
 @media (max-width: 640px) {
-  .tc-box {
-    margin-inline: -12px;
-  }
   /* 설명 한 줄에 물음표까지 들어가게 */
   .cb-sub {
     font-size: 14px;
