@@ -238,6 +238,21 @@ export interface AwaySummary {
   lightDays: number;
 }
 
+/** 히트맵 기간. ytd = 올해 들어 (지난해 마지막 종가부터) */
+export type MapPeriod = '1d' | '1w' | '1m' | '3m' | 'ytd' | '1y';
+
+export interface PeriodBase {
+  /** 견줄 종가의 거래일 */
+  day: string;
+  /** 지금 거래일까지 며칠치 거래인지 */
+  days: number;
+  /** 종목·원자재(CL·VIB·UNO)별 기준가 */
+  base: Record<string, number>;
+}
+
+/** 거래일 수는 종목 차트의 기간과 같다 */
+const PERIOD_DAYS = { '1d': 1, '1w': 5, '1m': 21, '3m': 63, '1y': 250 };
+
 export type Timeframe = '5m' | '1h' | '1d' | '1w';
 
 /** 토스식 종목 차트 기간. pre = 데이·프리마켓(본장 전), 1d = 정규장 하루 */
@@ -802,6 +817,38 @@ export class Engine {
   private refClose(i: number | 'INDEX'): number {
     if (this.dayDone()) return this.closeBeforeLast(i);
     return i === 'INDEX' ? this.state.index.prevClose : this.state.stocks[i].prevClose;
+  }
+
+  /** 히트맵 기간별 기준가. 등락률은 화면이 지금 가격과 견줘 바로 계산한다 */
+  periodBases(now: number): Record<MapPeriod, PeriodBase> {
+    const h = this.history;
+    const days = [...h.days, ...this.daily.index.map((b) => b.day)];
+    // 지금 거래일의 자리. 거래일 중이면 아직 일봉이 없는 다음 칸이다
+    const at = this.dayDone() ? days.length - 1 : days.length;
+    const year = (days[at] ?? this.state.tradingDay!).slice(0, 4);
+    let ytd = at - 1;
+    while (ytd > 0 && days[ytd].slice(0, 4) === year) ytd--;
+    const lives = COMPANIES.map((_, i) => new Map(this.liveDaily(i).map((b) => [b.day, b.c])));
+    const spot = { VIB: new Map(this.daily.vib), UNO: new Map(this.daily.uno) };
+    const oil = new Map((this.daily.fut ?? []).map(([d, v]) => [d, v[FUT_KEYS.indexOf('CL')]]));
+    const oilHist = this.futHist()?.CL;
+    const make = (back: number): PeriodBase => {
+      const k = Math.max(0, back);
+      const day = days[k];
+      const base: Record<string, number> = {};
+      COMPANIES.forEach((c, i) => {
+        const s = h.stocks[i];
+        const close = lives[i].get(day) ?? (k < h.days.length && k >= s.first ? s.close[k] : 0);
+        // 기간보다 늦게 상장했으면 종목 차트처럼 첫 시가, 첫 정규장 전이면 공모가와 견준다
+        base[c.ticker] = close || (at - k > 1 && this.tossChart(c.ticker, '1y', now).base) || this.refClose(i);
+      });
+      base.VIB = spot.VIB.get(day) ?? h.vib[k] ?? 0;
+      base.UNO = spot.UNO.get(day) ?? h.uno[k] ?? 0;
+      base.CL = oil.get(day) ?? oilHist?.[k] ?? 0;
+      return { day, days: at - k, base };
+    };
+    const n = (p: keyof typeof PERIOD_DAYS) => make(at - PERIOD_DAYS[p]);
+    return { '1d': n('1d'), '1w': n('1w'), '1m': n('1m'), '3m': n('3m'), ytd: make(ytd), '1y': n('1y') };
   }
 
   /** 현물 원자재 시세. 거래가 쉬는 동안에는 마지막 거래 시간의 등락을 보여 준다 */

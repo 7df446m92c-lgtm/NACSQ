@@ -1,14 +1,15 @@
-// 지수 히트맵 (finviz 지도처럼): 산업별로 묶고, 넓이는 시가총액(또는 거래대금), 색은 등락률.
+// 지수 히트맵 (finviz 지도처럼): 산업별로 묶고, 넓이는 시가총액(또는 거래대금), 색은 고른 기간의 등락률.
 // 두 손가락으로 벌리면 확대된다. 칸이 커지면 작은 종목도 티커 → 등락률 순으로 글자가 나타난다.
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { COMPANIES, SECTORS, SECTOR_LIST, TICKER_INDEX, type SectorCode } from '../../engine/data/companies';
-import type { Quote } from '../../engine/engine';
+import type { MapPeriod, Quote } from '../../engine/engine';
 import { useTheme, useUpDown, type UpDown } from '../toss/prefs';
 import { COMMODITIES, commodityQuote, openCommodity } from '../commodity';
 import type { EngineView } from '../useEngine';
 import { big, pp, price, tone } from '../format';
 import { useKept } from '../kept';
 import { PageTop } from './Nav';
+import { PERIODS, capChange, chgFrom, fullOf, usePeriodBases } from './mapPeriod';
 import { MAX_ZOOM, useZoom } from './useZoom';
 
 interface Rect {
@@ -68,9 +69,9 @@ function squarify(items: Item[], r: Rect): (Rect & { key: string })[] {
   return out;
 }
 
-/** 한국식은 오르면 빨강·내리면 파랑, 미국식은 오르면 초록·내리면 빨강. 0 근처는 어두운 남색(밝은 화면은 옅은 회색) */
-export function colorOf(pct: number, light = false, ud: UpDown = 'kr'): string {
-  const k = Math.max(-1, Math.min(1, pct / 3));
+/** 한국식은 오르면 빨강·내리면 파랑, 미국식은 오르면 초록·내리면 빨강. 0 근처는 어두운 남색(밝은 화면은 옅은 회색). full = 색이 가장 진해지는 등락률 */
+export function colorOf(pct: number, light = false, ud: UpDown = 'kr', full = 3): string {
+  const k = Math.max(-1, Math.min(1, pct / full));
   const base = light ? [229, 232, 235] : [44, 44, 53];
   if (Math.abs(k) < 0.02) return `rgb(${base.join(',')})`;
   const a = Math.abs(k);
@@ -83,7 +84,7 @@ export function colorOf(pct: number, light = false, ud: UpDown = 'kr'): string {
 }
 
 /** 칸 위 글자색: 밝은 화면의 옅은 칸에서는 검정, 진한 칸에서는 흰색 */
-export const inkOf = (pct: number, light: boolean) => (light && Math.abs(pct) < 2 ? '#191f28' : '#fff');
+export const inkOf = (pct: number, light: boolean, full = 3) => (light && Math.abs(pct) < (full * 2) / 3 ? '#191f28' : '#fff');
 
 /** 업종 사이 간격과 종목 칸 사이 간격 (px) */
 const SECTOR_GAP = 10;
@@ -105,6 +106,8 @@ export function Heatmap({ eng, open }: { eng: EngineView; open: (t: string) => v
   const light = useTheme()[0] === 'light';
   const ud = useUpDown()[0];
   const [size, setSize] = useKept<'cap' | 'value'>('map.size', 'cap');
+  const [period, setPeriod] = useKept<MapPeriod>('map.period', '1d');
+  const bases = usePeriodBases(eng.request, snap);
   const box = useRef<HTMLDivElement>(null);
   const [dim, setDim] = useState({ w: 900, h: 560 });
   const [hover, setHover] = useState<string | null>(null);
@@ -121,7 +124,14 @@ export function Heatmap({ eng, open }: { eng: EngineView; open: (t: string) => v
 
   const { z, to, onClickCapture } = useZoom('map.zoom', box, dim, SECTOR_GAP / 2);
 
-  const when = snap.session === 'closed' ? '마지막 거래일' : '오늘';
+  const today = snap.session === 'closed' ? '마지막 거래일' : '오늘';
+  // 1일은 다른 화면과 같은 전일 대비 등락률을 그대로 쓴다
+  const pb = period === '1d' ? null : bases?.[period];
+  const chgOf = (q: Quote): number | null => (period === '1d' ? q.chgPct : chgFrom(q.price, pb?.base[q.ticker]));
+  const full = fullOf(pb?.days ?? 1);
+  const label = PERIODS.find((p) => p.k === period)!.label;
+  const when = period === '1d' ? today : period === 'ytd' ? '올해' : label;
+  const since = pb ? ` · ${pb.day.replaceAll('-', '.')} 종가와 비교` : '';
   const val = (q: Quote) => Math.max(1, size === 'cap' ? q.cap : q.value);
   const layout = useMemo(() => {
     const groups = SECTOR_LIST.map((sc) => ({ sc, qs: snap.quotes.filter((q) => sectorOf(q.ticker) === sc) })).filter((g) => g.qs.length);
@@ -163,24 +173,32 @@ export function Heatmap({ eng, open }: { eng: EngineView; open: (t: string) => v
       SECTOR_LIST.map((sc) => {
         const qs = snap.quotes.filter((q) => sectorOf(q.ticker) === sc);
         const cap = qs.reduce((a, q) => a + q.cap, 0);
-        const chg = cap ? qs.reduce((a, q) => a + q.chgPct * q.cap, 0) / cap : 0;
-        const best = [...qs].sort((a, b) => b.chgPct - a.chgPct)[0];
+        const chg = capChange(qs, chgOf);
+        const best = [...qs].sort((a, b) => (chgOf(b) ?? 0) - (chgOf(a) ?? 0))[0];
         return { sc, chg, cap, n: qs.length, best };
       })
         .filter((s) => s.n)
         .sort((a, b) => b.chg - a.chg),
-    [snap.quotes],
+    [snap.quotes, period, pb],
   );
 
   const hq = hover ? snap.quotes[TICKER_INDEX[hover]] : null;
+  const hc = hq && chgOf(hq);
 
   return (
     <div className="hud page">
       <div className="hud-bg" aria-hidden />
-      <PageTop page="map" title="히트맵" sub={`넓이 = ${size === 'cap' ? '시가총액' : '거래대금'} · 색 = ${when} 등락률 (${ud === 'us' ? '초록 상승, 빨강 하락' : '빨강 상승, 파랑 하락'})`} />
+      <PageTop page="map" title="히트맵" sub={`넓이 = ${size === 'cap' ? '시가총액' : `${today} 거래대금`} · 색 = ${when} 등락률 (${ud === 'us' ? '초록 상승, 빨강 하락' : '빨강 상승, 파랑 하락'})${since}`} />
       <div className="map-grid">
         <section className="hud-panel map-panel">
           <div className="map-tools">
+            <div className="hm-seg hm-period" role="group" aria-label="등락률 기간">
+              {PERIODS.map((p) => (
+                <button key={p.k} className={period === p.k ? 'on' : ''} aria-pressed={period === p.k} onClick={() => setPeriod(p.k)}>
+                  {p.label}
+                </button>
+              ))}
+            </div>
             <div className="hm-seg" role="group" aria-label="넓이 기준">
               <button className={size === 'cap' ? 'on' : ''} aria-pressed={size === 'cap'} onClick={() => setSize('cap')}>
                 시가총액
@@ -190,9 +208,9 @@ export function Heatmap({ eng, open }: { eng: EngineView; open: (t: string) => v
               </button>
             </div>
             <div className="hm-scale mono" aria-label={`색 기준: ${when} 등락률`}>
-              <span>-3%</span>
-              <i style={{ background: `linear-gradient(90deg, ${[-3, -2, -1, 0, 1, 2, 3].map((v) => colorOf(v, light, ud)).join(', ')})` }} />
-              <span>+3%</span>
+              <span>-{full}%</span>
+              <i style={{ background: `linear-gradient(90deg, ${[-3, -2, -1, 0, 1, 2, 3].map((v) => colorOf((v / 3) * full, light, ud, full)).join(', ')})` }} />
+              <span>+{full}%</span>
             </div>
           </div>
           <div className="hm-zoom">
@@ -229,6 +247,8 @@ export function Heatmap({ eng, open }: { eng: EngineView; open: (t: string) => v
             {view.flatMap(({ cells }) =>
               cells.map((c) => {
                 const q = snap.quotes[TICKER_INDEX[c.key]];
+                const chg = chgOf(q);
+                const txt = chg === null ? '' : pp(chg, Math.abs(chg) >= 100 ? 0 : 2);
                 // 글자는 칸 폭에 맞춘다. 두 줄이 안 들어가면 티커만, 그것도 안 되면 비운다
                 const fs = Math.min(26, Math.sqrt(c.w * c.h) / 5.2, (c.w - 8) / (c.key.length * 0.72));
                 const two = fs >= 10 && c.h >= fs * 1.1 + 18 && c.w >= 46;
@@ -237,14 +257,14 @@ export function Heatmap({ eng, open }: { eng: EngineView; open: (t: string) => v
                   <button
                     key={c.key}
                     className={`hm-cell ${hover === c.key ? 'hov' : ''}`}
-                    style={{ left: c.x, top: c.y, width: c.w, height: c.h, borderRadius: Math.min(14, Math.min(c.w, c.h) * 0.2), background: colorOf(q.chgPct, light, ud), color: inkOf(q.chgPct, light) }}
+                    style={{ left: c.x, top: c.y, width: c.w, height: c.h, borderRadius: Math.min(14, Math.min(c.w, c.h) * 0.2), background: colorOf(chg ?? 0, light, ud, full), color: inkOf(chg ?? 0, light, full) }}
                     onClick={() => open(c.key)}
                     onMouseEnter={() => setHover(c.key)}
                     onMouseLeave={() => setHover(null)}
-                    aria-label={`${COMPANIES[TICKER_INDEX[c.key]].name} ${pp(q.chgPct)}`}
+                    aria-label={`${COMPANIES[TICKER_INDEX[c.key]].name} ${txt}`}
                   >
                     {(one || two) && <b style={{ fontSize: fs }}>{c.key}</b>}
-                    {two && <span style={{ fontSize: Math.max(11, fs * 0.6) }}>{pp(q.chgPct)}</span>}
+                    {two && <span style={{ fontSize: Math.max(11, fs * 0.6) }}>{txt}</span>}
                   </button>
                 );
               }),
@@ -253,7 +273,7 @@ export function Heatmap({ eng, open }: { eng: EngineView; open: (t: string) => v
               <div className="hm-tip">
                 <b>{COMPANIES[TICKER_INDEX[hq.ticker]].name}</b>
                 <div className="mono">
-                  {price(hq.price)} <span className={tone(hq.chgPct)}>{pp(hq.chgPct)}</span>
+                  {price(hq.price)} {hc !== null && <span className={tone(hc)}>{pp(hc)}</span>}
                 </div>
                 <small className="mono">
                   시총 {big(hq.cap)} · 거래대금 {big(hq.value)}
@@ -266,11 +286,12 @@ export function Heatmap({ eng, open }: { eng: EngineView; open: (t: string) => v
             {COMMODITIES.map((c) => {
               const q = commodityQuote(snap, c.key);
               if (!q) return null;
+              const chg = period === '1d' ? q.chgPct : chgFrom(q.price, pb?.base[c.key]);
               return (
                 <button key={c.key} onClick={() => openCommodity(c.key)}>
                   <span>{c.name}</span>
                   <b className="mono">{price(q.price)}</b>
-                  <em className={`mono ${tone(q.chgPct)}`}>{pp(q.chgPct)}</em>
+                  {chg !== null && <em className={`mono ${tone(chg)}`}>{pp(chg)}</em>}
                 </button>
               );
             })}
@@ -278,7 +299,7 @@ export function Heatmap({ eng, open }: { eng: EngineView; open: (t: string) => v
         </section>
         <aside className="hud-panel">
           <h3>
-            지금 뜨는 산업 <span>시총 가중 등락</span>
+            {period === '1d' ? '지금 뜨는 산업' : `${period === 'ytd' ? when : `${when} 동안`} 뜬 산업`} <span>시총 가중 등락</span>
           </h3>
           <ol className="hm-rank">
             {sectors.map((s, k) => (

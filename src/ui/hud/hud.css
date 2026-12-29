@@ -1389,12 +1389,17 @@ body {
   font-size: 14px;
   font-weight: 600;
 }
+.hm-period button {
+  flex: 1;
+  white-space: nowrap;
+}
 .hm-seg button.on {
   background: var(--tz-thumb);
   color: var(--tz-text);
   box-shadow: var(--tz-thumb-shadow);
 }
 .hm-scale {
+  margin-left: auto;
   display: flex;
   align-items: center;
   gap: 8px;
@@ -1613,6 +1618,18 @@ body {
   font-weight: 600;
 }
 @media (max-width: 600px) {
+  .hm-period {
+    width: 100%;
+  }
+  .hm-period button {
+    padding: 8px 0;
+  }
+  .hm-scale {
+    gap: 5px;
+  }
+  .hm-scale i {
+    width: 48px;
+  }
   .hm-cm button {
     padding: 12px;
   }
