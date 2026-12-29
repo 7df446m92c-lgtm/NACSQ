@@ -1,9 +1,10 @@
-// 위쪽 머리의 메뉴 버튼: 자주 쓰는 탭 줄에서 뺀 화면(카이랄 네트워크 · 기관 공시 · 신규상장 · 매크로 · 리포트)과 설정을 모아 둔다.
+// 위쪽 머리의 메뉴 버튼: 자주 쓰는 탭 줄에서 뺀 화면(ETF · 카이랄 네트워크 · 기관 공시 · 신규상장 · 매크로 · 리포트)과 설정을 모아 둔다.
 import { useEffect, useRef, useState } from 'react';
 import type { Page } from '../hud/Nav';
 import { ICONS } from './icons';
 
 const ITEMS: { k: Page; label: string; sub: string; hash: string }[] = [
+  { k: 'etf', label: 'ETF', sub: '지수, 레버리지, 업종, 테마 상품', hash: '#/etf' },
   { k: 'chiral', label: '카이랄 네트워크', sub: '기업 공급망과 경쟁 관계', hash: '#/chiral' },
   { k: 'inst', label: '기관 공시', sub: '큰손들의 분기별 보유 종목', hash: '#/inst' },
   { k: 'ipo', label: '신규상장', sub: '상장 일정과 공모 정보', hash: '#/ipo' },

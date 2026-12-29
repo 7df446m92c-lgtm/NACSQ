@@ -1,13 +1,14 @@
 // 설정 (#/set): 화면 · 기업 로고 · 알림 · 저장 · 정보. 고른 값은 이 기기에만 저장된다 (toss/prefs.ts).
 import { useId, useState, type ReactNode } from 'react';
 import type { EngineView } from '../useEngine';
-import { COMPANIES, TICKER_INDEX } from '../../engine/data/companies';
+import { COMPANIES } from '../../engine/data/companies';
 import { INDEX_NAME } from '../../engine/data/world';
 import { customLogos } from '../logoStore';
 import { price } from '../format';
 import { desktop } from '../desktop';
 import { CompanyLogo } from '../components/CompanyLogo';
 import { LogoEditor } from '../hud/LogoEditor';
+import { nameOf } from '../quotes';
 import { PageTop } from '../hud/Nav';
 import { SavePanel } from '../hud/SavePanel';
 import {
@@ -165,7 +166,7 @@ export function Settings({ eng, open }: { eng: EngineView; open: (t: string) => 
                 <li key={`${a.ticker}-${a.price}-${a.created}`}>
                   <button className="st-alert-go" onClick={() => open(a.ticker)}>
                     <CompanyLogo ticker={a.ticker} size={32} />
-                    <b>{COMPANIES[TICKER_INDEX[a.ticker]]?.name ?? a.ticker}</b>
+                    <b>{nameOf(a.ticker)}</b>
                     <span className="tnum">
                       {price(a.price)} NUD {a.dir === 'up' ? '이상' : '이하'}
                     </span>

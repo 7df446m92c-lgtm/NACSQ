@@ -2,6 +2,8 @@
 // 둥근 사각 타일 위에 회사 성격을 담은 기호 하나 (토스 앱 종목 아이콘 크기·모양 참고).
 // 사용자가 앱에서 직접 고른 그림(로고 바꾸기)이 있으면 그걸 쓴다. 그 그림은 이 기기 안에만 저장된다 (logoStore.ts).
 import { useEffect, useState } from 'react';
+import { etfOf } from '../../engine/data/etfs';
+import { EtfLogo } from '../etf/EtfLogo';
 import { listingOf } from '../../engine/listings';
 import { customLogo, onLogosChanged } from '../logoStore';
 
@@ -72,6 +74,8 @@ export function CompanyLogo({ ticker, size = 44, className }: { ticker: string; 
     return onLogosChanged(() => setImg(customLogo(ticker)));
   }, [ticker]);
   if (img) return <img className={`co-logo co-img ${className ?? ''}`} src={img} width={size} height={size} alt={ticker} />;
+  const etf = etfOf(ticker);
+  if (etf) return <EtfLogo e={etf} size={size} className={className} />;
   const d = LOGOS[ticker];
   // 신규 상장사 로고는 상장 자료(listings/)에 함께 적는다
   const own = d ? undefined : listingOf(ticker)?.logo;

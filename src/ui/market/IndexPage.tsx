@@ -3,6 +3,7 @@ import type { BoardKey, FutRange } from '../../engine/engine';
 import type { EngineView } from '../useEngine';
 import { tone } from '../format';
 import { useKept } from '../kept';
+import { EtfLinks } from '../etf/EtfInfo';
 import { LineChart } from './LineChart';
 import { boardQuotes, diffText, isYield, moveOf, moveText, useBoardChart, valueText, type BoardQuote } from './board';
 import './market.css';
@@ -77,6 +78,7 @@ export function IndexPage({ eng, id, back }: { eng: EngineView; id: BoardKey; ba
             {q.key === 'NQ' && snap.fut && ` · ${snap.fut.contract}`}
             {base && c?.baseDay ? ` · 기준 ${c.baseDay.replaceAll('-', '.')} ${valueText(q, base)}` : ''}
           </p>
+          <EtfLinks eng={eng} id={q.key} />
         </section>
         <section className="ixp-list" aria-label="지수 · 선물 · 금리 · 원자재">
           <h2>지수 · 선물 · 금리 · 원자재</h2>

@@ -92,7 +92,7 @@ function prevTradingDay(d: YMD): YMD {
 const pct = (a: number, b: number) => (b ? (a / b - 1) * 100 : 0);
 const pp = (v: number) => `${v >= 0 ? '+' : ''}${v.toFixed(2)}%`;
 
-function realizedVol(closes: number[]): number {
+export function realizedVol(closes: number[]): number {
   const r: number[] = [];
   for (let k = 1; k < closes.length; k++) r.push(Math.log(closes[k] / closes[k - 1]));
   if (r.length < 2) return 0.15;

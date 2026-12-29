@@ -1,0 +1,306 @@
+/* ETF 목록과 종목 화면의 ETF 탭. 색은 tone.css의 --tz-* 변수만 쓴다 */
+.etf {
+  max-width: 1200px;
+  margin: 0 auto;
+  padding: 0 24px 80px;
+}
+.etf :is(ul, p),
+.ixe :is(ul, h2),
+.ei-hold,
+.ei-note,
+.ei-about,
+.ei-warn p {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.etf :is(i, em),
+.ixe em,
+.ei-hold :is(i, em) {
+  font-style: normal;
+}
+.etf-bar {
+  padding-inline: 4px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px 16px;
+}
+.etf-bar .rank-tabs {
+  min-width: 0;
+}
+:root[data-theme] .etf-sort {
+  flex: none;
+  padding: 10px 12px;
+  border: 0;
+  border-radius: 12px;
+  background: var(--tz-fill);
+  color: var(--tz-text-2);
+  font: 600 15px var(--sans);
+  cursor: pointer;
+}
+.etf .etf-help {
+  margin-top: 14px;
+  font-size: 15px;
+  line-height: 1.6;
+  color: var(--tz-sub);
+  word-break: keep-all;
+}
+.etf-cols,
+:root[data-theme] .etf-list button {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 120px 92px 100px 100px 76px;
+  align-items: center;
+  gap: 16px;
+  text-align: right;
+}
+.etf-cols {
+  margin-top: 18px;
+  padding: 8px 4px;
+  font-size: 14px;
+  color: var(--tz-faint);
+}
+.etf-cols span:first-child {
+  text-align: left;
+}
+:root[data-theme] .etf-list button {
+  width: calc(100% + 16px);
+  margin: 0 -8px;
+  padding: 12px;
+  border: 0;
+  border-radius: 14px;
+  background: none;
+  color: var(--tz-text);
+  font: 500 16px var(--sans);
+  letter-spacing: -0.01em;
+  cursor: pointer;
+}
+:root[data-theme] .etf-list button:hover {
+  background: var(--tz-hover);
+}
+.etf-name {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  min-width: 0;
+  text-align: left;
+}
+.etf-name > span {
+  min-width: 0;
+  display: grid;
+  gap: 2px;
+}
+.etf-name b {
+  font-size: 17px;
+  font-weight: 600;
+  word-break: keep-all;
+}
+.etf-name i {
+  font-size: 14px;
+  color: var(--tz-sub);
+  word-break: keep-all;
+}
+.etf-px {
+  display: grid;
+  gap: 2px;
+}
+.etf-px b {
+  font-size: 17px;
+  font-weight: 600;
+}
+.etf-px em {
+  font-size: 15px;
+  font-weight: 600;
+}
+.etf-soon {
+  margin-top: 28px;
+  padding: 18px 20px;
+  border-radius: 16px;
+  background: var(--tz-fill-2);
+}
+:root[data-theme='light'] .etf-soon {
+  background: var(--tz-fill);
+}
+.etf-soon b {
+  font-size: 16px;
+}
+.etf-soon p {
+  margin-top: 4px;
+  font-size: 15px;
+  line-height: 1.55;
+  color: var(--tz-sub);
+  word-break: keep-all;
+}
+
+/* 종목 화면 안 */
+.ei-first > .ts-card:first-child {
+  margin-top: 0;
+  border-top: 0;
+}
+.ei-note {
+  margin: 4px 0 8px;
+  font-size: 14px;
+  line-height: 1.6;
+  color: var(--t-sub);
+  word-break: keep-all;
+}
+.ei-about {
+  margin-top: 6px;
+  font-size: 16px;
+  line-height: 1.65;
+  color: var(--t-text2);
+  word-break: keep-all;
+}
+.ei-warn {
+  margin-top: 16px;
+  padding: 16px 18px;
+  border-radius: 14px;
+  background: var(--t-fill);
+  word-break: keep-all;
+}
+.ei-warn b {
+  font-size: 15px;
+}
+.ei-warn p {
+  margin-top: 4px;
+  font-size: 15px;
+  line-height: 1.6;
+  color: var(--t-sub);
+}
+.toss .ei-hold button {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  width: calc(100% + 20px);
+  margin: 0 -10px;
+  padding: 10px;
+  border-radius: 12px;
+  text-align: left;
+}
+.toss .ei-hold button:hover {
+  background: var(--t-fill);
+}
+.ei-name {
+  flex: 1;
+  min-width: 0;
+  display: grid;
+  gap: 6px;
+}
+.ei-name b {
+  font-size: 16px;
+  font-weight: 600;
+  word-break: keep-all;
+}
+.ei-bar {
+  height: 6px;
+  border-radius: 3px;
+  overflow: hidden;
+  background: var(--t-fill);
+}
+.ei-bar i {
+  display: block;
+  height: 100%;
+  border-radius: 3px;
+  background: var(--tz-blue);
+}
+.ei-w {
+  flex: none;
+  width: 72px;
+  display: grid;
+  text-align: right;
+}
+.ei-w b {
+  font-size: 16px;
+  font-weight: 600;
+}
+.ei-w em {
+  font-size: 14px;
+}
+.toss .ei-more {
+  width: 100%;
+  margin-top: 8px;
+  padding: 13px;
+  border-radius: 12px;
+  background: var(--t-fill);
+  color: var(--t-text2);
+  font-weight: 600;
+}
+.ei-kv dd {
+  text-align: right;
+  word-break: keep-all;
+}
+
+/* 지수·선물 화면 */
+.ixe {
+  margin-top: 32px;
+}
+.mk .ixe h2 {
+  font-size: 18px;
+  font-weight: 700;
+}
+.ixe ul {
+  margin-top: 8px;
+}
+:root[data-theme] .mk .ixe a {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin: 0 -10px;
+  padding: 10px;
+  border-radius: 12px;
+  font-size: 16px;
+}
+.ixe a:hover {
+  background: var(--tz-hover);
+}
+.ixe b {
+  flex: 1;
+  min-width: 0;
+  font-weight: 600;
+  word-break: keep-all;
+}
+.ixe span {
+  flex: none;
+  text-align: right;
+}
+.ixe em {
+  margin-left: 6px;
+  font-weight: 600;
+}
+
+@media (max-width: 860px) {
+  .etf {
+    padding: 0 20px 60px;
+  }
+  .etf-bar {
+    flex-direction: column;
+    align-items: stretch;
+  }
+  .etf-bar .rank-tabs {
+    margin-inline: -20px;
+    padding-inline: 20px;
+    overflow-x: auto;
+    scrollbar-width: none;
+  }
+  .etf-bar .rank-tabs button {
+    flex: none;
+  }
+  :root[data-theme] .etf-sort {
+    align-self: flex-end;
+    font-size: 16px;
+  }
+  .etf-cols,
+  .etf-more {
+    display: none;
+  }
+  :root[data-theme] .etf-list button {
+    grid-template-columns: minmax(0, 1fr) auto;
+    gap: 12px;
+  }
+  .etf-name {
+    gap: 12px;
+  }
+  .etf-name b {
+    font-size: 16px;
+  }
+}
