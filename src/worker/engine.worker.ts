@@ -90,6 +90,8 @@ async function handle(body: Request): Promise<Response> {
       return { kind: 'book', book: e.book(body.ticker, t), price: e.priceOf(TICKER_INDEX[body.ticker], t) };
     case 'options':
       return { kind: 'options', board: e.optionBoard(body.ticker, t) };
+    case 'periods':
+      return { kind: 'periods', board: e.periodBases(t) };
     case 'investors':
       return { kind: 'investors', board: e.investors(t) };
     case 'costs':

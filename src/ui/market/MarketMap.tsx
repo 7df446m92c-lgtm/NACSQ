@@ -6,6 +6,7 @@ import { pp, tone } from '../format';
 import { useKept } from '../kept';
 import { useTheme, useUpDown } from '../toss/prefs';
 import { colorOf, inkOf } from '../hud/Heatmap';
+import { capChange } from '../hud/mapPeriod';
 import { rowsOf } from './rows';
 
 const WIDE = '(min-width: 900px)';
@@ -30,7 +31,7 @@ export function MarketMap({ quotes, open }: { quotes: Quote[]; open: (t: string)
   const sectors = SECTOR_LIST.map((sc) => {
     const qs = quotes.filter((q) => sectorOf(q) === sc);
     const cap = qs.reduce((a, q) => a + q.cap, 0);
-    return { sc, cap, chg: cap ? qs.reduce((a, q) => a + q.chgPct * q.cap, 0) / cap : 0 };
+    return { sc, cap, chg: capChange(qs, (q) => q.chgPct) };
   })
     .filter((s) => s.cap)
     .sort((a, b) => b.cap - a.cap);
