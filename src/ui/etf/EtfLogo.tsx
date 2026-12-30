@@ -1,10 +1,8 @@
 // ETF 아이콘 (토스증권 ETF 아이콘 구성 참고): 운용사 색 타일에 흰 기호 하나.
+//  - 레버리지·인버스는 배수만 크게 쓴다: 3x, 인버스, 인버스 3x
 //  - 지수를 담으면 지수 이름, 분배금을 주면 돈주머니, 업종·테마·원자재는 그것을 나타내는 그림
-//  - 단일 종목 상품은 그 회사 로고
-//  - 레버리지·인버스는 오른쪽 아래에 배수 배지
 import type { ReactNode } from 'react';
 import type { EtfDef } from '../../engine/data/etfs';
-import { CompanyLogo } from '../components/CompanyLogo';
 
 /** 운용사 색 */
 const BG: Record<string, string> = {
@@ -13,6 +11,9 @@ const BG: Record<string, string> = {
   '테마 웍스': '#173f8a',
   '하이포트 자산운용': '#1c7a66',
 };
+/** 레버리지·인버스는 글자가 같아서 기초자산마다 색을 달리한다 */
+const LEV_BG: Record<string, string> = { TEC3: '#f79a22', STK2: '#ee1622', CYD2: '#262a57', VIB2: '#6a3fc4', UNO2: '#0d8fc7' };
+const LEV_INDEX = '#005766';
 
 const FONT = "'Pretendard', 'Inter', system-ui, sans-serif";
 const two = (a: string, b: string) => (
@@ -25,12 +26,22 @@ const two = (a: string, b: string) => (
     </text>
   </g>
 );
-/** 배지가 붙는 지수 상품: 배지에 가리지 않게 한 줄만 쓴다 */
-const NACSQ = (
-  <text x="32" y="34" fontSize="15" letterSpacing="-0.6" fill="#fff" fontFamily={FONT} fontWeight="700" textAnchor="middle">
-    NACSQ
-  </text>
-);
+const lever = (lev: number) => {
+  const x = `${Math.abs(lev)}x`;
+  const t = (text: string, y: number, size: number) => (
+    <text x="32" y={y} fontSize={size} fontWeight="600" letterSpacing="-0.4" textAnchor="middle" fill="#fff" fontFamily={FONT}>
+      {text}
+    </text>
+  );
+  if (lev > 0) return t(x, 40, 23);
+  if (lev === -1) return t('인버스', 38, 17);
+  return (
+    <>
+      {t('인버스', 29, 17)}
+      {t(x, 47, 17)}
+    </>
+  );
+};
 /** 선으로 그리는 그림 */
 const line = (d: string, w = 4) => <path d={d} fill="none" stroke="#fff" strokeWidth={w} strokeLinecap="round" strokeLinejoin="round" />;
 const fill = (d: string) => <path d={d} fill="#fff" fillRule="evenodd" />;
@@ -54,11 +65,6 @@ const crystal = fill('M32 10 46 25 32 54 18 25zM32 17 25 26h14z');
 const ART: Record<string, (bg: string) => ReactNode> = {
   NACQ: () => two('NACSQ', '종합'),
   NEQL: () => two('동일', '가중'),
-  NAC2: () => NACSQ,
-  NAC3: () => NACSQ,
-  NACS: () => NACSQ,
-  NACD: () => NACSQ,
-  TEC3: () => chip,
   XTEC: () => chip,
   // 로켓
   XSPC: () => fill('M32 9c8 6 11 14 11 22l6 8v9l-9-5H24l-9 5v-9l6-8c0-8 3-16 11-22zM32 23a5 5 0 1 0 0 10 5 5 0 0 0 0-10zM27 46h10l-5 10z'),
@@ -88,34 +94,20 @@ const ART: Record<string, (bg: string) => ReactNode> = {
   NACY: bag,
   NT10: () => two('국채', '10년'),
   VIBE: () => crystal,
-  VIB2: () => crystal,
   // 떠 있는 결정 조각
   UNOB: () => fill('M30 9 42 22 30 40 18 22zM46 31l7 8-7 11-7-11zM19 39l6 6-6 9-6-9z'),
-  UNO2: () => fill('M30 9 42 22 30 40 18 22zM46 31l7 8-7 11-7-11zM19 39l6 6-6 9-6-9z'),
   // 기름방울
   OILN: () => fill('M32 9c9 12 15 19 15 28a15 15 0 0 1-30 0c0-9 6-16 15-28zM24 37c0 5 3 8 8 9v-4c-2-1-4-2-4-5z'),
   NVXY: () => line('M10 35h9l6-17 9 30 8-24 4 11h8', 4.6),
 };
 
 export function EtfLogo({ e, size, className }: { e: EtfDef; size: number; className?: string }) {
-  const bg = BG[e.issuer] ?? '#3a3f4b';
-  const own = e.track.t === 'stock' ? e.track.ticker : null;
+  const lev = e.lev !== 1;
+  const bg = lev ? (LEV_BG[e.ticker] ?? LEV_INDEX) : (BG[e.issuer] ?? '#3a3f4b');
   return (
-    <span className={`etf-logo ${className ?? ''}`} style={{ width: size, height: size }} role="img" aria-label={e.ticker}>
-      {own ? (
-        <CompanyLogo ticker={own} size={size} />
-      ) : (
-        <svg className="co-logo" width={size} height={size} viewBox="0 0 64 64" aria-hidden>
-          <rect x="0.5" y="0.5" width="63" height="63" rx="16" fill={bg} stroke="rgba(128,128,140,0.22)" />
-          {ART[e.ticker]?.(bg) ?? two(e.ticker.slice(0, 2), e.ticker.slice(2))}
-        </svg>
-      )}
-      {e.lev !== 1 && (
-        <b className={e.lev < 0 ? 'inv' : ''} style={{ fontSize: Math.max(9, size * 0.25) }}>
-          {e.lev < 0 ? '−' : ''}
-          {Math.abs(e.lev)}X
-        </b>
-      )}
-    </span>
+    <svg className={`co-logo ${className ?? ''}`} width={size} height={size} viewBox="0 0 64 64" role="img" aria-label={e.ticker}>
+      <rect x="0.5" y="0.5" width="63" height="63" rx="16" fill={bg} stroke="rgba(128,128,140,0.22)" />
+      {lev ? lever(e.lev) : (ART[e.ticker]?.(bg) ?? two(e.ticker.slice(0, 2), e.ticker.slice(2)))}
+    </svg>
   );
 }

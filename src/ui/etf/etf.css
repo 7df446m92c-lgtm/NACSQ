@@ -40,6 +40,7 @@
   cursor: pointer;
 }
 .etf .etf-help {
+  padding-inline: 4px;
   margin-top: 14px;
   font-size: 15px;
   line-height: 1.6;
@@ -130,33 +131,6 @@
   line-height: 1.55;
   color: var(--tz-sub);
   word-break: keep-all;
-}
-
-.etf-logo {
-  position: relative;
-  display: inline-block;
-  flex: none;
-  vertical-align: middle;
-}
-.etf-logo > .co-logo {
-  display: block;
-}
-/* 레버리지·인버스 배수 배지 */
-.etf-logo > b {
-  position: absolute;
-  right: -4px;
-  bottom: -3px;
-  padding: 0 4px;
-  border-radius: 5px;
-  box-shadow: 0 0 0 1.5px var(--tz-bg);
-  background: #ffc83d;
-  color: #1b1d24;
-  font: 800 11px/1.45 var(--sans);
-  letter-spacing: -0.03em;
-}
-.etf-logo > b.inv {
-  background: #4b8dff;
-  color: #ffffff;
 }
 
 /* 종목 화면 안 */
