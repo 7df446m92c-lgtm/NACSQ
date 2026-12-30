@@ -4,12 +4,14 @@
 //  - 종목 묶음은 지수와 같은 날(3·6·9·12월 셋째 금요일 마감 뒤) 비중을 다시 맞추고, 그 사이에는 주식 수를 그대로 둔다.
 //    새로 상장한 회사는 석 달(63거래일)이 지난 뒤 첫 정기 변경부터 담을 수 있다.
 //  - 가격은 분배금을 뺀 값이다. 국채 이자와 커버드콜 옵션 수익은 분배율로만 보여 준다.
-//  - 보여 주기만 한다. ETF 거래가 종목이나 지수를 움직이지 않고, 시장 상태에도 저장하지 않는다.
+//  - 2026-12-31 종가를 기준가로 삼아 2027-01-04 정규장부터 거래한다(etfPlan.ts). 그전에는 기준가와 담을 종목만 보여 준다.
+//  - 시장 상태에 저장하지 않는다. 배수 ETF가 마감 전에 종목을 밀어 내는 몫은 etfNews.ts가 따로 계산한다.
 import { nvxAt, realizedVol } from './brief';
 import { parseYmd } from './calendar';
 import { ALL_COMPANIES, ALL_INDEX, floatRatios, sharesOf } from './data/companies';
 import { EARN_STYLE } from './data/earningsStyle';
 import { ETFS, ETF_INDEX, type EtfDef } from './data/etfs';
+import { ETF_BASE_DAY, ETF_LAUNCH, etfDays, etfShare, etfSize, usualValue } from './etfPlan';
 import { FUT_KEYS, type FutKey } from './futures';
 import type { HistoryData } from './history';
 import { cappedWeights } from './indexCalc';
@@ -22,6 +24,8 @@ const RATE = 0.04;
 /** 새로 상장한 회사를 담기까지 기다리는 거래일 */
 const SEASON = 63;
 const YEAR = 252;
+/** 첫날은 데이마켓·프리마켓 몫까지 정규장에 몰린다. 하루를 더하면 일봉의 거래대금과 비슷해진다 */
+const DEBUT = 1.2;
 
 export interface EtfQuote {
   ticker: string;
@@ -35,8 +39,10 @@ export interface EtfQuote {
   value: number;
   /** 순자산 (NUD) */
   aum: number;
-  /** 1년(250거래일) 전 종가 */
-  yearAgo: number;
+  /** 거래를 시작했나. 아니면 가격은 출시 기준가다 */
+  listed: boolean;
+  /** 출시 기준가 */
+  offer: number;
   halted: boolean;
 }
 
@@ -55,7 +61,7 @@ export interface EtfReturn {
 export interface EtfView {
   ticker: string;
   holdings: EtfHolding[];
-  /** 지난 정기 변경일과 다음 정기 변경일 */
+  /** 비중을 마지막으로 맞춘 날(출시 전이면 null)과 다음 정기 변경일 */
   rebalanced: string | null;
   next: string | null;
   returns: EtfReturn[];
@@ -83,6 +89,7 @@ export interface EtfFeed {
 }
 
 export interface EtfLive {
+  now: number;
   /** 지금 거래일 */
   day: string | null;
   /** 오늘 시장 전체 거래대금 */
@@ -106,7 +113,7 @@ interface Basket {
 
 interface Series {
   def: EtfDef;
-  /** 상장일의 번호 */
+  /** 기준가를 잰 날의 번호. 아직이면 -1 */
   first: number;
   o: number[];
   h: number[];
@@ -117,8 +124,6 @@ interface Series {
   flow: number;
   /** 정기 변경 기록. 뒤가 최신이고, 과거 차트를 만든 뒤에는 최근 몇 개만 남긴다 */
   baskets: Basket[];
-  /** 가격을 1에서 시작했으므로 곱해서 맞추는 값 */
-  scale: number;
 }
 
 export function isRebalanceDay(day: string): boolean {
@@ -177,14 +182,12 @@ export class EtfDesk {
     this.index = { o: Array.from(h.index.open), h: Array.from(h.index.high), l: Array.from(h.index.low), c: Array.from(h.index.close) };
     this.market = Array.from(h.index.volume);
     this.nvx = this.index.c.map((_, k) => nvxAt(this.index.c, k));
-    const recent = this.market.slice(-SEASON);
-    this.usual = recent.reduce((a, b) => a + b, 0) / recent.length;
+    this.usual = usualValue(this.market);
     const fr = floatRatios();
     this.shares = ALL_COMPANIES.map((c, i) => sharesOf(c) * fr[i]);
-    this.series = ETFS.map((def) => ({ def, first: Math.max(1, h.days.findIndex((d) => d >= def.since)), o: [], h: [], l: [], c: [], base: [], flow: 0, baskets: [], scale: 1 }));
+    this.series = ETFS.map((def) => ({ def, first: h.days.indexOf(ETF_BASE_DAY), o: [], h: [], l: [], c: [], base: [], flow: 0, baskets: [] }));
     for (const s of this.series) {
-      for (let d = s.first; d < this.hist; d++) this.step(s, d);
-      s.scale = s.def.price / s.c[s.c.length - 1];
+      if (s.first >= 0) for (let d = s.first; d < this.hist; d++) this.step(s, d);
       s.baskets = s.baskets.slice(-3);
     }
   }
@@ -208,7 +211,10 @@ export class EtfDesk {
       }
       this.market.push(v);
       for (const s of this.series) {
+        if (b.day === ETF_BASE_DAY) s.first = d;
+        if (s.first < 0) continue;
         this.step(s, d);
+        if (d === s.first) continue;
         const r = s.c[s.c.length - 1] / s.c[s.c.length - 2] - 1;
         const n = Rng.of(feed.seed, strKey('etf-flow'), strKey(s.def.ticker), strKey(b.day)).normal();
         // 테마는 오른 뒤에 돈이 몰리고, 레버리지·인버스는 내린 뒤에 산다
@@ -329,10 +335,11 @@ export class EtfDesk {
   /** d일을 이어 붙인다 */
   private step(s: Series, d: number): void {
     if (d === s.first) {
-      s.o.push(1);
-      s.h.push(1);
-      s.l.push(1);
-      s.c.push(1);
+      const p = s.def.price;
+      s.o.push(p);
+      s.h.push(p);
+      s.l.push(p);
+      s.c.push(p);
       s.base.push(1);
       s.baskets.push({ d, units: this.choose(s, d) });
       return;
@@ -375,18 +382,11 @@ export class EtfDesk {
 
   // ── 거래대금·순자산 ──
   private aum(s: Series, price: number): number {
-    return s.def.aumT * 1e12 * (price / s.def.price) * Math.exp(s.flow);
+    return s.def.aumT * 1e12 * etfSize(Math.max(0, s.c.length - 1)) * (price / s.def.price) * Math.exp(s.flow);
   }
 
-  /** 시장 거래대금 가운데 이 ETF의 몫 */
   private share(s: Series, day: string): number {
-    const rng = Rng.of(this.feed.seed, strKey('etf-vol'), strKey(s.def.ticker), strKey(day));
-    return ((s.def.aumT * 1e12 * s.def.turn) / this.usual) * Math.exp(0.22 * rng.normal());
-  }
-
-  /** 옛날에는 ETF가 덜 거래됐다 */
-  private early(d: number): number {
-    return Math.exp((-0.11 * Math.max(0, this.hist - 1 - d)) / YEAR);
+    return etfShare(this.feed.seed, s.def, day, this.usual);
   }
 
   // ── 밖에서 쓰는 것 ──
@@ -397,11 +397,12 @@ export class EtfDesk {
   /** 끝난 거래일의 일봉 (날짜 순) */
   daily(ticker: string): DailyBar[] {
     const s = this.get(ticker);
-    return s.c.map((c, k) => {
+    // 첫 자리는 기준가를 잰 날이라 뺀다
+    return s.c.slice(1).map((c, j) => {
+      const k = j + 1;
       const d = s.first + k;
-      const close = round2(c * s.scale);
-      const v = (this.market[d] * this.share(s, this.days[d]) * this.early(d)) / close;
-      return { day: this.days[d], t: 0, o: round2(s.o[k] * s.scale), h: round2(s.h[k] * s.scale), l: round2(s.l[k] * s.scale), c: close, v: Math.round(v) };
+      const close = round2(c);
+      return { day: this.days[d], t: 0, o: round2(s.o[k]), h: round2(s.h[k]), l: round2(s.l[k]), c: close, v: Math.round((this.market[d] * this.share(s, this.days[d])) / close) };
     });
   }
 
@@ -410,7 +411,7 @@ export class EtfDesk {
     const s = this.get(ticker);
     let d = this.days.length - 1;
     while (d > s.first && this.days[d] >= day) d--;
-    return round2(s.c[d - s.first] * this.grow(s, this.move(s, d, this.close(d), at, day)) * s.scale);
+    return round2(s.c[d - s.first] * this.grow(s, this.move(s, d, this.close(d), at, day)));
   }
 
   /**
@@ -424,9 +425,10 @@ export class EtfDesk {
     const maps = new Map(own.map((i) => [i, new Map(src.stock(i).map((b) => [b.t, b]))]));
     const out: Bar[] = [];
     let last = before && { day: src.dayOf(before.t), c: before.c };
+    if (s.first < 0) return out;
     for (const b of src.index) {
       const day = src.dayOf(b.t);
-      if (!day) continue;
+      if (!day || b.t < ETF_LAUNCH) continue;
       const side = src.side(b, day);
       const at = (f: 'o' | 'h' | 'l' | 'c'): Slice => ({ index: b[f], px: (i) => maps.get(i)?.get(b.t)?.[f] ?? 0, ...side });
       const c = this.priceAt(ticker, day, at('c'));
@@ -443,7 +445,7 @@ export class EtfDesk {
           y = Math.min(y, near + k * (v - near));
         }
       } else o = last?.day === day ? last.c : c;
-      out.push({ t: b.t, o, h: round2(Math.max(o, c, x)), l: round2(Math.min(o, c, y)), c, v: Math.round((src.value(b.t) * this.share(s, day)) / c) });
+      out.push({ t: b.t, o, h: round2(Math.max(o, c, x)), l: round2(Math.min(o, c, y)), c, v: Math.round((src.value(b.t) * this.share(s, day) * (etfDays(day) === 1 ? DEBUT : 1)) / c) });
       last = { day, c };
     }
     return out;
@@ -453,25 +455,33 @@ export class EtfDesk {
   quote(ticker: string, live: EtfLive, today: Bar[]): EtfQuote {
     const s = this.get(ticker);
     const k = s.c.length - 1;
-    const at = (n: number) => round2(s.c[Math.max(0, n)] * s.scale);
+    const e = s.def;
+    if (k < 1 && !today.length) {
+      // 출시 전: 기준가만 있다
+      const p = e.price;
+      return { ticker, price: p, prev: p, chgPct: 0, open: p, high: p, low: p, volume: 0, value: 0, aum: this.aum(s, p), listed: live.now >= ETF_LAUNCH, offer: p, halted: false };
+    }
+    const at = (n: number) => round2(s.c[Math.max(0, n)]);
     // 거래일이 끝났고 다음 거래일이 아직이면 마지막 거래일의 등락을 그대로 보여 준다
     const done = !live.day || live.day <= this.lastDay;
     const price = done ? at(k) : (today[today.length - 1]?.c ?? at(k));
     const prev = done ? at(k - 1) : at(k);
-    const value = (done ? this.market[this.market.length - 1] : live.value) * this.share(s, done ? this.lastDay : live.day!);
-    const tr = s.def.track;
+    // 첫날은 정규장에서만 거래하므로 시장 전체가 아니라 봉을 더한다
+    const value = !done && etfDays(live.day!) === 1 ? today.reduce((a, b) => a + b.v * b.c, 0) : (done ? this.market[this.market.length - 1] : live.value) * this.share(s, done ? this.lastDay : live.day!);
+    const tr = e.track;
     return {
       ticker,
       price,
       prev,
       chgPct: (price / prev - 1) * 100,
-      open: done ? round2(s.o[k] * s.scale) : (today[0]?.o ?? price),
-      high: done ? round2(s.h[k] * s.scale) : today.reduce((a, b) => Math.max(a, b.h), price),
-      low: done ? round2(s.l[k] * s.scale) : today.reduce((a, b) => Math.min(a, b.l), price),
+      open: done ? round2(s.o[k]) : (today[0]?.o ?? price),
+      high: done ? round2(s.h[k]) : today.reduce((a, b) => Math.max(a, b.h), price),
+      low: done ? round2(s.l[k]) : today.reduce((a, b) => Math.min(a, b.l), price),
       volume: Math.round(value / price),
       value,
       aum: this.aum(s, price),
-      yearAgo: at((done ? k : k + 1) - 250),
+      listed: true,
+      offer: e.price,
       halted: !done && tr.t === 'stock' && live.halted(ALL_INDEX[tr.ticker]),
     };
   }
@@ -482,7 +492,8 @@ export class EtfDesk {
     const e = s.def;
     const d = this.days.length - 1;
     const now = this.close(d);
-    const b = this.basketAt(s, d);
+    // 출시 전에는 지금 고른다면 담을 종목을 보여 준다
+    const b = this.basketAt(s, d) ?? (e.track.t === 'basket' ? { d: -1, units: this.choose(s, d) } : undefined);
     let holdings: EtfHolding[] = [];
     if (e.track.t === 'basket' && b) {
       const all = b.units.map(([i, u]) => ({ ticker: ALL_COMPANIES[i].ticker, weight: u * now.px(i) }));
@@ -493,14 +504,14 @@ export class EtfDesk {
     // 오늘 등락까지 넣어 목록과 차트의 수익률과 맞춘다
     const c = [...s.c];
     const base = [...s.base];
-    if (live.prev === round2(c[c.length - 1] * s.scale)) {
+    if (live.listed && c.length && live.prev === round2(c[c.length - 1])) {
       base.push(base[base.length - 1] * (1 + (live.price / live.prev / (1 - this.cost(e)) - 1) / e.lev));
-      c.push(live.price / s.scale);
+      c.push(live.price);
     }
     const n = c.length;
     const spans: [EtfReturn['key'], number][] = [['1w', 5], ['1m', 21], ['3m', 63], ['1y', 250], ['5y', 1258], ['all', n - 1]];
-    const returns = spans.filter(([k, m]) => k === 'all' || n > m).map(([key, m]) => ({ key, etf: c[n - 1] / c[n - 1 - m] - 1, base: base[n - 1] / base[n - 1 - m] - 1 }));
-    return { ticker, holdings, rebalanced: b && e.track.t === 'basket' ? this.days[b.d] : null, next: e.track.t === 'basket' ? nextRebalance(this.lastDay) : null, returns, yield: this.yieldOf(s, holdings) };
+    const returns = spans.filter(([k, m]) => (k === 'all' ? n > 1 : n > m)).map(([key, m]) => ({ key, etf: c[n - 1] / c[n - 1 - m] - 1, base: base[n - 1] / base[n - 1 - m] - 1 }));
+    return { ticker, holdings, rebalanced: b && b.d >= 0 ? this.days[b.d] : null, next: e.track.t === 'basket' ? nextRebalance(this.lastDay) : null, returns, yield: this.yieldOf(s, holdings) };
   }
 
   private yieldOf(s: Series, holdings: EtfHolding[]): number {

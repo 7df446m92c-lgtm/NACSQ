@@ -55,13 +55,14 @@ import type { Bar, DailyBar, MarketState, NewsItem, Post } from './types';
 import { nvxAt, buildBrief, pubDayOf, publishTime, type Brief } from './brief';
 import { costBoard, type CostBoard } from './costBasis';
 import { EtfDesk, type EtfBars, type EtfFeed, type EtfQuote, type EtfView } from './etf';
-import { ETFS, ETF_INDEX } from './data/etfs';
+import { ETFS, ETF_INDEX, etfOf } from './data/etfs';
 import { INVESTOR_STEP, investorNet, type InvestorBoard } from './investors';
 import { pendingLabel } from './president';
 import { buildMacro, type MacroView } from './macro';
 import { isMajorNews, newsMagnitude } from './newsLevel';
 import { FUT_DEFS, FUT_KEYS, frontContract, futuresHistory, initFutures, isYield, opexToday, type FutKey } from './futures';
 
+import { ETF_LAUNCH, usualValue } from './etfPlan';
 import { ipoStale, ipoViews, syncListings, type IpoView } from './ipo';
 import { ipoTimes } from './listings/schedule';
 import { RECORD_FROM, joinCloses, type PastCloses } from './records';
@@ -567,6 +568,7 @@ export class Engine {
         tenYearReturn: this.tenYearReturn,
         past: this.pastCloses,
         filings: () => this.closeAt(),
+        usual: () => (this.usual ??= usualValue(this.history.index.volume)),
       });
       this.onBarStart(res);
       if (b < nowBar) this.finishBar(res);
@@ -1328,6 +1330,7 @@ export class Engine {
   }
 
   // ── ETF ──
+  private usual: number | null = null;
   private etfDesk: EtfDesk | null = null;
   /** 이 거래일의 끝난 5분봉 (ETFS 순서). 새로 끝난 봉만 이어 붙인다 */
   private etfToday: { day: string; until: number; bars: Bar[][] } | null = null;
@@ -1402,7 +1405,7 @@ export class Engine {
       today.until = last + BAR_MS;
     }
     const cur = day && k >= 0 && this.current!.start >= (today?.until ?? 0) ? this.etfBars(0, now, k) : null;
-    const live = { day, value: quotes.reduce((a, q) => a + q.value, 0), halted: (i: number) => quotes[i]?.halted ?? false };
+    const live = { now, day, value: quotes.reduce((a, q) => a + q.value, 0), halted: (i: number) => quotes[i]?.halted ?? false };
     return ETFS.map((e, i) => {
       const done = day && today ? today.bars[i] : [];
       return desk.quote(e.ticker, live, cur ? [...done, ...desk.intraday(e.ticker, cur, done.at(-1))] : done);
@@ -1453,7 +1456,7 @@ export class Engine {
     const daily = this.dailyBars(ticker, now);
     const cur = sessionAt(now);
     if (cur.session !== 'closed' && daily.length && daily[daily.length - 1].time === dayTime(cur.tradingDay!)) daily.pop();
-    return costBoard(ticker, daily, etf ? etf.aum / etf.price : this.ctx.shares[i], this.state.ipo?.[ticker]?.offer);
+    return costBoard(ticker, daily, etf ? etf.aum / etf.price : this.ctx.shares[i], etf?.offer ?? this.state.ipo?.[ticker]?.offer);
   }
 
   private snapshotIndexLevel(now: number): number {
@@ -1484,7 +1487,7 @@ export class Engine {
     /** 마지막 정규장에서 n거래일 전 종가 */
     const back = (n: number): Pick<TossChart, 'base' | 'baseDay'> => {
       const b = daily[daily.length - 1 - n];
-      return b ? { base: b.close, baseDay: ymdKeyOf(b.time * 1000 + 12 * HOUR) } : { base: daily[0]?.open ?? null, baseDay: null };
+      return b ? { base: b.close, baseDay: ymdKeyOf(b.time * 1000 + 12 * HOUR) } : { base: etfOf(target)?.price ?? daily[0]?.open ?? null, baseDay: null };
     };
     if (range === 'pre' || range === '1d' || range === '1w') {
       const tagged = this.intradayUtc(target, now).map((b) => ({ b, s: sessionAt(b.time * 1000) }));
@@ -1492,8 +1495,8 @@ export class Engine {
         const t = dayTime(day);
         for (let k = daily.length - 1; k >= 0; k--) if (daily[k].time < t) return { close: daily[k].close, day: ymdKeyOf(daily[k].time * 1000 + 12 * HOUR) };
         // 상장 첫날은 공모가와 견준다
-        const offer = this.state.ipo?.[target]?.offer;
-        return offer !== undefined && listedAt(target, now) ? { close: offer, day: null } : null;
+        const offer = etfOf(target)?.price ?? this.state.ipo?.[target]?.offer;
+        return offer !== undefined && (target in ETF_INDEX ? now >= ETF_LAUNCH : listedAt(target, now)) ? { close: offer, day: null } : null;
       };
       if (range === '1w') {
         const days: string[] = [];
@@ -1605,7 +1608,7 @@ export class Engine {
     const snap = this.snapshot(now);
     const day = this.state.tradingDay;
     const lastDay = out.length ? out[out.length - 1].time : 0;
-    if (day && dayTime(day) > lastDay && snap.session !== 'closed') {
+    if (day && dayTime(day) > lastDay && snap.session !== 'closed' && !(target in ETF_INDEX && now < ETF_LAUNCH)) {
       const q = target === 'INDEX' ? null : target in ETF_INDEX ? snap.etfs[ETF_INDEX[target]] : snap.quotes[TICKER_INDEX[target]];
       const today = q
         ? { time: dayTime(day), open: q.open, high: q.high, low: q.low, close: q.price, volume: q.volume }

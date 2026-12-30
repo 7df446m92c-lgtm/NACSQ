@@ -320,3 +320,63 @@
     font-size: 16px;
   }
 }
+
+/* 출시 전 */
+.etf-launch {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  margin-top: 16px;
+  padding: 18px 20px;
+  border-radius: 18px;
+  background: var(--tz-fill-2);
+}
+:root[data-theme='light'] .etf-launch {
+  background: var(--tz-fill);
+}
+.etf-launch > span {
+  flex: none;
+  font-size: 24px;
+  font-weight: 700;
+  color: var(--tz-blue);
+}
+.etf-launch b {
+  font-size: 17px;
+  word-break: keep-all;
+}
+.etf-launch p {
+  margin-top: 4px;
+  font-size: 15px;
+  line-height: 1.55;
+  color: var(--tz-sub);
+  word-break: keep-all;
+}
+.etf-px em.soon,
+.ixe em.soon {
+  color: var(--tz-sub);
+  font-size: 14px;
+  font-weight: 500;
+}
+.ei-soon {
+  padding-block: 40px;
+  text-align: center;
+}
+.ei-soon h3 {
+  margin: 10px 0 6px;
+  font-size: 20px;
+  font-weight: 700;
+  color: var(--t-text);
+}
+.ei-soon p {
+  margin: 0 auto;
+  max-width: 340px;
+  font-size: 15px;
+  line-height: 1.6;
+  color: var(--t-sub);
+  word-break: keep-all;
+}
+.ei-when {
+  font-size: 16px;
+  font-weight: 700;
+  color: var(--tz-blue);
+}

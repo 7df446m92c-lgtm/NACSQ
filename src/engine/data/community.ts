@@ -35,7 +35,7 @@ export const PERSONAS: Persona[] = [
   },
   {
     key: 'pension',
-    nicks: ['월급날NACQ적립', '차트안봄'],
+    nicks: ['월급날한주씩', '차트안봄'],
     tickers: [],
   },
   {

@@ -8,7 +8,7 @@ import { upcomingListings } from '../../engine/listings';
 import { NICKS } from '../../engine/data/nicknames';
 import type { EngineView } from '../useEngine';
 import { COMMODITIES, commodityOf, commodityQuote, findCommodities, openCommodity } from '../commodity';
-import { nameOf, quoteOf } from '../quotes';
+import { SOON, isSoon, nameOf, quoteOf } from '../quotes';
 import { countdown, pp, price, tone } from '../format';
 import { NacsqMark } from '../components/Logo';
 import { CompanyLogo } from '../components/CompanyLogo';
@@ -140,7 +140,7 @@ function StockSearch({ eng, close, open }: { eng: EngineView; close: () => void;
         <ul className="srch-list">
           {list.map((h, i) => {
             const c = h.kind === 'cm' || h.kind === 'etf' ? null : ALL_COMPANIES[ALL_INDEX[h.id]];
-            const x = h.kind === 'cm' ? commodityQuote(snap, h.id as 'CL') : h.kind === 'soon' ? null : quoteOf(snap, h.id);
+            const x = h.kind === 'cm' ? commodityQuote(snap, h.id as 'CL') : h.kind === 'soon' || isSoon(h.id, snap.now) ? null : quoteOf(snap, h.id);
             return (
               <li key={h.id} className={i === sel ? 'on' : ''} onMouseEnter={() => setSel(i)} onClick={() => go(h)}>
                 {h.kind !== 'cm' ? <CompanyLogo ticker={h.id} size={36} /> : <CommodityMark id={h.id} />}
@@ -157,7 +157,7 @@ function StockSearch({ eng, close, open }: { eng: EngineView; close: () => void;
                       <em className={tone(x.chgPct)}>{pp(x.chgPct, 1)}</em>
                     </>
                   ) : (
-                    <em>상장 예정</em>
+                    <em>{h.kind === 'etf' ? SOON : '상장 예정'}</em>
                   )}
                 </span>
               </li>

@@ -7,8 +7,8 @@ import { ETFS, ETF_GROUPS, ETF_INDEX, etfOf, levLabel } from '../../engine/data/
 import type { ChartBar, TossRange } from '../../engine/engine';
 import type { Book } from '../../engine/book';
 import type { NewsItem, Post } from '../../engine/types';
-import { EtfHoldings, EtfInfo, etfTopic, useEtfView } from '../etf/EtfInfo';
-import { isQuoted, nameOf, quoteOf } from '../quotes';
+import { EtfHoldings, EtfInfo, EtfSoon, etfTopic, useEtfView } from '../etf/EtfInfo';
+import { SOON, isQuoted, isSoon, nameOf, quoteOf } from '../quotes';
 import type { EngineView } from '../useEngine';
 import { ago, big, int, pp, price, signed, tone } from '../format';
 import { PostCard } from '../hud/PostCard';
@@ -43,6 +43,7 @@ export function TossStock({ eng, ticker, back, open }: { eng: EngineView; ticker
   const etf = etfOf(ticker);
   const c = etf ? null : COMPANIES[TICKER_INDEX[ticker]];
   const q = quoteOf(snap, ticker)!;
+  const soon = isSoon(ticker, snap.now);
   const etfView = useEtfView(eng, etf ? ticker : null);
   // 선물·국채·변동성 ETF는 담은 종목이 없다
   const tabs = !etf ? TABS : etfView && !etfView.holdings.length ? ETF_TABS.filter((t) => t.k !== 'hold') : ETF_TABS;
@@ -114,7 +115,7 @@ export function TossStock({ eng, ticker, back, open }: { eng: EngineView; ticker
   const diffPct = base ? (diff / base) * 100 : NaN;
   // 상장 첫날은 견줄 정규장이 없어 공모가가 기준이다
   const firstDay = range === '1d' && snap.ipos.some((v) => v.ticker === ticker && v.offer === q.prev);
-  const vsLabel = hover ? hover.label : firstDay ? '공모가보다' : VS_LABEL[range];
+  const vsLabel = hover ? hover.label : etf && base != null && ref?.baseDay === null ? '출시 기준가보다' : firstDay ? '공모가보다' : VS_LABEL[range];
 
   return (
     <div className={`toss ${theme}`}>
@@ -129,7 +130,7 @@ export function TossStock({ eng, ticker, back, open }: { eng: EngineView; ticker
             <>
               <b>{etf ? ticker : nameOf(ticker)}</b>
               <span className="ts-num">{price(shown)}</span>
-              <span className={`ts-num ${tone(diff)}`}>{pp(diffPct, 1)}</span>
+              {!soon && <span className={`ts-num ${tone(diff)}`}>{pp(diffPct, 1)}</span>}
             </>
           )}
         </div>
@@ -138,12 +139,12 @@ export function TossStock({ eng, ticker, back, open }: { eng: EngineView; ticker
             <path d="M12 21s-7.5-4.6-9.4-9.3C1.2 8.2 3.4 4.5 7 4.5c2 0 3.4 1.1 5 3 1.6-1.9 3-3 5-3 3.6 0 5.8 3.7 4.4 7.2C19.5 16.4 12 21 12 21z" />
           </svg>
         </button>
-        <button className="ts-icon bell" onClick={() => setMenu(menu === 'alert' ? null : 'alert')} aria-label="가격 알림">
+        {!soon && <button className="ts-icon bell" onClick={() => setMenu(menu === 'alert' ? null : 'alert')} aria-label="가격 알림">
           <svg width="26" height="26" viewBox="0 0 24 24">
             <path d="M12 3a6 6 0 0 0-6 6v4.2L4.3 16.5c-.4.7.1 1.5.9 1.5h13.6c.8 0 1.3-.8.9-1.5L18 13.2V9a6 6 0 0 0-6-6z" />
             <circle cx="12" cy="20.2" r="2" />
           </svg>
-        </button>
+        </button>}
         <button className="ts-icon" onClick={() => setMenu(menu === 'more' ? null : 'more')} aria-label="더 보기">
           <svg width="24" height="24" viewBox="0 0 24 24" fill="currentColor">
             <circle cx="5" cy="12" r="2" />
@@ -186,19 +187,19 @@ export function TossStock({ eng, ticker, back, open }: { eng: EngineView; ticker
                 <small>NUD</small>
               </div>
             </div>
-            <div className="ts-change">
+            {soon ? <div className="ts-change ts-sub">출시 기준가</div> : <div className="ts-change">
               <span className="ts-sub">{vsLabel}</span>{' '}
               <span className={`ts-num ${tone(diff)}`}>
                 {signed(diff)} ({Number.isFinite(diffPct) ? Math.abs(diffPct).toFixed(1) : '—'}%)
               </span>
               {q.halted && <span className="ts-halt">거래 정지{c && ` · ${snap.quotes[TICKER_INDEX[ticker]].haltReason}`}</span>}
-            </div>
+            </div>}
             <div className="ts-tags">
               {etf ? (
                 <>
                   <span>ETF · {ETF_GROUPS.find((g) => g.k === etf.group)!.label}</span>
                   {levLabel(etf) && <span>{levLabel(etf)}</span>}
-                  <span>순자산 {big(snap.etfs[ETF_INDEX[ticker]].aum)}</span>
+                  <span>{soon ? '시작 순자산' : '순자산'} {big(snap.etfs[ETF_INDEX[ticker]].aum)}</span>
                 </>
               ) : (
                 <>
@@ -219,7 +220,12 @@ export function TossStock({ eng, ticker, back, open }: { eng: EngineView; ticker
             ))}
           </nav>
 
-          {tab === 'chart' && (
+          {tab === 'chart' && soon && (
+            <section className="ts-sec ei-first">
+              <EtfSoon e={etf!} />
+            </section>
+          )}
+          {tab === 'chart' && !soon && (
             <section className="ts-sec chart">
               <TossChart ticker={ticker} request={eng.request} live={q.price} now={snap.now} session={snap.session} range={range} setRange={setRange} kind={kind} setKind={setKind} onBase={setRef} onHover={setHover} />
               <Quotes eng={eng} ticker={ticker} />
@@ -473,7 +479,7 @@ function SideList({ eng, ticker, open }: { eng: EngineView; ticker: string; open
         </span>
         <span className="sl-px ts-num">
           {price(o.price)}
-          <em className={tone(o.chgPct)}>{pp(o.chgPct)}</em>
+          {isSoon(t, snap.now) ? <em className="soon">{SOON}</em> : <em className={tone(o.chgPct)}>{pp(o.chgPct)}</em>}
         </span>
       </button>
     );
@@ -560,7 +566,7 @@ function SearchPop({ eng, open, close }: { eng: EngineView; open: (t: string) =>
         {list.slice(0, 12).map(({ c, q }) => (
           <button key={c.ticker} onClick={() => open(c.ticker)}>
             <b>{c.name}</b> <span className="ts-sub">{c.ticker}</span>
-            <span className={`ts-num ${tone(q.chgPct)}`}>{pp(q.chgPct)}</span>
+            {isSoon(c.ticker, snap.now) ? <span className="ts-sub">{SOON}</span> : <span className={`ts-num ${tone(q.chgPct)}`}>{pp(q.chgPct)}</span>}
           </button>
         ))}
       </div>
