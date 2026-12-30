@@ -10,10 +10,10 @@
 |---|---|---|---|
 | 지수 | NACQ | 노바 NACSQ 컴포지트 ETF | VOO, QQQ |
 | 지수 | NEQL | 노바 NACSQ 동일가중 ETF | RSP |
-| 레버리지 | NAC2 · NAC3 | 오버클럭 NACSQ 2배 · 3배 ETF | QLD · TQQQ |
+| 레버리지 | NACU · NACL | 오버클럭 NACSQ 2배 · 3배 ETF | QLD · TQQQ |
 | 레버리지 | NACS · NACD | 오버클럭 NACSQ 인버스 · 3배 인버스 ETF | PSQ · SQQQ |
-| 레버리지 | TEC3 | 오버클럭 기술주 3배 ETF | SOXL |
-| 레버리지 | STK2 · CYD2 | 오버클럭 스타크(STRK) · 사이버다인(CYDY) 2X ETF | NVDL 같은 단일 종목 2배 |
+| 레버리지 | TEKL | 오버클럭 기술주 3배 ETF | SOXL |
+| 레버리지 | STRL · CYDL | 오버클럭 스타크(STRK) · 사이버다인(CYDY) 2X ETF | NVDL 같은 단일 종목 2배 |
 | 업종 | XTEC · XSPC · XDEF · XNRG · XBIO · XCIV | 노바 ○○ 섹터 ETF 6종 | XLK 등 SPDR 업종 ETF |
 | 테마 | ROBX | 테마웍스 로봇·인조인간 ETF | BOTZ |
 | 테마 | MECH | 테마웍스 기동병기 ETF | 방산 테마 ETF |
@@ -22,9 +22,9 @@
 | 테마 | MEGA | 테마웍스 메가코프 TOP10 ETF | 초대형주 ETF |
 | 배당·채권 | NDIV | 노바 NUCA 배당주 ETF | SCHD |
 | 배당·채권 | NACY | 하이포트 NACSQ 프리미엄 인컴 ETF | JEPQ, QYLD |
-| 배당·채권 | NT10 | 노바 연합 국채 10년 ETF | IEF, TLT |
+| 배당·채권 | NTEN | 노바 연합 국채 10년 ETF | IEF, TLT |
 | 원자재·변동성 | VIBE · UNOB · OILN | 하이포트 비브라늄 · 언옵테늄 · 원유 선물 ETF | USO |
-| 원자재·변동성 | VIB2 · UNO2 | 오버클럭 비브라늄 · 언옵테늄 2X ETF | 원자재 2배 ETF |
+| 원자재·변동성 | VIBL · UNOL | 오버클럭 비브라늄 · 언옵테늄 2X ETF | 원자재 2배 ETF |
 | 원자재·변동성 | NVXY | 오버클럭 NVX 단기선물 ETF | VXX |
 
 자료에서 확인한 값(2026년): TQQQ 0.82%·약 373억 달러, SOXL 0.75%, QQQ 0.20%, BOTZ 0.68%, PAVE 0.47%, URA 0.69%, SCHD 0.06%·분배율 약 3.3%, JEPQ 0.35%, QYLD 0.60%. 나머지(XLK, RSP, SQQQ, NVDL, USO, VXX, TLT 등)는 출처로 확인하지 않은 대략의 값을 참고했습니다. 순자산은 NACSQ 시장 크기에 맞게 정한 창작 값입니다.
@@ -35,6 +35,21 @@
 - 테마: https://www.etf.com/sections/news/top-thematic-etfs-best-funds-theme-investing-2026
 - 배당: https://www.etf.com/sections/etf-basics/schd-vs-jepi-dividend-growth-or-monthly-income
 - 커버드콜: https://www.etf.com/sections/news/what-covered-call-etf
+
+## 티커 짓는 법
+
+미국 ETF처럼 기초 종목이나 지수의 앞 글자를 남기고 끝 글자로 방향을 나타냅니다. 숫자는 넣지 않습니다.
+
+| 끝 글자 | 뜻 | 미국 예 | NACSQ |
+|---|---|---|---|
+| L | Long. 배수로 오름에 건다 | NVDA → NVDL, TSLA → TSLL, SPXL, SOXL | STRK → STRL, CYDY → CYDL, NACL(3배), TEKL(3배), VIBL, UNOL |
+| U | Ultra·Up. 2배 | NVDU, AAPU, PALU | NACU(2배) |
+| S | Short. 내림에 건다 | TSLS(−1배), SOXS(−3배) | NACS(−1배) |
+| D | Down. 내림에 건다 | AAPD(−1배), NVD(−2배) | NACD(−3배) |
+| X로 시작 | 업종 ETF | XLK, XLE | XTEC, XDEF 등 |
+
+- 근거: https://direxion.com/single-stock-leveraged-etfs , https://www.proshares.com/our-etfs/find-leveraged-and-inverse-etfs , https://www.etf.com/sections/features/guide-leveraged-and-inverse-etfs
+- 배수까지 정해진 글자는 없습니다. 같은 S가 −1배(TSLS)와 −3배(SOXS)에 모두 쓰입니다. 배수는 이름과 아이콘으로 알려 줍니다
 
 ## 이름과 아이콘
 

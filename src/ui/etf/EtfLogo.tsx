@@ -12,7 +12,7 @@ const BG: Record<string, string> = {
   '하이포트 자산운용': '#1c7a66',
 };
 /** 레버리지·인버스는 글자가 같아서 기초자산마다 색을 달리한다 */
-const LEV_BG: Record<string, string> = { TEC3: '#f79a22', STK2: '#ee1622', CYD2: '#262a57', VIB2: '#6a3fc4', UNO2: '#0d8fc7' };
+const LEV_BG: Record<string, string> = { TEKL: '#f79a22', STRL: '#ee1622', CYDL: '#262a57', VIBL: '#6a3fc4', UNOL: '#0d8fc7' };
 const LEV_INDEX = '#005766';
 
 const FONT = "'Pretendard', 'Inter', system-ui, sans-serif";
@@ -92,7 +92,7 @@ const ART: Record<string, (bg: string) => ReactNode> = {
   MEGA: () => two('TOP', '10'),
   NDIV: bag,
   NACY: bag,
-  NT10: () => two('국채', '10년'),
+  NTEN: () => two('국채', '10년'),
   VIBE: () => crystal,
   // 떠 있는 결정 조각
   UNOB: () => fill('M30 9 42 22 30 40 18 22zM46 31l7 8-7 11-7-11zM19 39l6 6-6 9-6-9z'),

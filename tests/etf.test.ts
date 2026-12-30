@@ -32,15 +32,17 @@ describe('ETF', () => {
     for (const e of ETFS) expect(taken.has(e.ticker), e.ticker).toBe(false);
     expect(new Set(ETFS.map((e) => e.ticker)).size).toBe(ETFS.length);
     expect(new Set(ETFS.map((e) => e.name)).size).toBe(ETFS.length);
-    for (const t of ['NACQ', 'NAC3', 'NACD', 'VIBE', 'UNOB', 'NVXY']) expect(t in ETF_INDEX, t).toBe(true);
+    // 티커에 숫자를 넣지 않는다 (작명법은 docs/ETF.md)
+    for (const e of ETFS) expect(e.ticker).toMatch(/^[A-Z]{3,4}$/);
+    for (const t of ['NACQ', 'NACL', 'NACD', 'VIBE', 'UNOB', 'NVXY']) expect(t in ETF_INDEX, t).toBe(true);
   });
 
   it('지수와 레버리지 ETF의 오늘 등락은 지수 등락의 배수다', () => {
     const chg = (t: string) => first.etfs[ETF_INDEX[t]].chgPct;
     const idx = first.index.chgPct;
-    for (const [t, lev] of [['NACQ', 1], ['NAC2', 2], ['NAC3', 3], ['NACS', -1], ['NACD', -3]] as const) expect(Math.abs(chg(t) - lev * idx), t).toBeLessThan(0.08);
+    for (const [t, lev] of [['NACQ', 1], ['NACU', 2], ['NACL', 3], ['NACS', -1], ['NACD', -3]] as const) expect(Math.abs(chg(t) - lev * idx), t).toBeLessThan(0.08);
     const cydy = first.quotes.find((q) => q.ticker === 'CYDY')!;
-    expect(Math.abs(chg('CYD2') - 2 * cydy.chgPct)).toBeLessThan(0.12);
+    expect(Math.abs(chg('CYDL') - 2 * cydy.chgPct)).toBeLessThan(0.12);
   });
 
   it('모든 ETF가 시세와 차트를 갖고, 차트 끝이 지금 가격과 같다', () => {
