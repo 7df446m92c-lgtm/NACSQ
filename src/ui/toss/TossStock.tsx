@@ -3,7 +3,7 @@
 // 차트 탭: 프리마켓/정규장 분리 차트, 기간 탭, 캔들/선, 전일 종가 점선, 시세 범위, 일별 시세, 투자자 평단가.
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { COMPANIES, SECTORS, TICKER_INDEX } from '../../engine/data/companies';
-import { ETFS, ETF_GROUPS, ETF_INDEX, etfOf, levLabel } from '../../engine/data/etfs';
+import { ETFS, ETF_GROUPS, ETF_INDEX, etfOf, isNew, levLabel } from '../../engine/data/etfs';
 import type { ChartBar, TossRange } from '../../engine/engine';
 import type { Book } from '../../engine/book';
 import type { NewsItem, Post } from '../../engine/types';
@@ -115,7 +115,7 @@ export function TossStock({ eng, ticker, back, open }: { eng: EngineView; ticker
   const diffPct = base ? (diff / base) * 100 : NaN;
   // 상장 첫날은 견줄 정규장이 없어 공모가가 기준이다
   const firstDay = range === '1d' && snap.ipos.some((v) => v.ticker === ticker && v.offer === q.prev);
-  const vsLabel = hover ? hover.label : etf && base != null && ref?.baseDay === null ? '출시 기준가보다' : firstDay ? '공모가보다' : VS_LABEL[range];
+  const vsLabel = hover ? hover.label : etf && isNew(etf) && base != null && ref?.baseDay === null ? '출시 기준가보다' : firstDay ? '공모가보다' : VS_LABEL[range];
 
   return (
     <div className={`toss ${theme}`}>

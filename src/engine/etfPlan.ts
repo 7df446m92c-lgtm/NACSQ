@@ -1,6 +1,7 @@
 // ETF 출시 일정과 크기. 날짜만으로 정해지는 순수 함수라서 시세(etf.ts), 기사(etfNews.ts), 달력(events.ts), 화면이 같은 값을 쓴다.
 //
-// 2027년 새해 기념으로 ETF 29종이 한꺼번에 나온다. 그전에는 NACSQ에 ETF가 없다.
+// 지수·업종·배당·채권·원자재 ETF는 예전부터 있었다. 2027년 새해 기념으로 레버리지·인버스·변동성 상품과 테마 ETF 15종이 처음 나온다.
+// 아래 날짜와 크기는 그 새 상품만의 것이다 (EtfDef.since가 ETF_DAY).
 //  - 발표: 뉴욕 2026-12-31 08:00 (한국 22:00)
 //  - 첫 거래: 뉴욕 2027-01-04 정규장 개장 09:30 (한국 23:30). 데이마켓·프리마켓은 그다음 거래일부터
 //  - 기준가: 2026-12-31 종가로 잰 순자산가치를 상품마다 정한 값(EtfDef.price)에 맞춘다
@@ -47,7 +48,7 @@ const TRADE = 0.3;
 /** 시장 거래대금 가운데 이 ETF의 몫. usual = 평소 시장의 하루 거래대금 */
 export function etfShare(seed: number, e: EtfDef, day: string, usual: number): number {
   const rng = Rng.of(seed, strKey('etf-vol'), strKey(e.ticker), strKey(day));
-  return ((TRADE * e.aumT * 1e12 * e.turn) / usual) * etfBusy(etfDays(day)) * Math.exp(0.22 * rng.normal());
+  return ((TRADE * e.aumT * 1e12 * e.turn) / usual) * (e.since < ETF_DAY ? 1 : etfBusy(etfDays(day))) * Math.exp(0.22 * rng.normal());
 }
 
 /** 평소 시장의 하루 거래대금: 과거 차트의 마지막 석 달 평균 */

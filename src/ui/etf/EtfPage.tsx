@@ -1,22 +1,22 @@
 // ETF 목록 (#/etf). 지수·레버리지·업종·테마·배당·원자재로 나눠 보고, 누르면 종목 화면(#/s/티커)으로 간다.
 import { COMPANIES } from '../../engine/data/companies';
-import { ETFS, ETF_GROUPS, ETF_INDEX, type EtfGroup } from '../../engine/data/etfs';
+import { ETFS, ETF_GROUPS, ETF_INDEX, isNew, type EtfGroup } from '../../engine/data/etfs';
 import type { EtfQuote } from '../../engine/etf';
 import { ETF_LAUNCH } from '../../engine/etfPlan';
 import { CompanyLogo } from '../components/CompanyLogo';
 import { big, pct, pp, price, tone } from '../format';
 import { PageTop } from '../hud/Nav';
 import { useKept } from '../kept';
-import { SOON } from '../quotes';
+import { SOON, isSoon } from '../quotes';
 import type { EngineView } from '../useEngine';
 import './etf.css';
 
-type Sort = 'value' | 'chg' | 'since' | 'aum';
-const since = (q: EtfQuote) => q.price / q.offer - 1;
+type Sort = 'value' | 'chg' | 'year' | 'aum';
+const year = (q: EtfQuote) => (q.yearAgo ? q.price / q.yearAgo - 1 : null);
 const SORTS: { k: Sort; label: string; of: (q: EtfQuote) => number }[] = [
   { k: 'value', label: '거래대금 순', of: (q) => q.value },
   { k: 'chg', label: '오늘 등락률 순', of: (q) => q.chgPct },
-  { k: 'since', label: '출시 후 수익률 순', of: since },
+  { k: 'year', label: '1년 수익률 순', of: (q) => year(q) ?? -Infinity },
   { k: 'aum', label: '순자산 순', of: (q) => q.aum },
 ];
 
@@ -31,11 +31,11 @@ export function EtfPage({ eng, open }: { eng: EngineView; open: (t: string) => v
   const [group, setGroup] = useKept<EtfGroup | 'all'>('etf.group', 'all');
   const [sort, setSort] = useKept<Sort>('etf.sort', 'value');
   const soon = snap.now < ETF_LAUNCH;
-  // 출시 전에는 견줄 숫자가 순자산뿐이다
-  const by = soon ? SORTS[3].of : (SORTS.find((s) => s.k === sort) ?? SORTS[0]).of;
+  const by = (SORTS.find((s) => s.k === sort) ?? SORTS[0]).of;
   const rows = ETFS.filter((e) => group === 'all' || e.group === group)
     .map((e) => ({ e, q: snap.etfs[ETF_INDEX[e.ticker]] }))
-    .sort((a, b) => by(b.q) - by(a.q));
+    // 출시 전 상품은 거래 중인 상품 뒤에 순자산 순으로 둔다. 1년이 안 된 상품끼리는 거래대금 순
+    .sort((a, b) => Number(b.q.listed) - Number(a.q.listed) || (a.q.listed ? by(b.q) - by(a.q) || b.q.value - a.q.value : b.q.aum - a.q.aum));
   const help = group === 'all' ? undefined : HELP[group];
   return (
     <div className="hud page etf">
@@ -48,22 +48,22 @@ export function EtfPage({ eng, open }: { eng: EngineView; open: (t: string) => v
             </button>
           ))}
         </div>
-        {!soon && <select className="etf-sort" value={sort} onChange={(ev) => setSort(ev.target.value as Sort)} aria-label="정렬">
+        <select className="etf-sort" value={sort} onChange={(ev) => setSort(ev.target.value as Sort)} aria-label="정렬">
           {SORTS.map((s) => (
             <option key={s.k} value={s.k}>
               {s.label}
             </option>
           ))}
-        </select>}
+        </select>
       </div>
-      {soon && <Launch now={snap.now} />}
+      {soon && rows.some((r) => isNew(r.e)) && <Launch now={snap.now} />}
       {help && <p className="etf-help">{help}</p>}
       <div className="etf-cols" aria-hidden>
         <span>상품</span>
-        <span>{soon ? '기준가' : '현재가'}</span>
-        <span>출시 후</span>
+        <span>현재가</span>
+        <span>1년</span>
         <span>거래대금</span>
-        <span>{soon ? '시작 순자산' : '순자산'}</span>
+        <span>순자산</span>
         <span>총보수</span>
       </div>
       <ul className="etf-list">
@@ -79,10 +79,10 @@ export function EtfPage({ eng, open }: { eng: EngineView; open: (t: string) => v
               </span>
               <span className="etf-px tnum">
                 <b>{price(q.price)}</b>
-                {soon ? <em className="soon">{SOON}</em> : <em className={tone(q.chgPct)}>{pp(q.chgPct)}</em>}
+                {isSoon(e.ticker, snap.now) ? <em className="soon">{SOON}</em> : <em className={tone(q.chgPct)}>{pp(q.chgPct)}</em>}
               </span>
-              <span className={`etf-more tnum ${soon ? '' : tone(since(q))}`}>{soon ? '—' : pct(since(q), 1)}</span>
-              <span className="etf-more tnum">{soon ? '—' : big(q.value)}</span>
+              <span className={`etf-more tnum ${year(q) === null ? '' : tone(year(q)!)}`}>{year(q) === null ? '—' : pct(year(q)!, 1)}</span>
+              <span className="etf-more tnum">{q.listed ? big(q.value) : '—'}</span>
               <span className="etf-more tnum">{big(q.aum)}</span>
               <span className="etf-more tnum">{(e.fee * 100).toFixed(2)}%</span>
             </button>
@@ -107,7 +107,7 @@ function Launch({ now }: { now: number }) {
     <section className="etf-launch">
       <span>{left ? `D-${left}` : '오늘'}</span>
       <div>
-        <b>새해 첫 거래일에 ETF {ETFS.length}종이 나와요</b>
+        <b>레버리지·테마 ETF {ETFS.filter(isNew).length}종이 새해에 나와요</b>
         <p>1월 4일 월요일 밤 11시 30분에 정규장이 열리면 첫 거래를 시작해요. 기준가는 12월 31일 종가로 정해요.</p>
       </div>
     </section>

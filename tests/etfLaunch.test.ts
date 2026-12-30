@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { barOf, DAY, sessionAt } from '../src/engine/calendar';
 import { COMPANIES, TICKER_INDEX } from '../src/engine/data/companies';
-import { ETFS } from '../src/engine/data/etfs';
+import { ETFS, isNew } from '../src/engine/data/etfs';
 import { etfPlan, hedgeFlow, isEtfNews } from '../src/engine/etfNews';
 import { ETF_ANNOUNCE, ETF_DAY, ETF_LAUNCH, etfDays, etfSize } from '../src/engine/etfPlan';
 import { eventsBetween, isKnown } from '../src/engine/events';
@@ -13,7 +13,9 @@ import { kindOf, topicOf } from '../src/engine/talk/kinds';
 import type { NewsItem, Post } from '../src/engine/types';
 
 const kst = (s: string) => Date.parse(s + '+09:00');
-/** 상품 이름이나 ETF라는 말 */
+/** 새해에 나오는 상품 이름이나, 아직 없던 종류를 가리키는 말 */
+const FRESH = new RegExp(`레버리지 ETF|인버스 ETF|테마 ETF|상장지수펀드|\\b(${ETFS.filter(isNew).map((e) => e.ticker).join('|')})\\b`);
+/** ETF를 다룬 글 */
 const WORD = new RegExp(`ETF|상장지수펀드|\\b(${ETFS.map((e) => e.ticker).join('|')})\\b`);
 
 const world = (() => {
@@ -37,11 +39,11 @@ describe('ETF 출시', () => {
   const { news, posts, push } = world;
   const mine = news.filter((n) => isEtfNews(n.story?.kind));
 
-  it('발표 전에는 기사와 커뮤니티 어디에도 ETF가 나오지 않는다', () => {
-    for (const n of news.filter((x) => x.time < ETF_ANNOUNCE)) expect(`${n.headline} ${n.body}`).not.toMatch(WORD);
-    for (const p of posts.filter((x) => x.time < ETF_ANNOUNCE)) expect([p.text, ...p.comments.filter((c) => c.time! < ETF_ANNOUNCE).map((c) => c.text)].join(' ')).not.toMatch(WORD);
+  it('발표 전에는 기사와 커뮤니티 어디에도 새 상품이 나오지 않는다', () => {
+    for (const n of news.filter((x) => x.time < ETF_ANNOUNCE)) expect(`${n.headline} ${n.body}`).not.toMatch(FRESH);
+    for (const p of posts.filter((x) => x.time < ETF_ANNOUNCE)) expect([p.text, ...p.comments.filter((c) => c.time! < ETF_ANNOUNCE).map((c) => c.text)].join(' ')).not.toMatch(FRESH);
     // 다른 대본에도 상품 이름을 쓰지 않는다 (언제 뽑힐지 모른다)
-    for (const [k, v] of Object.entries(KINDS)) if (!isEtfNews(k)) for (const l of [...v.posts, ...v.says]) expect([l.text, ...l.replies.map((x) => x.text)].join(' '), k).not.toMatch(WORD);
+    for (const [k, v] of Object.entries(KINDS)) if (!isEtfNews(k)) for (const l of [...v.posts, ...v.says]) expect([l.text, ...l.replies.map((x) => x.text)].join(' '), k).not.toMatch(FRESH);
   });
 
   it('달력에는 발표가 난 뒤에 첫 거래일이 보인다', () => {
@@ -80,7 +82,7 @@ describe('ETF 출시', () => {
       expect(etf(all).length / all.length).toBeLessThan(0.5);
     }
     // 아직 사지 못하는데 샀다는 글은 없다
-    for (const p of about(0, ETF_LAUNCH)) expect(p.text).not.toMatch(/(NACQ|NACL|STRL|ETF).*(샀다|샀는데|들고 있어 봤)/);
+    for (const p of about(0, ETF_LAUNCH)) expect(p.text).not.toMatch(/(NACL|NACU|STRL|CYDL|ROBX|MECH).*(샀다|샀는데|들고 있어 봤)/);
   });
 
   it('배수를 맞추는 매매는 그날 등락과 같은 방향이고 크기에 상한이 있다', () => {

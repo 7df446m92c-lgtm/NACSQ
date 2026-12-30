@@ -55,7 +55,7 @@ import type { Bar, DailyBar, MarketState, NewsItem, Post } from './types';
 import { nvxAt, buildBrief, pubDayOf, publishTime, type Brief } from './brief';
 import { costBoard, type CostBoard } from './costBasis';
 import { EtfDesk, type EtfBars, type EtfFeed, type EtfQuote, type EtfView } from './etf';
-import { ETFS, ETF_INDEX, etfOf } from './data/etfs';
+import { ETFS, ETF_INDEX, offerOf } from './data/etfs';
 import { INVESTOR_STEP, investorNet, type InvestorBoard } from './investors';
 import { pendingLabel } from './president';
 import { buildMacro, type MacroView } from './macro';
@@ -372,7 +372,7 @@ export interface NewsPage {
  * 시장 계산 방식(sim·news·arcs 등)을 바꿔 과거가 달라지면 version을 올린다. 그러면 모든 기기가 시작 시각부터 새로 계산한다.
  */
 export const WORLD = {
-  version: 14,
+  version: 15,
   seed: 20261215,
   /** 이 거래일(미국 동부 날짜) 정규장 마감에서 세계가 시작된다 (한국 시각 2026-12-15 06:00) */
   startDay: '2026-12-14',
@@ -1487,7 +1487,7 @@ export class Engine {
     /** 마지막 정규장에서 n거래일 전 종가 */
     const back = (n: number): Pick<TossChart, 'base' | 'baseDay'> => {
       const b = daily[daily.length - 1 - n];
-      return b ? { base: b.close, baseDay: ymdKeyOf(b.time * 1000 + 12 * HOUR) } : { base: etfOf(target)?.price ?? daily[0]?.open ?? null, baseDay: null };
+      return b ? { base: b.close, baseDay: ymdKeyOf(b.time * 1000 + 12 * HOUR) } : { base: offerOf(target) ?? daily[0]?.open ?? null, baseDay: null };
     };
     if (range === 'pre' || range === '1d' || range === '1w') {
       const tagged = this.intradayUtc(target, now).map((b) => ({ b, s: sessionAt(b.time * 1000) }));
@@ -1495,7 +1495,7 @@ export class Engine {
         const t = dayTime(day);
         for (let k = daily.length - 1; k >= 0; k--) if (daily[k].time < t) return { close: daily[k].close, day: ymdKeyOf(daily[k].time * 1000 + 12 * HOUR) };
         // 상장 첫날은 공모가와 견준다
-        const offer = etfOf(target)?.price ?? this.state.ipo?.[target]?.offer;
+        const offer = offerOf(target) ?? this.state.ipo?.[target]?.offer;
         return offer !== undefined && (target in ETF_INDEX ? now >= ETF_LAUNCH : listedAt(target, now)) ? { close: offer, day: null } : null;
       };
       if (range === '1w') {
@@ -1608,7 +1608,7 @@ export class Engine {
     const snap = this.snapshot(now);
     const day = this.state.tradingDay;
     const lastDay = out.length ? out[out.length - 1].time : 0;
-    if (day && dayTime(day) > lastDay && snap.session !== 'closed' && !(target in ETF_INDEX && now < ETF_LAUNCH)) {
+    if (day && dayTime(day) > lastDay && snap.session !== 'closed' && !(offerOf(target) !== undefined && now < ETF_LAUNCH)) {
       const q = target === 'INDEX' ? null : target in ETF_INDEX ? snap.etfs[ETF_INDEX[target]] : snap.quotes[TICKER_INDEX[target]];
       const today = q
         ? { time: dayTime(day), open: q.open, high: q.high, low: q.low, close: q.price, volume: q.volume }
