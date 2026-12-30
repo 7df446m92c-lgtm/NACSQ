@@ -560,8 +560,8 @@ function listingsFor(y: number, m: number): CalEvent[] {
   return out;
 }
 const ETF_EVENTS: CalEvent[] = [
-  { id: 'etf-ann', time: ETF_ANNOUNCE, kind: 'ipo', title: 'NACSQ ETF 출시 발표', detail: '새해 첫 거래일부터 ETF를 거래한다', tickers: [], importance: 3 },
-  { id: 'etf-open', time: ETF_LAUNCH, kind: 'ipo', title: 'ETF 29종 첫 거래', detail: '지수·레버리지·업종·테마·배당·채권·원자재 ETF가 정규장 개장과 함께 나온다', tickers: [], importance: 3, known: ETF_ANNOUNCE },
+  { id: 'etf-ann', time: ETF_ANNOUNCE, kind: 'ipo', title: '레버리지·테마 ETF 출시 발표', detail: '새해 첫 거래일에 ETF 15종이 새로 나온다', tickers: [], importance: 3 },
+  { id: 'etf-open', time: ETF_LAUNCH, kind: 'ipo', title: '레버리지·테마 ETF 15종 첫 거래', detail: 'NACSQ 2배·3배·인버스, 스타크·사이버다인 2배, 테마 5종이 정규장 개장과 함께 나온다', tickers: [], importance: 3, known: ETF_ANNOUNCE },
 ];
 
 /** 한 회사의 일정. 상장하기 전 날짜면 뺀다 */

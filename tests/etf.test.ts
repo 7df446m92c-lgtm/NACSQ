@@ -1,6 +1,6 @@
 import { beforeAll, describe, expect, it } from 'vitest';
 import { ALL_INDEX } from '../src/engine/data/companies';
-import { ETFS, ETF_INDEX } from '../src/engine/data/etfs';
+import { ETFS, ETF_INDEX, isNew } from '../src/engine/data/etfs';
 import { Engine, type TossChart } from '../src/engine/engine';
 import { ETF_BASE_DAY, ETF_LAUNCH } from '../src/engine/etfPlan';
 import { FUT_KEYS } from '../src/engine/futures';
@@ -20,6 +20,7 @@ let first: ReturnType<Engine['snapshot']>;
 let soon: ReturnType<Engine['snapshot']>;
 let debut: ReturnType<Engine['snapshot']>;
 const charts: Record<string, TossChart[]> = {};
+let views: ReturnType<Engine['etfView']>[];
 
 beforeAll(async () => {
   live = await Engine.open(new MemoryKV(), { now: t0, seed: 777 });
@@ -31,6 +32,8 @@ beforeAll(async () => {
       live.tick(before);
       soon = live.snapshot(before);
       charts.soon = look(before);
+      for (const g of ['1y', 'all'] as const) charts[g] = ETFS.map((e) => live.tossChart(e.ticker, g, before));
+      views = ETFS.map((e) => live.etfView(e.ticker, before));
     }
     if (t === day1) {
       debut = live.snapshot(t);
@@ -54,17 +57,38 @@ describe('ETF', () => {
     for (const t of ['NACQ', 'NACL', 'NACD', 'VIBE', 'UNOB', 'NVXY']) expect(t in ETF_INDEX, t).toBe(true);
   });
 
-  it('출시 전에는 기준가만 있고 거래가 없다', () => {
+  it('새해에 나오는 상품은 레버리지·인버스·변동성과 테마 15종이고, 나머지 14종은 예전부터 있었다', () => {
+    expect(ETFS.filter(isNew).length).toBe(15);
+    for (const e of ETFS) expect(isNew(e), e.ticker).toBe(e.lev !== 1 || e.group === 'theme' || e.track.t === 'nvx');
+  });
+
+  it('예전부터 있던 상품은 출시 전에도 거래되고 과거 차트와 1년 수익률이 있다', () => {
     soon.etfs.forEach((q, i) => {
       const e = ETFS[i];
+      if (isNew(e)) return;
+      expect(q.listed && q.value > 0 && q.offer === null && q.yearAgo! > 0, e.ticker).toBe(true);
+      expect(charts.soon[i].bars.length, e.ticker).toBeGreaterThan(5);
+      expect(charts['1y'][i].bars.length, e.ticker).toBeGreaterThan(200);
+      expect(charts.all[i].bars[0].time * 1000, e.ticker).toBeLessThan(Date.UTC(2023, 0, 1));
+      const got = views[i]!.returns;
+      expect(got.map((r) => r.key), e.ticker).toEqual(expect.arrayContaining(['1w', '1m', '3m', '1y']));
+      expect(got.find((r) => r.key === '1y')!.etf, e.ticker).toBeCloseTo(q.price / q.yearAgo! - 1, 2);
+    });
+  });
+
+  it('새 상품은 출시 전에 기준가만 있고 거래가 없다', () => {
+    soon.etfs.forEach((q, i) => {
+      const e = ETFS[i];
+      if (!isNew(e)) return;
       expect(q, e.ticker).toMatchObject({ listed: false, price: e.price, prev: e.price, chgPct: 0, value: 0, volume: 0, offer: e.price });
       expect(q.aum, e.ticker).toBeCloseTo(e.aumT * 1e11, -6);
       expect(charts.soon[i].bars.length, e.ticker).toBe(0);
     });
   });
 
-  it('출시일은 정규장부터 거래하고 등락은 기준가와 견준다', () => {
+  it('새 상품은 출시일 정규장부터 거래하고 등락은 기준가와 견준다', () => {
     debut.etfs.forEach((q, i) => {
+      if (!isNew(ETFS[i])) return;
       const t = ETFS[i].ticker;
       const c = charts.debut[i];
       expect(q.listed && q.value > 0, t).toBe(true);
@@ -77,7 +101,7 @@ describe('ETF', () => {
     // 지수 ETF의 첫날 등락은 12월 31일 종가 대비 지수 등락이다
     expect(Math.abs(debut.etfs[ETF_INDEX.NACQ].chgPct - debut.index.chgPct)).toBeLessThan(0.03);
     expect(Math.abs(debut.etfs[ETF_INDEX.NACD].chgPct + 3 * debut.index.chgPct)).toBeLessThan(0.08);
-    expect(live.chart('NACQ', '1d', mid).bars[0].time * 1000).toBe(Date.UTC(2027, 0, 4));
+    expect(live.chart('NACL', '1d', mid).bars[0].time * 1000).toBe(Date.UTC(2027, 0, 4));
   });
 
   it('지수와 레버리지 ETF의 오늘 등락은 지수 등락의 배수다', () => {
@@ -91,13 +115,15 @@ describe('ETF', () => {
   it('모든 ETF가 시세와 차트를 갖고, 차트 끝이 지금 가격과 같다', () => {
     first.etfs.forEach((q, i) => {
       const t = ETFS[i].ticker;
+      const fresh = isNew(ETFS[i]);
       expect(q.ticker).toBe(t);
-      for (const v of [q.price, q.prev, q.value, q.aum, q.offer]) expect(v > 0 && Number.isFinite(v), t).toBe(true);
+      expect(fresh ? q.offer! > 0 && q.yearAgo === null : q.offer === null && q.yearAgo! > 0, t).toBe(true);
+      for (const v of [q.price, q.prev, q.value, q.aum]) expect(v > 0 && Number.isFinite(v), t).toBe(true);
       expect(q.high >= q.price && q.low <= q.price, t).toBe(true);
       for (const r of ['1d', '1w', '3m', '1y', '5y', 'all'] as const) {
         const c = live.tossChart(t, r, mid);
         expect(c.bars.length, `${t} ${r}`).toBeGreaterThan(0);
-        if (r !== '1d' && r !== '1w') expect(c.base, `${t} ${r}`).toBe(ETFS[i].price);
+        if (fresh && r !== '1d' && r !== '1w') expect(c.base, `${t} ${r}`).toBe(ETFS[i].price);
         expect(c.bars[c.bars.length - 1].close, `${t} ${r}`).toBeCloseTo(q.price, 6);
         for (const b of c.bars) expect(b.low > 0 && b.high >= Math.max(b.open, b.close) && b.low <= Math.min(b.open, b.close), `${t} ${r}`).toBe(true);
       }
@@ -117,9 +143,11 @@ describe('ETF', () => {
       if (!linked) expect(v.holdings.reduce((a, h) => a + h.weight, 0)).toBeCloseTo(1, 6);
       for (const h of v.holdings) expect(listedBy(h.ticker, ETF_BASE_DAY), `${e.ticker} ${h.ticker}`).toBe(true);
       const q = first.etfs[ETF_INDEX[e.ticker]];
-      expect(v.returns.map((r) => r.key)).toEqual(['all']);
-      expect(v.returns[0].etf).toBeCloseTo(q.price / q.offer - 1, 3);
-      if (e.track.t === 'basket') expect(v).toMatchObject({ rebalanced: ETF_BASE_DAY, next: '2027-03-19' });
+      if (isNew(e)) {
+        expect(v.returns.map((r) => r.key)).toEqual(['all']);
+        expect(v.returns[0].etf).toBeCloseTo(q.price / q.offer! - 1, 3);
+      }
+      if (e.track.t === 'basket') expect(v).toMatchObject({ rebalanced: isNew(e) ? ETF_BASE_DAY : '2026-12-18', next: '2027-03-19' });
     }
   });
 

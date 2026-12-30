@@ -1,6 +1,6 @@
 // 토스증권식 종목 차트: 프리마켓·정규장 분리, 기간 탭(프리마켓 1일 1주 3달 1년 5년 전체),
 // 캔들/선 전환, 전일 종가 점선, 최고·최저 표시, 회색 거래량 막대, 누르고 움직이면 그 시점 값.
-import { ETF_INDEX } from '../../engine/data/etfs';
+import { offerOf } from '../../engine/data/etfs';
 import { useEffect, useMemo, useRef, useState, type PointerEvent as RPointerEvent } from 'react';
 import type { ChartBar, TossChart as TossData, TossRange } from '../../engine/engine';
 import type { Session } from '../../engine/calendar';
@@ -349,7 +349,7 @@ export function TossChart({ ticker, request, live, now, session, range, setRange
       <div className="tc-note">
         {data?.prevClose != null && (range === 'pre' || range === '1d') && (
           <>
-          <i className="tc-dash" /> {data.baseDay ? '전일 종가' : ticker in ETF_INDEX ? '출시 기준가' : '공모가'} {price(data.prevClose)}
+          <i className="tc-dash" /> {data.baseDay ? '전일 종가' : offerOf(ticker) !== undefined ? '출시 기준가' : '공모가'} {price(data.prevClose)}
           {data.day && <span> · {range === 'pre' ? '데이·프리마켓' : '정규장'} {kstMd(Date.parse(data.day + 'T12:00:00Z') / 1000)}</span>}
           </>
         )}

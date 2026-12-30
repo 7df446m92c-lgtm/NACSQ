@@ -1,8 +1,7 @@
 // ETF 종목 화면의 구성 종목 탭과 상품정보 탭
 import { useEffect, useState } from 'react';
-import { ETFS, levLabel, type EtfDef } from '../../engine/data/etfs';
+import { ETFS, isNew, levLabel, type EtfDef } from '../../engine/data/etfs';
 import type { EtfQuote, EtfReturn, EtfView } from '../../engine/etf';
-import { ETF_DAY } from '../../engine/etfPlan';
 import { isEtfNews } from '../../engine/etfNews';
 import { isMajorNews } from '../../engine/newsLevel';
 import type { NewsItem, Post } from '../../engine/types';
@@ -32,10 +31,11 @@ const RATE = /국채|금리|연준|연합준비은행/;
 /** 이 ETF와 관련 있는 기사·글을 고른다. 출시를 다룬 기사는 이름이 나온 상품이면 어디서나 보인다 */
 export function etfTopic(e: EtfDef, view: EtfView | null): { news: (n: NewsItem) => boolean; post: (p: Post) => boolean } {
   const base = baseTopic(e, view);
-  const mine = (n: NewsItem) => isEtfNews(n.story?.kind) && (WIDE.has(n.story!.kind!) || `${n.headline} ${n.body}`.includes(e.ticker));
+  const mine = (n: NewsItem) => isEtfNews(n.story?.kind) && ((isNew(e) ? WIDE : ALL_WIDE).has(n.story!.kind!) || `${n.headline} ${n.body}`.includes(e.ticker));
   return { news: (n) => mine(n) || (!isEtfNews(n.story?.kind) && base.news(n)), post: (p) => p.text.includes(e.ticker) || (!p.text.includes('ETF') && base.post(p)) };
 }
-/** 모든 ETF에 걸친 기사 */
+/** 모든 ETF를 다룬 기사와, 새로 나온 상품을 함께 다룬 기사 */
+const ALL_WIDE = new Set(['etfmonth']);
 const WIDE = new Set(['etfann', 'etfstudy', 'etfeve', 'etfday', 'etfwrap', 'etfmonth']);
 
 function baseTopic(e: EtfDef, view: EtfView | null): { news: (n: NewsItem) => boolean; post: (p: Post) => boolean } {
@@ -96,7 +96,7 @@ export function EtfHoldings({ eng, e, view, open }: { eng: EngineView; e: EtfDef
   );
 }
 
-const SPAN: Record<EtfReturn['key'], string> = { '1w': '1주', '1m': '1달', '3m': '3달', '1y': '1년', '5y': '5년', all: '출시 후' };
+const SPAN: Record<EtfReturn['key'], string> = { '1w': '1주', '1m': '1달', '3m': '3달', '1y': '1년', '5y': '5년', all: '상장 이후' };
 
 export function EtfInfo({ e, q, view }: { e: EtfDef; q: EtfQuote; view: EtfView | null }) {
   const lev = levLabel(e);
@@ -110,9 +110,9 @@ export function EtfInfo({ e, q, view }: { e: EtfDef; q: EtfQuote; view: EtfView 
     [q.listed ? '순자산' : '시작 순자산', `${big(q.aum)} NUD`],
     ['총보수', `연 ${(e.fee * 100).toFixed(2)}%`],
     ['분배금', e.pays],
-    ...(view && view.yield > 0 ? ([['예상 분배율', `연 ${(view.yield * 100).toFixed(1)}%`]] as [string, string][]) : []),
-    ['출시 기준가', `${price(e.price)} NUD`],
-    ['출시일', ETF_DAY.replaceAll('-', '.')],
+    ...(view && view.yield > 0 ? ([[isNew(e) ? '예상 분배율' : '분배율', `연 ${(view.yield * 100).toFixed(1)}%`]] as [string, string][]) : []),
+    ...(isNew(e) ? ([['출시 기준가', `${price(e.price)} NUD`]] as [string, string][]) : []),
+    [isNew(e) ? '출시일' : '상장일', e.since.replaceAll('-', '.')],
   ];
   return (
     <>
