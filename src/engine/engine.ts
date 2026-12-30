@@ -371,7 +371,7 @@ export interface NewsPage {
  * 시장 계산 방식(sim·news·arcs 등)을 바꿔 과거가 달라지면 version을 올린다. 그러면 모든 기기가 시작 시각부터 새로 계산한다.
  */
 export const WORLD = {
-  version: 13,
+  version: 14,
   seed: 20261215,
   /** 이 거래일(미국 동부 날짜) 정규장 마감에서 세계가 시작된다 (한국 시각 2026-12-15 06:00) */
   startDay: '2026-12-14',
@@ -1448,11 +1448,12 @@ export class Engine {
   /** 정규장이 끝난 날까지의 일봉으로 추정한다. 상장 첫날처럼 끝난 정규장이 없으면 null */
   costs(ticker: string, now: number): CostBoard | null {
     const i = TICKER_INDEX[ticker];
-    if (i === undefined) return null;
+    const etf = ticker in ETF_INDEX ? this.snapshot(now).etfs[ETF_INDEX[ticker]] : null;
+    if (i === undefined && !etf) return null;
     const daily = this.dailyBars(ticker, now);
     const cur = sessionAt(now);
     if (cur.session !== 'closed' && daily.length && daily[daily.length - 1].time === dayTime(cur.tradingDay!)) daily.pop();
-    return costBoard(ticker, daily, this.ctx.shares[i], this.state.ipo?.[ticker]?.offer);
+    return costBoard(ticker, daily, etf ? etf.aum / etf.price : this.ctx.shares[i], this.state.ipo?.[ticker]?.offer);
   }
 
   private snapshotIndexLevel(now: number): number {

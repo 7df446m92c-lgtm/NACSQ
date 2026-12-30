@@ -68,10 +68,8 @@ export function EtfPage({ eng, open }: { eng: EngineView; open: (t: string) => v
               <span className="etf-name">
                 <CompanyLogo ticker={e.ticker} size={44} />
                 <span>
-                  <b>{e.name}</b>
-                  <i>
-                    {e.ticker} · {e.line}
-                  </i>
+                  <b>{e.ticker}</b>
+                  <i>{e.name}</i>
                 </span>
               </span>
               <span className="etf-px tnum">

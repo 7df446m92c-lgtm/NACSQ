@@ -49,11 +49,11 @@ const INST: Institution[] = [
   { key: 'nova', name: '노바 인덱스', type: '패시브', sizeT: 11.5, turn: 0.012, chase: 0, step: 0, tilt: {}, about: '가장 큰 패시브 운용사예요. 지수에 들어 있는 비중대로 모든 종목을 담아서 사고파는 데 의견이 없어요.' },
   { key: 'civil', name: '연합 공무원연금', type: '연기금', sizeT: 6.2, turn: 0.05, chase: -0.25, step: 0.01, tilt: { names: { SHRA: 1.6, BRGS: 1.5, WAYN: 1.5, UMBR: 1.3, APTS: 0.3, CYDY: 0.7, ALFD: 1.4, NCRP: 1.4, TSUN: 0.5 } }, about: '연합 최대 연기금이에요. 오래 들고 가면서 분기마다 비중을 맞추고, 크게 떨어진 종목은 더 사요.' },
   { key: 'highport', name: '하이포트 자산운용', type: '운용사', sizeT: 4.8, turn: 0.2, chase: 0.5, step: 0.04, exit: -1.7, late: true, tilt: { sectors: { SPC: 1.4, TEC: 2.6, NRG: 1, DEF: 0.3, BIO: 0.5, CIV: 0.3, LAB: 1, RES: 0.5 }, names: { STRK: 1.8, SHRA: 0, LUCH: 2.5 } }, about: '성장주를 크게 담는 운용사예요. 실적을 보고 종목을 자주 바꿔요.' },
-  { key: 'wakanda', name: '와칸다 국부펀드', type: '국부펀드', sizeT: 3.6, turn: 0.08, chase: 0.1, step: 0.03, tilt: { names: { STRK: 2.6, KUAT: 1.8, ANHM: 1.4, UMBR: 1.3, ARSK: 0.5, RDA: 0.3, MLTC: 0, KANG: 0, BALM: 0, ARQB: 0, VSKA: 0, OSCP: 0, TSUN: 0, KNDC: 0 } }, about: '비브라늄 수출로 번 돈을 굴려요. 비브라늄을 많이 쓰는 회사를 사고 무기 전문 회사는 피해요.' },
+  { key: 'wakanda', name: '와칸다 국부펀드', type: '국부펀드', sizeT: 3.6, turn: 0.08, chase: 0.1, step: 0.03, tilt: { names: { STRK: 2.6, KUAT: 1.8, ANHM: 1.4, UMBR: 1.3, ARSK: 0.5, RDA: 0.3, MLTC: 0, KTAO: 0, BALM: 0, ARQB: 0, VSKA: 0, OSCP: 0, TSUN: 0, KNDC: 0 } }, about: '비브라늄 수출로 번 돈을 굴려요. 비브라늄을 많이 쓰는 회사를 사고 무기 전문 회사는 피해요.' },
   { key: 'grain', name: '그레인 벨트 홀딩스', type: '가치투자', sizeT: 3.4, turn: 0.1, chase: -0.3, step: 0.08, exit: -2.1, late: true, picks: { STRK: 28, WYLT: 21, SHRA: 14, UMBR: 12, WAYN: 9, BIOT: 8, ANHM: 4, BRGS: 2.5, TRAT: 1.5, PTRC: 9, ALFD: 5, EBM: 4 }, about: '곡물 보험에서 시작한 지주회사예요. 몇 종목만 골라 아주 오래 들고 가요.' },
   { key: 'nyunion', name: '뉴욕 연합은행', type: '은행', sizeT: 3.0, turn: 0.05, chase: 0.05, step: 0.01, tilt: { names: { STRK: 1.2, WYLT: 1.2 } }, about: '고객이 맡긴 자산을 신탁으로 굴려요. 큰 종목 위주이고 변화가 작아요.' },
   { key: 'republic', name: '행성간 공화국 투자기금', type: '국부펀드', sizeT: 2.6, turn: 0.1, chase: 0.4, step: 0.03, tilt: { sectors: { SPC: 2.6, DEF: 1.3, RES: 0.8 }, rest: 0.2 }, about: '우주와 조선 회사를 중심으로 담아요. 외곽 성계의 긴장이 커지면 국방주를 늘려요.' },
-  { key: 'europe', name: '유럽 연기금', type: '연기금', sizeT: 2.4, turn: 0.06, chase: -0.15, step: 0.02, tilt: { names: { UMBR: 1.8, WYLT: 1.6, MLTC: 0.4, VSKA: 0, KANG: 0, BALM: 0, ARQB: 0, EBM: 2, WNS: 1.6, TSUN: 0, KNDC: 0 } }, about: '유럽 도시들의 공동 연기금이에요. 무기 전문 회사는 담지 않아요.' },
+  { key: 'europe', name: '유럽 연기금', type: '연기금', sizeT: 2.4, turn: 0.06, chase: -0.15, step: 0.02, tilt: { names: { UMBR: 1.8, WYLT: 1.6, MLTC: 0.4, VSKA: 0, KTAO: 0, BALM: 0, ARQB: 0, EBM: 2, WNS: 1.6, TSUN: 0, KNDC: 0 } }, about: '유럽 도시들의 공동 연기금이에요. 무기 전문 회사는 담지 않아요.' },
   { key: 'capnote', name: '캐피털 노트 시큐리티즈', type: '마켓메이커', sizeT: 2.0, turn: 0.35, chase: 0, step: 0, tilt: {}, options: 'mm', about: '사고파는 호가를 대는 회사예요. 거래에 쓰는 재고라서 늘고 줄어도 전망으로 보기는 어려워요.' },
   { key: 'arsbank', name: '아라사카 은행', type: '은행', sizeT: 1.8, turn: 0.09, chase: 0.1, step: 0.04, picks: { KUAT: 30, WYLT: 18, ANHM: 14, STRK: 12, LUCH: 9, VISK: 8, RDA: 7, TRAT: 2, EBM: 6, KNDC: 2, WNS: 3 }, about: '돈을 빌려준 회사의 지분도 함께 갖는 일본계 은행이에요. 계열사 아라사카 캐피털의 몫까지 대신 신고해요.' },
   { key: 'labor', name: '재건 노동자연금', type: '연기금', sizeT: 1.6, turn: 0.05, chase: -0.15, step: 0.02, tilt: { sectors: { CIV: 7, NRG: 1.5, DEF: 0.4 }, rest: 0.6 }, about: '건설과 인프라 노조의 연금이에요. 도시 재건 회사의 비중이 유난히 커요.' },
@@ -127,6 +127,6 @@ export const LATER_VENTURES: readonly [string, string, string][] = [
 /** 이름을 따로 적지 않는 나머지 제출 기관이 갖는 몫 (유통 주식 대비) */
 export const OTHERS_OF_FLOAT = 0.23;
 /** 레드 라인이 풋을 살 만한 종목 (정부 지배 회사는 뺀다) */
-export const PUT_TARGETS = ['MLTC', 'WAYN', 'CYDY', 'OSCP', 'TYRL', 'LUCH', 'APTS', 'KANG', 'DPHI', 'VISK', 'INGT', 'ORCA'];
+export const PUT_TARGETS = ['MLTC', 'WAYN', 'CYDY', 'OSCP', 'TYRL', 'LUCH', 'APTS', 'KTAO', 'DPHI', 'VISK', 'INGT', 'ORCA'];
 /** 연합 정부가 가져서 기관이 살 수 없는 몫 */
 export const GOV_STAKE: Record<string, number> = { BRGS: 0.51 };

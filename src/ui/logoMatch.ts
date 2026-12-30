@@ -10,6 +10,7 @@ const EXTRA: Record<string, string[]> = {
   WYLT: ['weyland', 'yutani', '웨이랜드', '유타니'],
   KUAT: ['kuat', '쿠앗'],
   ARSK: ['arasaka'],
+  KTAO: ['kang', 'kangtao', '캉타오'],
   BRAY: ['clovis', 'bray', '클로비스', '브레이'],
   ANHM: ['anaheim', '애너하임', '아나하임'],
   MLTC: ['militech'],

@@ -127,7 +127,7 @@ export function TossStock({ eng, ticker, back, open }: { eng: EngineView; ticker
         <div className="ts-bar-mid">
           {compact && (
             <>
-              <b>{nameOf(ticker)}</b>
+              <b>{etf ? ticker : nameOf(ticker)}</b>
               <span className="ts-num">{price(shown)}</span>
               <span className={`ts-num ${tone(diff)}`}>{pp(diffPct, 1)}</span>
             </>
@@ -169,7 +169,7 @@ export function TossStock({ eng, ticker, back, open }: { eng: EngineView; ticker
       <div className="ts-page">
         <main className="ts-main">
           <header className="ts-head" ref={headRef}>
-            <div className="ts-name">
+            <div className={`ts-name ${etf ? 'etf-long' : ''}`}>
               <h1>{nameOf(ticker)}</h1>
               <button className="ts-chip" onClick={() => setMenu(menu === 'search' ? null : 'search')} aria-label="다른 종목 찾기">
                 {ticker}
@@ -223,7 +223,7 @@ export function TossStock({ eng, ticker, back, open }: { eng: EngineView; ticker
             <section className="ts-sec chart">
               <TossChart ticker={ticker} request={eng.request} live={q.price} now={snap.now} session={snap.session} range={range} setRange={setRange} kind={kind} setKind={setKind} onBase={setRef} onHover={setHover} />
               <Quotes eng={eng} ticker={ticker} />
-              {!etf && <CostCard eng={eng} ticker={ticker} />}
+              <CostCard eng={eng} ticker={ticker} />
             </section>
           )}
 

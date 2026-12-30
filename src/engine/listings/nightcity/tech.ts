@@ -239,7 +239,7 @@ export const TECH: Move[] = [
     ],
     events: [{ m: 3, n: 3, w: 4, f: 'launch', title: '키로시 신형 안구 발표', detail: '다음 세대 인공 안구와 기능 갱신' }, { m: 10, n: 1, w: 3, f: 'audit', title: '키로시 시각 정보 외부 감사 결과', detail: '사용자 시야 자료를 어떻게 다루는지 점검' }, { m: 7, n: 2, w: 3, f: 'expo', title: '키로시 시각 기술 공개일', detail: '가미스와 공장 견학과 어스 크랙스 공연' }],
     hearing: { committee: '과학기술위원회', topic: '인공 안구의 시각 정보 수집 의혹', w: 1.1 }, review: { body: '연합 보건청', what: '4세대 인공 안구 판매 허가', w: 0.9 },
-    rel: [['KRSH', 'DYNL', 'competition', 0.7, '인공 안구 경쟁'], ['KRSH', 'MLTC', 'supplier', 0.4, '스마트 조준경'], ['KRSH', 'KANG', 'supplier', 0.4, '유도 조준 센서'], ['SCHO', 'KRSH', 'supplier', 0.3, '안구용 칩']],
+    rel: [['KRSH', 'DYNL', 'competition', 0.7, '인공 안구 경쟁'], ['KRSH', 'MLTC', 'supplier', 0.4, '스마트 조준경'], ['KRSH', 'KTAO', 'supplier', 0.4, '유도 조준 센서'], ['SCHO', 'KRSH', 'supplier', 0.3, '안구용 칩']],
     tags: { 군사충돌: 1, AI사고: -1 }, tier: 'mid', makes: '인공 안구·조준경', links: [{ from: 'KRSH', to: 'X:CITY', type: 'customer', label: '병원 이식', w: 0.6 }],
     logo: { bg: '#0b0d12', svg: '<path d="M8 32 Q32 10 56 32 Q32 54 8 32Z" fill="none" stroke="#e9edf5" stroke-width="3.6"/><circle cx="32" cy="32" r="10" fill="#ff3d5a"/><circle cx="32" cy="32" r="4" fill="#0b0d12"/><path d="M32 16 V22 M32 42 V48" stroke="#ff3d5a" stroke-width="3"/>' },
     lore: [['키로시 눈 달면 안경 못 돌아감', '우리 할머니 이걸로 다시 보신다', '시계 만들던 집이 눈을 만든다는 게 로망임', '어스 크랙스 때문에 키로시 달았다'], ['내가 보는 걸 회사도 본다고 생각하면 소름', '눈에 광고 뜨면 진짜 미쳐 버릴 듯', '자이스랑 첩보전 하는 거 영화냐', '싼 거 샀다가 눈 꺼졌다는 후기 봤음']],

@@ -18,7 +18,7 @@ const COMMON: Pool = {
 };
 const LOCAL: Record<string, Pool> = {
   ARSK: { first: ['켄지', '유리코', '다이스케', '아야메', '히로시', '나오미', '신이치', '레이코'], last: ['모리시타', '구로카와', '하시모토', '니시무라', '다케우치', '이와사키', '오노데라', '시라이시'] },
-  KANG: { first: ['즈하오', '리화', '밍위안', '쉐메이', '젠궈', '샤오팅', '원빈', '자이'], last: ['린', '저우', '쑨', '허', '궈', '탕', '정', '루'] },
+  KTAO: { first: ['즈하오', '리화', '밍위안', '쉐메이', '젠궈', '샤오팅', '원빈', '자이'], last: ['린', '저우', '쑨', '허', '궈', '탕', '정', '루'] },
   VSKA: { first: ['드미트리', '옐레나', '세르게이', '이리나', '아르툠', '나탈리야', '빅토르', '올가'], last: ['오를로프', '벨로프', '소콜로프', '그로모프', '자이체프', '코즐로프', '레베데프', '모로조프'] },
   SCHO: { first: ['도윤', '서연', '정훈', '미경', '태준', '은주', '상우', '지현'], last: ['박', '이', '최', '정', '윤', '한', '오', '서'] },
   VISK: { first: ['아룬', '프리야', '비크람', '라디카', '산제이', '미라', '데브', '카비타'], last: ['라오', '메타', '이예르', '샤르마', '나이르', '데사이', '카푸르', '보세'] },
@@ -37,7 +37,7 @@ export function makeName(ticker: string, rng: Rng, not: string[] = []): string {
     // 새로 오는 사람은 다른 지역 출신일 수도 있다
     const p = LOCAL[key] && rng.chance(0.7) ? LOCAL[key] : COMMON;
     const [f, l] = [rng.pick(p.first), rng.pick(p.last)];
-    const name = (key === 'KANG' || key === 'SCHO') && p !== COMMON ? `${l}${f}` : key === 'ARSK' && p !== COMMON ? `${l} ${f}` : `${f} ${l}`;
+    const name = (key === 'KTAO' || key === 'SCHO') && p !== COMMON ? `${l}${f}` : key === 'ARSK' && p !== COMMON ? `${l} ${f}` : `${f} ${l}`;
     if (!not.includes(name)) return name;
   }
 }

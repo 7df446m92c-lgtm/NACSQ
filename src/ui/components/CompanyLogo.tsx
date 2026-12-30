@@ -52,7 +52,7 @@ const LOGOS: Record<string, { bg: string; fg: string; ac: string; g: Glyph }> = 
   // 다리 아치: 도시와 도시를 잇는다
   BRGS: { bg: '#101418', fg: '#e8c872', ac: '#e8c872', g: (fg) => (<><path d="M10 42 Q32 12 54 42" fill="none" stroke={fg} strokeWidth="4" /><path d="M8 44 H56" stroke={fg} strokeWidth="3.5" /><path d="M20 30 V44 M32 26 V44 M44 30 V44" stroke={fg} strokeWidth="2" /></>) },
   // 조준선
-  KANG: { bg: '#d6452b', fg: '#fff1ec', ac: '#fff1ec', g: (fg) => (<><circle cx="32" cy="32" r="15" fill="none" stroke={fg} strokeWidth="3.5" /><circle cx="32" cy="32" r="4" fill={fg} /><path d="M32 10 V20 M32 44 V54 M10 32 H20 M44 32 H54" stroke={fg} strokeWidth="3.5" /></>) },
+  KTAO: { bg: '#d6452b', fg: '#fff1ec', ac: '#fff1ec', g: (fg) => (<><circle cx="32" cy="32" r="15" fill="none" stroke={fg} strokeWidth="3.5" /><circle cx="32" cy="32" r="4" fill={fg} /><path d="M32 10 V20 M32 44 V54 M10 32 H20 M44 32 H54" stroke={fg} strokeWidth="3.5" /></>) },
   DPHI: { bg: '#3d5a80', fg: '#e0fbfc', ac: '#98c1d9', g: (fg, ac) => (<><path d="M32 14 L52 48 H12 Z" fill={fg} /><path d="M32 28 L41 44 H23 Z" fill={ac} /></>) },
   VSKA: { bg: '#5e1a1d', fg: '#f1dede', ac: '#d9a441', g: (fg, ac) => (<><path d="M32 10 L50 17 V32 C50 44 41 51 32 54 C23 51 14 44 14 32 V17 Z" fill={fg} /><path d="M24 30 H40 M32 22 V44" stroke={ac} strokeWidth="4" /></>) },
   // 플라스크, 초록 화학

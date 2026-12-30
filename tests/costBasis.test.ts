@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { costBoard, dotColumns } from '../src/engine/costBasis';
+import { columnRange, costBoard, dotColumns } from '../src/engine/costBasis';
 import { COMPANIES } from '../src/engine/data/companies';
 import { Engine } from '../src/engine/engine';
 import { MemoryKV } from '../src/engine/persist';
@@ -25,7 +25,7 @@ describe('투자자 평단가', () => {
       expect(sum(cols)).toBe(100);
       expect(sum(cols.slice(0, line))).toBe(dots.filter((d) => d < close).length);
     }
-    expect(dotColumns(Array(100).fill(5), 5)).toEqual({ cols: [100], line: 0 });
+    expect(dotColumns(Array(100).fill(5), 5)).toEqual({ cols: [100], line: 0, step: 0 });
   });
 
   it('모든 종목에서 값이 맞물리고, 정규장이 끝날 때만 바뀐다', async () => {
@@ -50,5 +50,21 @@ describe('투자자 평단가', () => {
     expect(e.costs('STRK', t)).toEqual(pre[0]);
     const after = run('2026-12-23T06:30:00');
     expect(e.costs('STRK', t)!.close).toBeCloseTo(after.quotes[0].price, 4);
+  });
+
+  it('누른 칸의 평단가 범위 안에 그 칸의 점이 모두 들어 있다', () => {
+    const dots = Array.from({ length: 100 }, (_, i) => 40 + i * 0.7 + (i % 7) * 0.05).sort((a, b) => a - b);
+    for (const close of [30, 55.5, 80, 130]) {
+      const d = dotColumns(dots, close);
+      let at = 0;
+      d.cols.forEach((n, k) => {
+        if (!n) return;
+        const [lo, hi] = columnRange({ close, dots }, d, k);
+        expect(dots[at]).toBeGreaterThanOrEqual(lo - 1e-6);
+        expect(dots[at + n - 1]).toBeLessThanOrEqual(hi + 1e-6);
+        at += n;
+      });
+      expect(at).toBe(100);
+    }
   });
 });

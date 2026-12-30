@@ -76,7 +76,7 @@ export const TRAITS: Record<string, Traits> = {
   // 데스 스트랜딩: 브리지스, 카이랄 네트워크, 배달, 연합 51%
   BRGS: { biz: ['service', 'gov'], item: '카이랄 물류', unit: '건', site: '캐피털 노트 시티 배송 센터', client: '연합 정부', rival: '오르카' },
   // 사이버펑크: 캉 타오, 스마트 무기
-  KANG: { biz: ['product', 'plant', 'defense'], item: '스마트 유도탄', unit: '발', site: '나이트시티 조립 공장', client: '아시아 블록 국방부', rival: '밀리테크' },
+  KTAO: { biz: ['product', 'plant', 'defense'], item: '스마트 유도탄', unit: '발', site: '나이트시티 조립 공장', client: '아시아 블록 국방부', rival: '밀리테크' },
   // 세계관 설정: 달 소재 프린팅, M4 워커
   DPHI: { biz: ['product', 'plant'], item: 'M4 워커', unit: '대', site: '달 연구 단지 프린팅 라인', client: '루청', rival: '애너하임' },
   // 오버워치: 볼스카야, 스뱌토고르, 카탸 볼스카야
@@ -115,7 +115,7 @@ export const SPOKES: Record<string, string> = {
   BRAY: '엘리자베스 브레이', ANHM: '멜라니 휴 카바인 회장', MLTC: '도널드 런디', UMBR: '오즈웰 스펜서', SHRA: '루퍼스 신라 부사장',
   CYDY: '마일스 다이슨 연구 책임자', WAYN: '루시우스 폭스 CEO', TYRL: '엘든 타이렐', LUCH: '회사 대변인', BIOT: '마르타 벨라스케스 CEO',
   ARQB: '회사 대변인', ORCA: '이산 레예스 CEO', BALM: '회사 대변인', VISK: '시메트라', OMNC: '감독신탁 관리인',
-  BRGS: '다이하드맨 국장', KANG: '천웨이란 회장', DPHI: '토비아스 렌 CEO', VSKA: '카탸 볼스카야 CEO', OSCP: '노먼 오스본',
+  BRGS: '다이하드맨 국장', KTAO: '천웨이란 회장', DPHI: '토비아스 렌 CEO', VSKA: '카탸 볼스카야 CEO', OSCP: '노먼 오스본',
   BLKM: '일라이 밴스 박사', TRAT: '아이린 오코너 CEO', APTS: '케이브 존슨', INGT: '존 해먼드', HELX: '회사 대변인',
   ...listingTable((l) => l.spoke),
 };

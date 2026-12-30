@@ -77,6 +77,15 @@ describe('ETF', () => {
     }
   });
 
+  it('ETF도 투자자 평단가를 준다', () => {
+    for (const e of ETFS) {
+      const b = live.costs(e.ticker, mid)!;
+      expect(b.dots.length, e.ticker).toBe(100);
+      expect(b.people, e.ticker).toBeGreaterThan(1000);
+      expect(b.min > 0 && b.max >= b.min, e.ticker).toBe(true);
+    }
+  });
+
   it('거래일이 끝나면 정규장 마지막 가격이 다음 날의 기준가가 된다', () => {
     const close = kst('2026-12-09T06:00:00');
     live.tick(close - 1000);

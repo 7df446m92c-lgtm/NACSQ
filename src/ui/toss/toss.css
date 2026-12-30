@@ -858,9 +858,33 @@
 }
 .cb-plot svg {
   display: block;
+  cursor: pointer;
+  /* 누른 채 옆으로 움직이면 점을 고르고, 위아래로 밀면 화면이 내려간다 */
+  touch-action: pan-y;
+  user-select: none;
+  -webkit-user-select: none;
+  -webkit-touch-callout: none;
+  -webkit-tap-highlight-color: transparent;
 }
 .cb-plot circle {
   fill: currentColor;
+}
+.cb-plot .held circle:not(.on) {
+  opacity: 0.32;
+}
+.cb-hold {
+  stroke: var(--t-faint);
+  stroke-width: 1.5;
+}
+.cb-tip {
+  fill: var(--t-fill);
+  stroke: var(--t-line);
+}
+.cb-tip-text {
+  fill: var(--t-text2);
+  font-size: 15px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
 }
 .cb-line {
   stroke: var(--t-faint);

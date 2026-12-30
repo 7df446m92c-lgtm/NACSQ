@@ -132,6 +132,33 @@
   word-break: keep-all;
 }
 
+.etf-logo {
+  position: relative;
+  display: inline-block;
+  flex: none;
+  vertical-align: middle;
+}
+.etf-logo > .co-logo {
+  display: block;
+}
+/* 레버리지·인버스 배수 배지 */
+.etf-logo > b {
+  position: absolute;
+  right: -4px;
+  bottom: -3px;
+  padding: 0 4px;
+  border-radius: 5px;
+  box-shadow: 0 0 0 1.5px var(--tz-bg);
+  background: #ffc83d;
+  color: #1b1d24;
+  font: 800 11px/1.45 var(--sans);
+  letter-spacing: -0.03em;
+}
+.etf-logo > b.inv {
+  background: #4b8dff;
+  color: #ffffff;
+}
+
 /* 종목 화면 안 */
 .ei-first > .ts-card:first-child {
   margin-top: 0;
@@ -269,6 +296,21 @@
 }
 
 @media (max-width: 860px) {
+  /* 긴 상품 이름도 티커와 한 줄에 둔다. 두 줄이 되면 기간 버튼이 첫 화면 밖으로 밀린다 */
+  .toss .etf-long {
+    flex-wrap: nowrap;
+  }
+  .toss .etf-long h1 {
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    font-size: 17px;
+    line-height: 28px;
+  }
+  .toss .etf-long .ts-chip {
+    flex: none;
+  }
   .etf {
     padding: 0 20px 60px;
   }

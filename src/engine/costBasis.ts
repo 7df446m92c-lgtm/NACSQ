@@ -85,13 +85,24 @@ export interface DotColumns {
   cols: number[];
   /** 종가 선이 놓이는 자리: 이 칸의 왼쪽 경계. 그 왼쪽은 모두 수익, 오른쪽은 모두 손실 */
   line: number;
+  /** 칸 하나의 가격 폭. 모두 같은 가격이면 0 */
+  step: number;
+}
+
+/** k번째 칸에 든 투자자의 평단가 범위. 양 끝 칸은 실제 최소·최대 평단가에서 멈춘다 */
+export function columnRange(b: Pick<CostBoard, 'close' | 'dots'>, d: DotColumns, k: number): [number, number] {
+  const lo = b.dots[0];
+  const hi = b.dots[b.dots.length - 1];
+  if (!d.step) return [lo, hi];
+  const from = b.close + (k - d.line) * d.step;
+  return [Math.max(lo, from), Math.min(hi, from + d.step)];
 }
 
 /** 점을 같은 가격 간격의 칸으로 쌓는다. 한 칸이 너무 높아지면 간격을 좁힌다 */
 export function dotColumns(dots: number[], close: number): DotColumns {
   const lo = Math.min(dots[0], close);
   const hi = Math.max(dots[dots.length - 1], close);
-  let out: DotColumns = { cols: [dots.length], line: dots[0] < close ? 1 : 0 };
+  let out: DotColumns = { cols: [dots.length], line: dots[0] < close ? 1 : 0, step: 0 };
   if (!(hi > lo)) return out;
   for (let n = 20; n <= 32; n += 2) {
     const step = (hi - lo) / n;
@@ -102,7 +113,7 @@ export function dotColumns(dots: number[], close: number): DotColumns {
       const k = d < close ? Math.max(0, line - Math.max(1, Math.ceil((close - d) / step - 1e-9))) : line + Math.floor((d - close) / step + 1e-9);
       cols[k] = (cols[k] ?? 0) + 1;
     }
-    out = { cols: Array.from(cols, (v) => v ?? 0), line };
+    out = { cols: Array.from(cols, (v) => v ?? 0), line, step };
     if (Math.max(...out.cols) <= 10) break;
   }
   return out;

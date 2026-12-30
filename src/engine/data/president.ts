@@ -88,7 +88,7 @@ export const LEADERS: Leader[] = [
   { key: 'russia', nation: '러시아', short: '러시아', title: '대통령', name: '이반 소콜로프', from: '가공 [제안] · 카탸 볼스카야 (오버워치)', note: '옴닉 위협 최전선. 볼스카야 인더스트리와 한몸처럼 움직인다', tickers: ['VSKA', 'OMNC'] },
   { key: 'india', nation: '인도', short: '인도', title: '총리', name: '아르준 메타', from: '가공 [제안] · 산제이 코르팔 (오버워치, 비슈카르)', note: '하드라이트 계획도시 수출을 국가 사업으로 민다', tickers: ['VISK'] },
   { key: 'egypt', nation: '이집트', short: '이집트', title: '대통령', name: '라일라 하산', from: '가공 [제안] · 헬릭스 시큐리티 (오버워치)', note: '기자 고원 아누비스 시설 관리가 최대 안보 과제', tickers: ['HELX'] },
-  { key: 'dafeng', nation: '동아시아 공업연맹', short: '동아시아', title: '의장', name: '첸 하오란', from: '가공 [제안] · 캉 타오(사이버펑크), 다펑(아머드 코어 VI)', note: '군수·기체 부품 공급망의 허브', tickers: ['KANG', 'BALM', 'CYDY'] },
+  { key: 'dafeng', nation: '동아시아 공업연맹', short: '동아시아', title: '의장', name: '첸 하오란', from: '가공 [제안] · 캉 타오(사이버펑크), 다펑(아머드 코어 VI)', note: '군수·기체 부품 공급망의 허브', tickers: ['KTAO', 'BALM', 'CYDY'] },
   { key: 'euro', nation: '유럽 도시연맹', short: '유럽', title: '집행위원장', name: '엘레나 마르케티', from: '가공 [제안] · 스펜서 가문(바이오하자드)의 입김', note: '제약·생명 규제가 가장 깐깐한 블록', tickers: ['UMBR', 'BIOT', 'WYLT', 'TYRL'] },
   { key: 'talokan', nation: '탈로칸', short: '탈로칸', title: '왕', name: '쿠쿨칸 네이머', from: 'MCU 블랙 팬서: 와칸다 포에버', note: '해저 왕국. 비브라늄 해저 광맥을 지킨다. 지금은 잠잠', tickers: ['STRK', 'ORCA'], vib: 0.04 },
 ];
