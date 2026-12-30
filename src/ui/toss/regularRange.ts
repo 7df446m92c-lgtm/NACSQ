@@ -1,7 +1,8 @@
 // 1일·52주 범위와 시가. 차트와 같은 정규장 일봉에서 뽑아 차트의 최고·최저와 늘 같은 값이 나온다
 import { useEffect, useState } from 'react';
-import type { ChartBar, Quote } from '../../engine/engine';
+import type { ChartBar } from '../../engine/engine';
 import type { Session } from '../../engine/calendar';
+import type { AnyQuote } from '../quotes';
 import type { EngineView } from '../useEngine';
 
 export interface RegularRange {
@@ -14,7 +15,7 @@ export interface RegularRange {
   year: { hi: number; lo: number };
 }
 
-export function useRegularRange(request: EngineView['request'], q: Quote, session: Session): RegularRange {
+export function useRegularRange(request: EngineView['request'], q: AnyQuote, session: Session): RegularRange {
   const { ticker } = q;
   const [got, setGot] = useState<{ ticker: string; bars: ChartBar[] } | null>(null);
   useEffect(() => {

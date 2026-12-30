@@ -1,10 +1,14 @@
 // 개별 종목 화면 (토스증권 종목 상세를 거의 그대로): 머리(이름·티커·가격·등락) → 탭(차트·옵션·종목정보·뉴스·커뮤니티).
+// ETF(#/s/NACQ)도 이 화면을 쓴다. 옵션·종목정보 대신 구성 종목·상품정보 탭이 나온다 (etf/EtfInfo.tsx).
 // 차트 탭: 프리마켓/정규장 분리 차트, 기간 탭, 캔들/선, 전일 종가 점선, 시세 범위, 일별 시세, 투자자 평단가.
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { COMPANIES, SECTORS, TICKER_INDEX } from '../../engine/data/companies';
+import { ETFS, ETF_GROUPS, ETF_INDEX, etfOf, levLabel } from '../../engine/data/etfs';
 import type { ChartBar, TossRange } from '../../engine/engine';
 import type { Book } from '../../engine/book';
 import type { NewsItem, Post } from '../../engine/types';
+import { EtfHoldings, EtfInfo, EtfSoon, etfTopic, useEtfView } from '../etf/EtfInfo';
+import { SOON, isQuoted, isSoon, nameOf, quoteOf } from '../quotes';
 import type { EngineView } from '../useEngine';
 import { ago, big, int, pp, price, signed, tone } from '../format';
 import { PostCard } from '../hud/PostCard';
@@ -18,7 +22,7 @@ import { useAlerts, useBreakingOn, useChartKind, usePriceAlertOn, useTheme, useW
 import './toss.css';
 
 // 호가 탭은 매매 기능을 붙일 때 다시 연다 (OrderBook은 남겨 둠)
-type Tab = 'chart' | 'option' | 'info' | 'news' | 'community';
+type Tab = 'chart' | 'option' | 'hold' | 'info' | 'news' | 'community';
 const TABS: { k: Tab; label: string }[] = [
   { k: 'chart', label: '차트' },
   { k: 'option', label: '옵션' },
@@ -26,12 +30,23 @@ const TABS: { k: Tab; label: string }[] = [
   { k: 'news', label: '뉴스' },
   { k: 'community', label: '커뮤니티' },
 ];
+const ETF_TABS: { k: Tab; label: string }[] = [
+  { k: 'chart', label: '차트' },
+  { k: 'hold', label: '구성 종목' },
+  { k: 'info', label: '상품정보' },
+  { k: 'news', label: '뉴스' },
+  { k: 'community', label: '커뮤니티' },
+];
 
 export function TossStock({ eng, ticker, back, open }: { eng: EngineView; ticker: string; back: () => void; open: (t: string) => void }) {
   const snap = eng.snap!;
-  const i = TICKER_INDEX[ticker];
-  const c = COMPANIES[i];
-  const q = snap.quotes[i];
+  const etf = etfOf(ticker);
+  const c = etf ? null : COMPANIES[TICKER_INDEX[ticker]];
+  const q = quoteOf(snap, ticker)!;
+  const soon = isSoon(ticker, snap.now);
+  const etfView = useEtfView(eng, etf ? ticker : null);
+  // 선물·국채·변동성 ETF는 담은 종목이 없다
+  const tabs = !etf ? TABS : etfView && !etfView.holdings.length ? ETF_TABS.filter((t) => t.k !== 'hold') : ETF_TABS;
   const [theme] = useTheme();
   const [tab, setTab] = useState<Tab>('chart');
   // 처음 여는 기간은 장 시간에 맞춘다: 데이·프리마켓에는 프리마켓, 그 밖에는 1일. 직접 고르면 그 종목을 보는 동안 그대로 둔다
@@ -52,7 +67,7 @@ export function TossStock({ eng, ticker, back, open }: { eng: EngineView; ticker
     setTab('chart');
     setMenu(null);
     let alive = true;
-    eng.request({ kind: 'feed', ticker, limit: 300 }).then((r) => {
+    eng.request({ kind: 'feed', ticker: etfOf(ticker) ? null : ticker, limit: etfOf(ticker) ? 1500 : 300 }).then((r) => {
       if (alive && r.kind === 'feed') setArchive({ news: r.news, posts: r.posts });
     });
     return () => {
@@ -70,16 +85,20 @@ export function TossStock({ eng, ticker, back, open }: { eng: EngineView; ticker
     return () => window.removeEventListener('scroll', on);
   }, []);
 
+  // ETF는 담은 종목이나 기초자산을 다룬 기사와 글을 모은다
+  const topic = useMemo(() => (etf ? etfTopic(etf, etfView) : null), [etf, etfView]);
   const news = useMemo(() => {
-    const live = eng.news.filter((n) => n.tickers.includes(ticker) || ticker in n.impact);
+    const mine = topic?.news ?? ((n: NewsItem) => n.tickers.includes(ticker) || ticker in n.impact);
+    const live = eng.news.filter(mine);
     const seen = new Set(live.map((n) => n.id));
-    return [...live, ...archive.news.filter((n) => !seen.has(n.id))].sort((a, b) => b.time - a.time);
-  }, [eng.news, archive.news, ticker]);
+    return [...live, ...archive.news.filter((n) => !seen.has(n.id) && mine(n))].sort((a, b) => b.time - a.time);
+  }, [eng.news, archive.news, ticker, topic]);
   const posts = useMemo(() => {
-    const live = eng.posts.filter((p) => p.ticker === ticker);
+    const mine = topic?.post ?? ((p: Post) => p.ticker === ticker);
+    const live = eng.posts.filter(mine);
     const seen = new Set(live.map((p) => p.id));
-    return [...live, ...archive.posts.filter((p) => !seen.has(p.id))].sort((a, b) => b.time - a.time);
-  }, [eng.posts, archive.posts, ticker]);
+    return [...live, ...archive.posts.filter((p) => !seen.has(p.id) && mine(p))].sort((a, b) => b.time - a.time);
+  }, [eng.posts, archive.posts, ticker, topic]);
 
   const liked = watch.includes(ticker);
   const toggleLike = () => setWatch(liked ? watch.filter((t) => t !== ticker) : [ticker, ...watch]);
@@ -96,7 +115,7 @@ export function TossStock({ eng, ticker, back, open }: { eng: EngineView; ticker
   const diffPct = base ? (diff / base) * 100 : NaN;
   // 상장 첫날은 견줄 정규장이 없어 공모가가 기준이다
   const firstDay = range === '1d' && snap.ipos.some((v) => v.ticker === ticker && v.offer === q.prev);
-  const vsLabel = hover ? hover.label : firstDay ? '공모가보다' : VS_LABEL[range];
+  const vsLabel = hover ? hover.label : etf && base != null && ref?.baseDay === null ? '출시 기준가보다' : firstDay ? '공모가보다' : VS_LABEL[range];
 
   return (
     <div className={`toss ${theme}`}>
@@ -109,9 +128,9 @@ export function TossStock({ eng, ticker, back, open }: { eng: EngineView; ticker
         <div className="ts-bar-mid">
           {compact && (
             <>
-              <b>{c.name}</b>
+              <b>{etf ? ticker : nameOf(ticker)}</b>
               <span className="ts-num">{price(shown)}</span>
-              <span className={`ts-num ${tone(diff)}`}>{pp(diffPct, 1)}</span>
+              {!soon && <span className={`ts-num ${tone(diff)}`}>{pp(diffPct, 1)}</span>}
             </>
           )}
         </div>
@@ -120,12 +139,12 @@ export function TossStock({ eng, ticker, back, open }: { eng: EngineView; ticker
             <path d="M12 21s-7.5-4.6-9.4-9.3C1.2 8.2 3.4 4.5 7 4.5c2 0 3.4 1.1 5 3 1.6-1.9 3-3 5-3 3.6 0 5.8 3.7 4.4 7.2C19.5 16.4 12 21 12 21z" />
           </svg>
         </button>
-        <button className="ts-icon bell" onClick={() => setMenu(menu === 'alert' ? null : 'alert')} aria-label="가격 알림">
+        {!soon && <button className="ts-icon bell" onClick={() => setMenu(menu === 'alert' ? null : 'alert')} aria-label="가격 알림">
           <svg width="26" height="26" viewBox="0 0 24 24">
             <path d="M12 3a6 6 0 0 0-6 6v4.2L4.3 16.5c-.4.7.1 1.5.9 1.5h13.6c.8 0 1.3-.8.9-1.5L18 13.2V9a6 6 0 0 0-6-6z" />
             <circle cx="12" cy="20.2" r="2" />
           </svg>
-        </button>
+        </button>}
         <button className="ts-icon" onClick={() => setMenu(menu === 'more' ? null : 'more')} aria-label="더 보기">
           <svg width="24" height="24" viewBox="0 0 24 24" fill="currentColor">
             <circle cx="5" cy="12" r="2" />
@@ -151,10 +170,10 @@ export function TossStock({ eng, ticker, back, open }: { eng: EngineView; ticker
       <div className="ts-page">
         <main className="ts-main">
           <header className="ts-head" ref={headRef}>
-            <div className="ts-name">
-              <h1>{c.name}</h1>
+            <div className={`ts-name ${etf ? 'etf-long' : ''}`}>
+              <h1>{nameOf(ticker)}</h1>
               <button className="ts-chip" onClick={() => setMenu(menu === 'search' ? null : 'search')} aria-label="다른 종목 찾기">
-                {c.ticker}
+                {ticker}
                 <svg width="14" height="14" viewBox="0 0 24 24">
                   <circle cx="10.5" cy="10.5" r="6.5" fill="none" stroke="currentColor" strokeWidth="2.6" />
                   <path d="m15.5 15.5 5 5" stroke="currentColor" strokeWidth="2.6" strokeLinecap="round" />
@@ -168,22 +187,32 @@ export function TossStock({ eng, ticker, back, open }: { eng: EngineView; ticker
                 <small>NUD</small>
               </div>
             </div>
-            <div className="ts-change">
+            {soon ? <div className="ts-change ts-sub">출시 기준가</div> : <div className="ts-change">
               <span className="ts-sub">{vsLabel}</span>{' '}
               <span className={`ts-num ${tone(diff)}`}>
                 {signed(diff)} ({Number.isFinite(diffPct) ? Math.abs(diffPct).toFixed(1) : '—'}%)
               </span>
-              {q.halted && <span className="ts-halt">거래 정지 · {q.haltReason}</span>}
-            </div>
+              {q.halted && <span className="ts-halt">거래 정지{c && ` · ${snap.quotes[TICKER_INDEX[ticker]].haltReason}`}</span>}
+            </div>}
             <div className="ts-tags">
-              <span>{SECTORS[c.sector]}</span>
-              {c.sector2 && <span>{SECTORS[c.sector2]}</span>}
-              <span>시총 {big(q.cap)}</span>
+              {etf ? (
+                <>
+                  <span>ETF · {ETF_GROUPS.find((g) => g.k === etf.group)!.label}</span>
+                  {levLabel(etf) && <span>{levLabel(etf)}</span>}
+                  <span>{soon ? '시작 순자산' : '순자산'} {big(snap.etfs[ETF_INDEX[ticker]].aum)}</span>
+                </>
+              ) : (
+                <>
+                  <span>{SECTORS[c!.sector]}</span>
+                  {c!.sector2 && <span>{SECTORS[c!.sector2]}</span>}
+                  <span>시총 {big(snap.quotes[TICKER_INDEX[ticker]].cap)}</span>
+                </>
+              )}
             </div>
           </header>
 
           <nav className="ts-tabs" role="tablist">
-            {TABS.map((t) => (
+            {tabs.map((t) => (
               <button key={t.k} role="tab" aria-selected={tab === t.k} className={tab === t.k ? 'on' : ''} onClick={() => setTab(t.k)}>
                 {t.label}
                 {t.k === 'news' && news.length > 0 && <em>{news.length > 99 ? '99+' : news.length}</em>}
@@ -191,7 +220,12 @@ export function TossStock({ eng, ticker, back, open }: { eng: EngineView; ticker
             ))}
           </nav>
 
-          {tab === 'chart' && (
+          {tab === 'chart' && soon && (
+            <section className="ts-sec ei-first">
+              <EtfSoon e={etf!} />
+            </section>
+          )}
+          {tab === 'chart' && !soon && (
             <section className="ts-sec chart">
               <TossChart ticker={ticker} request={eng.request} live={q.price} now={snap.now} session={snap.session} range={range} setRange={setRange} kind={kind} setKind={setKind} onBase={setRef} onHover={setHover} />
               <Quotes eng={eng} ticker={ticker} />
@@ -205,16 +239,22 @@ export function TossStock({ eng, ticker, back, open }: { eng: EngineView; ticker
             </section>
           )}
 
+          {tab === 'hold' && etf && (
+            <section className="ts-sec ei-first">
+              <EtfHoldings eng={eng} e={etf} view={etfView} open={open} />
+            </section>
+          )}
+
           {tab === 'info' && (
-            <section className="ts-sec info">
-              <StockInfo eng={eng} q={q} news={news} open={open} />
+            <section className={`ts-sec info ${etf ? 'ei-first' : ''}`}>
+              {etf ? <EtfInfo e={etf} q={snap.etfs[ETF_INDEX[ticker]]} view={etfView} /> : <StockInfo eng={eng} q={snap.quotes[TICKER_INDEX[ticker]]} news={news} open={open} />}
             </section>
           )}
 
           {tab === 'news' && (
             <section className="ts-sec">
               <NewsList news={news.slice(0, 150)} now={snap.now} self={ticker} />
-              {!news.length && <div className="ts-empty">아직 이 종목 기사가 없어요.</div>}
+              {!news.length && <div className="ts-empty">아직 관련 기사가 없어요.</div>}
             </section>
           )}
 
@@ -223,7 +263,7 @@ export function TossStock({ eng, ticker, back, open }: { eng: EngineView; ticker
               {posts.slice(0, 150).map((p) => (
                 <PostCard key={p.id} p={p} now={snap.now} compact news={p.news && news.find((n) => n.id === p.news!.id)} />
               ))}
-              {!posts.length && <div className="ts-empty">아직 이 종목 글이 없어요.</div>}
+              {!posts.length && <div className="ts-empty">아직 관련 글이 없어요.</div>}
             </section>
           )}
         </main>
@@ -239,7 +279,7 @@ export function TossStock({ eng, ticker, back, open }: { eng: EngineView; ticker
 /* ── 시세: 1일·52주 범위, 주요 값, 일별 시세 ── */
 function Quotes({ eng, ticker }: { eng: EngineView; ticker: string }) {
   const snap = eng.snap!;
-  const q = snap.quotes[TICKER_INDEX[ticker]];
+  const q = quoteOf(snap, ticker)!;
   const offer = snap.ipos.find((v) => v.ticker === ticker)?.offer;
   const { daily: year, price: now, open, day, year: w52 } = useRegularRange(eng.request, q, snap.session);
   const daily = year.slice(-11);
@@ -421,24 +461,25 @@ function SideList({ eng, ticker, open }: { eng: EngineView; ticker: string; open
   const snap = eng.snap!;
   const [watch] = useWatchlist();
   const [tab, setTab] = useState<'watch' | 'value'>(watch.length ? 'watch' : 'value');
-  const c = COMPANIES[TICKER_INDEX[ticker]];
+  const etf = etfOf(ticker);
+  const sector = etf ? null : COMPANIES[TICKER_INDEX[ticker]].sector;
   const list =
     tab === 'watch'
-      ? watch.filter((t) => t in TICKER_INDEX).map((t) => snap.quotes[TICKER_INDEX[t]])
+      ? watch.filter(isQuoted).map((t) => quoteOf(snap, t)!)
       : [...snap.quotes].sort((a, b) => b.value - a.value).slice(0, 12);
-  const peers = snap.quotes.filter((o) => o.ticker !== ticker && COMPANIES[TICKER_INDEX[o.ticker]].sector === c.sector).slice(0, 6);
+  const peers = (etf ? ETFS.filter((e) => e.group === etf.group).map((e) => e.ticker) : snap.quotes.map((o) => o.ticker).filter((t) => COMPANIES[TICKER_INDEX[t]].sector === sector)).filter((t) => t !== ticker).slice(0, 6);
   const Row = ({ t, rank }: { t: string; rank?: number }) => {
-    const o = snap.quotes[TICKER_INDEX[t]];
+    const o = quoteOf(snap, t)!;
     return (
       <button className={`sl-row ${t === ticker ? 'on' : ''}`} onClick={() => open(t)}>
         {rank != null && <span className="sl-rank ts-num">{rank}</span>}
         <span className="sl-name">
-          <b>{COMPANIES[TICKER_INDEX[t]].name}</b>
+          <b>{nameOf(t)}</b>
           <span className="ts-sub">{t}</span>
         </span>
         <span className="sl-px ts-num">
           {price(o.price)}
-          <em className={tone(o.chgPct)}>{pp(o.chgPct)}</em>
+          {isSoon(t, snap.now) ? <em className="soon">{SOON}</em> : <em className={tone(o.chgPct)}>{pp(o.chgPct)}</em>}
         </span>
       </button>
     );
@@ -461,9 +502,9 @@ function SideList({ eng, ticker, open }: { eng: EngineView; ticker: string; open
       </section>
       {peers.length > 0 && (
         <section className="ts-card side">
-          <h3 className="ts-h3">같은 업종 · {SECTORS[c.sector]}</h3>
-          {peers.map((o) => (
-            <Row key={o.ticker} t={o.ticker} />
+          <h3 className="ts-h3">{etf ? '비슷한 ETF' : `같은 업종 · ${SECTORS[sector!]}`}</h3>
+          {peers.map((t) => (
+            <Row key={t} t={t} />
           ))}
         </section>
       )}
@@ -517,15 +558,15 @@ function SearchPop({ eng, open, close }: { eng: EngineView; open: (t: string) =>
   const [s, setS] = useState('');
   const snap = eng.snap!;
   const k = s.trim().toLowerCase();
-  const list = COMPANIES.map((c, i) => ({ c, q: snap.quotes[i] })).filter(({ c }) => !k || c.ticker.toLowerCase().includes(k) || c.name.toLowerCase().includes(k));
+  const list = [...COMPANIES.map((c, i) => ({ c, q: snap.quotes[i] })), ...ETFS.map((c, i) => ({ c, q: snap.etfs[i] }))].filter(({ c }) => !k || c.ticker.toLowerCase().includes(k) || c.name.toLowerCase().includes(k));
   return (
     <div className="ts-pop search">
-      <input autoFocus placeholder="종목 이름이나 티커" value={s} onChange={(e) => setS(e.target.value)} onKeyDown={(e) => (e.key === 'Escape' ? close() : e.key === 'Enter' && list[0] && open(list[0].c.ticker))} />
+      <input autoFocus placeholder="종목·ETF 이름이나 티커" value={s} onChange={(e) => setS(e.target.value)} onKeyDown={(e) => (e.key === 'Escape' ? close() : e.key === 'Enter' && list[0] && open(list[0].c.ticker))} />
       <div className="sp-list">
         {list.slice(0, 12).map(({ c, q }) => (
           <button key={c.ticker} onClick={() => open(c.ticker)}>
             <b>{c.name}</b> <span className="ts-sub">{c.ticker}</span>
-            <span className={`ts-num ${tone(q.chgPct)}`}>{pp(q.chgPct)}</span>
+            {isSoon(c.ticker, snap.now) ? <span className="ts-sub">{SOON}</span> : <span className={`ts-num ${tone(q.chgPct)}`}>{pp(q.chgPct)}</span>}
           </button>
         ))}
       </div>
@@ -552,13 +593,12 @@ export function AlertWatcher({ eng, open }: { eng: EngineView; open: (t: string)
   useEffect(() => {
     if (!snap || !priceOn || !alerts.length) return;
     const hit = alerts.find((a) => {
-      const q = snap.quotes[TICKER_INDEX[a.ticker]];
+      const q = quoteOf(snap, a.ticker);
       return q && (a.dir === 'up' ? q.price >= a.price : q.price <= a.price);
     });
     if (!hit) return;
     setAlerts(alerts.filter((a) => a !== hit));
-    const c = COMPANIES[TICKER_INDEX[hit.ticker]];
-    setToast({ go: () => open(hit.ticker), text: `${c.name} ${price(hit.price)} ${hit.dir === 'up' ? '돌파' : '하회'} · 지금 ${price(snap.quotes[TICKER_INDEX[hit.ticker]].price)}` });
+    setToast({ go: () => open(hit.ticker), text: `${nameOf(hit.ticker)} ${price(hit.price)} ${hit.dir === 'up' ? '돌파' : '하회'} · 지금 ${price(quoteOf(snap, hit.ticker)!.price)}` });
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [snap?.now]);
   useEffect(() => {

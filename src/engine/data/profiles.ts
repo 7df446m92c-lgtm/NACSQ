@@ -30,7 +30,7 @@ export const PROFILES: Record<string, Profile> = {
   VISK: { en: 'Vishkar Corporation', leader: '시메트라 수석 건축가', about: '하드라이트 건축으로 계획도시를 짓는 건설 기업. NUCA 재건 예산과 함께 움직인다.' },
   OMNC: { en: 'Omnica Corporation', about: '옴닉과 옴니움 자동화 설비를 만드는 회사. 옴닉 사태 뒤 해산됐다가 감독신탁 아래 재상장했다.' },
   BRGS: { en: 'Bridges', leader: '다이하드맨 국장', about: '카이랄 네트워크로 도시 사이 물류를 잇는 반관반민 기업. 연합 정부가 지분 51%를 갖고 있다.' },
-  KANG: { en: 'Kang Tao', leader: '천웨이란 회장', about: '스마트 무기와 유도탄을 만드는 방산 기업. 수출을 공격적으로 늘리며 아라사카·밀리테크를 도발한다.' },
+  KTAO: { en: 'Kang Tao', leader: '천웨이란 회장', about: '스마트 무기와 유도탄을 만드는 방산 기업. 수출을 공격적으로 늘리며 아라사카·밀리테크를 도발한다.' },
   DPHI: { en: 'Delphi Corporation', leader: '토비아스 렌 CEO', about: '달 소재 프린팅과 M4 워커를 만드는 달 기반 제조사. 발표는 짧고 건조한 편이다.' },
   VSKA: { en: 'Volskaya Industries', leader: '카탸 볼스카야 CEO', about: '스뱌토고르 방어 기체와 중공업 설비를 만드는 기업. 옴닉 위협이 커질 때마다 주문이 늘어난다.' },
   OSCP: { en: 'Oscorp Industries', leader: '노먼 오스본 대표', about: '화학·생명공학 기업. 지배주주의 독단 경영이 늘 할인 요인이다.' },

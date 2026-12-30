@@ -241,7 +241,8 @@ export function topicOf(n: NewsItem): Topic | undefined {
   if (!kind) return undefined;
   const wide = n.tickers.length > 4;
   // 원자재·거시 기사는 주인공 회사가 없다. 주인공이 기사에 직접 나온 회사일 때만 쓴다
-  const own = n.category === 'company' || n.category === 'market' || !!KINDS[kind]?.subj.includes('{co}');
+  // ETF 출시 기사는 제목에 회사 이름이 있어도 그 회사 이야기가 아니다
+  const own = kind.startsWith('etf') ? false : n.category === 'company' || n.category === 'market' || !!KINDS[kind]?.subj.includes('{co}');
   const ticker = n.ipo ?? (own ? (wide ? undefined : n.tickers.find((t) => t in ALL_INDEX)) ?? named(n.headline) : undefined);
   const slots: Slots = ticker ? { ...companySlots(ticker) } : {};
   const h = n.headline;

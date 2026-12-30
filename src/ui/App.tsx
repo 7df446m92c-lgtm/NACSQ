@@ -1,8 +1,11 @@
-// 화면: 시장(#/, 첫 화면), 지수·선물(#/ix/키), 카이랄 네트워크(#/chiral), 실시간 순위(#/rank), 히트맵(#/map), 뉴스(#/news), 커뮤니티(#/nux), 캘린더(#/cal), 리포트(#/brief), 신규상장(#/ipo), 기관 공시(#/inst), 매크로(#/macro), 설정(#/set), 종목 상세(#/s/티커).
+// 화면: 시장(#/, 첫 화면), 지수·선물(#/ix/키), 카이랄 네트워크(#/chiral), 실시간 순위(#/rank), 히트맵(#/map), 뉴스(#/news), 커뮤니티(#/nux), 캘린더(#/cal), 리포트(#/brief), 신규상장(#/ipo), 기관 공시(#/inst), ETF(#/etf), 매크로(#/macro), 설정(#/set), 종목·ETF 상세(#/s/티커).
 // 매매(주문·계좌)는 이번 버전에서 화면에서 뺐다. 엔진과 컴포넌트(OrderPanel·AccountPanel)는 남겨 두고 다듬은 뒤 다시 붙인다.
 import { useCallback, useEffect, useState } from 'react';
 import type { NewsItem } from '../engine/types';
-import { ALL_INDEX, TICKER_INDEX } from '../engine/data/companies';
+import { ALL_INDEX } from '../engine/data/companies';
+import { ETF_INDEX } from '../engine/data/etfs';
+import { isQuoted } from './quotes';
+import { EtfPage } from './etf/EtfPage';
 import { useEngine } from './useEngine';
 import { AwayModal } from './components/AwayModal';
 import { Loading } from './components/Loading';
@@ -37,12 +40,12 @@ let internalNav = false;
 function readRoute(): string | null {
   const m = /^#\/s\/([A-Za-z0-9]+)/.exec(location.hash);
   const t = m?.[1]?.toUpperCase();
-  return t && t in ALL_INDEX ? t : null;
+  return t && (t in ALL_INDEX || t in ETF_INDEX) ? t : null;
 }
 
-type Top = 'main' | 'ix' | 'chiral' | 'rank' | 'map' | 'news' | 'nux' | 'cal' | 'brief' | 'macro' | 'ipo' | 'inst' | 'set';
+type Top = 'main' | 'ix' | 'chiral' | 'rank' | 'map' | 'news' | 'nux' | 'cal' | 'brief' | 'macro' | 'ipo' | 'inst' | 'etf' | 'set';
 function readPage(): Top {
-  const m = /^#\/(ix|chiral|rank|map|news|nux|cal|brief|macro|ipo|inst|set)/.exec(location.hash);
+  const m = /^#\/(ix|chiral|rank|map|news|nux|cal|brief|macro|ipo|inst|etf|set)/.exec(location.hash);
   return (m?.[1] as Top) ?? 'main';
 }
 
@@ -110,7 +113,7 @@ export function App() {
   if (eng.status !== 'ready' || !eng.snap) return <Loading stage={eng.progress.stage} p={eng.progress.p} error={eng.error} />;
 
   const open = (t: string) => {
-    if (!(t in ALL_INDEX)) return;
+    if (!(t in ALL_INDEX || t in ETF_INDEX)) return;
     location.hash = `#/s/${t}`;
   };
   const back = () => {
@@ -118,7 +121,7 @@ export function App() {
     else location.hash = '#/';
   };
 
-  const unlisted = ticker !== null && !(ticker in TICKER_INDEX);
+  const unlisted = ticker !== null && !isQuoted(ticker);
 
   return (
     <NewsOpen.Provider value={openNews}>
@@ -145,6 +148,8 @@ export function App() {
         <Macro eng={eng} open={open} />
       ) : page === 'inst' ? (
         <InstPage eng={eng} id={inst} open={open} />
+      ) : page === 'etf' ? (
+        <EtfPage eng={eng} open={open} />
       ) : page === 'set' ? (
         <Settings eng={eng} open={open} />
       ) : page === 'ix' ? (

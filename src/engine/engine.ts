@@ -54,12 +54,15 @@ import { simulateBar, type BarResult } from './sim';
 import type { Bar, DailyBar, MarketState, NewsItem, Post } from './types';
 import { nvxAt, buildBrief, pubDayOf, publishTime, type Brief } from './brief';
 import { costBoard, type CostBoard } from './costBasis';
+import { EtfDesk, type EtfBars, type EtfFeed, type EtfQuote, type EtfView } from './etf';
+import { ETFS, ETF_INDEX, etfOf } from './data/etfs';
 import { INVESTOR_STEP, investorNet, type InvestorBoard } from './investors';
 import { pendingLabel } from './president';
 import { buildMacro, type MacroView } from './macro';
 import { isMajorNews, newsMagnitude } from './newsLevel';
 import { FUT_DEFS, FUT_KEYS, frontContract, futuresHistory, initFutures, isYield, opexToday, type FutKey } from './futures';
 
+import { ETF_LAUNCH, usualValue } from './etfPlan';
 import { ipoStale, ipoViews, syncListings, type IpoView } from './ipo';
 import { ipoTimes } from './listings/schedule';
 import { RECORD_FROM, joinCloses, type PastCloses } from './records';
@@ -208,6 +211,8 @@ export interface Snapshot {
   tradingDay: string | null;
   sessionEnd: number;
   quotes: Quote[];
+  /** ETF 시세 (data/etfs.ts 순서) */
+  etfs: EtfQuote[];
   index: { name: string; level: number; prev: number; chg: number; chgPct: number; high: number; low: number };
   /** 변동성 지수. 거래일 동안 전일 값에서 오늘 등락을 넣은 값으로 옮겨 가고, 마감 값은 리포트와 같다 */
   nvx: { price: number; prev: number; chgPct: number };
@@ -367,7 +372,7 @@ export interface NewsPage {
  * 시장 계산 방식(sim·news·arcs 등)을 바꿔 과거가 달라지면 version을 올린다. 그러면 모든 기기가 시작 시각부터 새로 계산한다.
  */
 export const WORLD = {
-  version: 13,
+  version: 14,
   seed: 20261215,
   /** 이 거래일(미국 동부 날짜) 정규장 마감에서 세계가 시작된다 (한국 시각 2026-12-15 06:00) */
   startDay: '2026-12-14',
@@ -563,6 +568,7 @@ export class Engine {
         tenYearReturn: this.tenYearReturn,
         past: this.pastCloses,
         filings: () => this.closeAt(),
+        usual: () => (this.usual ??= usualValue(this.history.index.volume)),
       });
       this.onBarStart(res);
       if (b < nowBar) this.finishBar(res);
@@ -971,6 +977,7 @@ export class Engine {
         if (v < il) il = v;
       }
     }
+    const live = c && c.ticks && k >= 0;
     const snap: Snapshot = {
       now,
       session,
@@ -978,6 +985,7 @@ export class Engine {
       tradingDay: c?.tradingDay ?? si.tradingDay,
       sessionEnd: session === 'closed' ? nextOpen(now) : si.end,
       quotes,
+      etfs: this.etfQuotes(now, quotes, live ? k : -1),
       index: { name: INDEX_NAME, level, prev: ip, chg: level - ip, chgPct: ip > 0 ? (level / ip - 1) * 100 : 0, high: ih, low: il },
       nvx: this.nvxQuote(level, now),
       vib: this.spotQuote('vib', now),
@@ -1321,6 +1329,99 @@ export class Engine {
     return { ...empty, ...back(n), bars: range === '5y' ? aggregateWeekly(rows) : rows };
   }
 
+  // ── ETF ──
+  private usual: number | null = null;
+  private etfDesk: EtfDesk | null = null;
+  /** 이 거래일의 끝난 5분봉 (ETFS 순서). 새로 끝난 봉만 이어 붙인다 */
+  private etfToday: { day: string; until: number; bars: Bar[][] } | null = null;
+
+  private etf(): EtfDesk {
+    const feed: EtfFeed = { seed: this.meta.seed, history: this.history, futHist: this.futHist(), index: this.daily.index, stock: (i) => this.liveDaily(i), fut: this.daily.fut ?? [] };
+    this.etfDesk ??= new EtfDesk(feed);
+    this.etfDesk.sync(feed);
+    return this.etfDesk;
+  }
+
+  /** 진행 중인 봉을 k초까지 */
+  private barUpTo(target: number | 'INDEX', k: number): Bar {
+    const c = this.current!;
+    const ticks = target === 'INDEX' ? c.indexTicks! : c.ticks![target];
+    let h = ticks[0];
+    let l = ticks[0];
+    for (let j = 1; j <= k; j++) {
+      if (ticks[j] > h) h = ticks[j];
+      if (ticks[j] < l) l = ticks[j];
+    }
+    return { t: c.start, o: ticks[0], h, l, c: ticks[k], v: target === 'INDEX' ? 0 : (c.ohlc[target].v * (k + 1)) / TICKS_PER_BAR };
+  }
+
+  /** from부터의 5분봉 묶음. k가 0 이상이면 진행 중인 봉만 */
+  private etfBars(from: number, now: number, k = -1): EtfBars {
+    const cur = k >= 0;
+    const cut = <T,>(arr: T[], t: (x: T) => number): T[] => {
+      let a = arr.length;
+      while (a > 0 && t(arr[a - 1]) >= from) a--;
+      return arr.slice(a);
+    };
+    const stocks = new Map<number, Bar[]>();
+    const stock = (i: number): Bar[] => {
+      let b = stocks.get(i);
+      if (!b) stocks.set(i, (b = cur ? (i < this.state.stocks.length ? [this.barUpTo(i, k)] : []) : cut(this.bars5.stocks[i] ?? [], (x) => x.t)));
+      return b;
+    };
+    const fut = new Map(cur ? [] : cut(this.bars5.fut ?? [], (x) => x[0]));
+    const live = cur ? this.futLive(now, this.current!.indexTicks![k]) : null;
+    let values: Map<number, number> | null = null;
+    const before = new Map<string, number[]>();
+    return {
+      index: cur ? [this.barUpTo('INDEX', k)] : cut(this.bars5.index, (x) => x.t),
+      stock,
+      dayOf: (t) => sessionAt(t).tradingDay,
+      side: (b, day) => {
+        let closes = before.get(day);
+        if (!closes) before.set(day, (closes = [...this.history.index.close.slice(-24), ...this.daily.index.filter((d) => d.day < day).slice(-24).map((d) => d.c)].slice(-23)));
+        const row = fut.get(b.t);
+        return { fut: (key) => live?.[key] ?? row?.[FUT_KEYS.indexOf(key)] ?? 0, nvx: this.nvxAtTime(closes, b.c, day, Math.min(now, b.t + BAR_MS)) };
+      },
+      value: (t) => {
+        if (!values) {
+          values = new Map();
+          for (let i = 0; i < this.state.stocks.length; i++) for (const b of stock(i)) values.set(b.t, (values.get(b.t) ?? 0) + b.v * b.c);
+        }
+        return values.get(t) ?? 0;
+      },
+    };
+  }
+
+  private etfQuotes(now: number, quotes: Quote[], k: number): EtfQuote[] {
+    const desk = this.etf();
+    const day = this.dayDone() ? null : this.state.tradingDay;
+    if (day && this.etfToday?.day !== day) this.etfToday = { day, until: this.dayWindow(day)[0], bars: ETFS.map(() => []) };
+    const today = this.etfToday;
+    const last = this.bars5.index[this.bars5.index.length - 1]?.t ?? 0;
+    if (day && today && last >= today.until) {
+      const src = this.etfBars(today.until, now);
+      ETFS.forEach((e, i) => today.bars[i].push(...desk.intraday(e.ticker, src, today.bars[i].at(-1))));
+      today.until = last + BAR_MS;
+    }
+    const cur = day && k >= 0 && this.current!.start >= (today?.until ?? 0) ? this.etfBars(0, now, k) : null;
+    const live = { now, day, value: quotes.reduce((a, q) => a + q.value, 0), halted: (i: number) => quotes[i]?.halted ?? false };
+    return ETFS.map((e, i) => {
+      const done = day && today ? today.bars[i] : [];
+      return desk.quote(e.ticker, live, cur ? [...done, ...desk.intraday(e.ticker, cur, done.at(-1))] : done);
+    });
+  }
+
+  /** ETF 상세: 구성 종목, 수익률, 분배율 */
+  etfView(ticker: string, now: number): EtfView | null {
+    if (!(ticker in ETF_INDEX)) return null;
+    const { factors } = this.state.index.calc;
+    const w = this.state.stocks.map((s, i) => (factors[i] ?? 0) * s.display * this.ctx.floatShares[i]);
+    const sum = w.reduce((a, b) => a + b, 0);
+    const index = w.map((x, i) => ({ ticker: COMPANIES[i].ticker, weight: x / sum })).filter((x) => x.weight > 0).sort((a, b) => b.weight - a.weight);
+    return this.etf().view(ticker, index, this.snapshot(now).etfs[ETF_INDEX[ticker]]);
+  }
+
   // ── 투자자별 매매 ──
   private investorCache: { mark: number; board: InvestorBoard | null } | null = null;
   /** 10분마다 새로 더한다. 장이 쉬거나 막 열렸으면 마지막 거래일 */
@@ -1350,11 +1451,12 @@ export class Engine {
   /** 정규장이 끝난 날까지의 일봉으로 추정한다. 상장 첫날처럼 끝난 정규장이 없으면 null */
   costs(ticker: string, now: number): CostBoard | null {
     const i = TICKER_INDEX[ticker];
-    if (i === undefined) return null;
+    const etf = ticker in ETF_INDEX ? this.snapshot(now).etfs[ETF_INDEX[ticker]] : null;
+    if (i === undefined && !etf) return null;
     const daily = this.dailyBars(ticker, now);
     const cur = sessionAt(now);
     if (cur.session !== 'closed' && daily.length && daily[daily.length - 1].time === dayTime(cur.tradingDay!)) daily.pop();
-    return costBoard(ticker, daily, this.ctx.shares[i], this.state.ipo?.[ticker]?.offer);
+    return costBoard(ticker, daily, etf ? etf.aum / etf.price : this.ctx.shares[i], etf?.offer ?? this.state.ipo?.[ticker]?.offer);
   }
 
   private snapshotIndexLevel(now: number): number {
@@ -1385,7 +1487,7 @@ export class Engine {
     /** 마지막 정규장에서 n거래일 전 종가 */
     const back = (n: number): Pick<TossChart, 'base' | 'baseDay'> => {
       const b = daily[daily.length - 1 - n];
-      return b ? { base: b.close, baseDay: ymdKeyOf(b.time * 1000 + 12 * HOUR) } : { base: daily[0]?.open ?? null, baseDay: null };
+      return b ? { base: b.close, baseDay: ymdKeyOf(b.time * 1000 + 12 * HOUR) } : { base: etfOf(target)?.price ?? daily[0]?.open ?? null, baseDay: null };
     };
     if (range === 'pre' || range === '1d' || range === '1w') {
       const tagged = this.intradayUtc(target, now).map((b) => ({ b, s: sessionAt(b.time * 1000) }));
@@ -1393,8 +1495,8 @@ export class Engine {
         const t = dayTime(day);
         for (let k = daily.length - 1; k >= 0; k--) if (daily[k].time < t) return { close: daily[k].close, day: ymdKeyOf(daily[k].time * 1000 + 12 * HOUR) };
         // 상장 첫날은 공모가와 견준다
-        const offer = this.state.ipo?.[target]?.offer;
-        return offer !== undefined && listedAt(target, now) ? { close: offer, day: null } : null;
+        const offer = etfOf(target)?.price ?? this.state.ipo?.[target]?.offer;
+        return offer !== undefined && (target in ETF_INDEX ? now >= ETF_LAUNCH : listedAt(target, now)) ? { close: offer, day: null } : null;
       };
       if (range === '1w') {
         const days: string[] = [];
@@ -1484,7 +1586,8 @@ export class Engine {
       for (let d = first; d < h.days.length; d++) out.push({ time: dayTime(h.days[d]), open: o[d], high: hi[d], low: lo[d], close: c[d], volume: v[d] });
     };
     const pushLive = (bars: DailyBar[]) => bars.forEach((b) => out.push({ time: dayTime(b.day), open: b.o, high: b.h, low: b.l, close: b.c, volume: b.v }));
-    if (target === 'INDEX') {
+    if (target in ETF_INDEX) pushLive(this.etf().daily(target));
+    else if (target === 'INDEX') {
       const s = h.index;
       pushHist(s.open, s.high, s.low, s.close, s.volume, 0);
       pushLive(this.daily.index);
@@ -1505,8 +1608,8 @@ export class Engine {
     const snap = this.snapshot(now);
     const day = this.state.tradingDay;
     const lastDay = out.length ? out[out.length - 1].time : 0;
-    if (day && dayTime(day) > lastDay && snap.session !== 'closed') {
-      const q = target === 'INDEX' ? null : snap.quotes[TICKER_INDEX[target]];
+    if (day && dayTime(day) > lastDay && snap.session !== 'closed' && !(target in ETF_INDEX && now < ETF_LAUNCH)) {
+      const q = target === 'INDEX' ? null : target in ETF_INDEX ? snap.etfs[ETF_INDEX[target]] : snap.quotes[TICKER_INDEX[target]];
       const today = q
         ? { time: dayTime(day), open: q.open, high: q.high, low: q.low, close: q.price, volume: q.volume }
         : { time: dayTime(day), open: this.state.index.dayOpen, high: snap.index.high, low: snap.index.low, close: snap.index.level, volume: 0 };
@@ -1535,6 +1638,13 @@ export class Engine {
     if (target === 'VIB' || target === 'UNO') {
       for (const [t, v] of target === 'VIB' ? this.bars5.vib : this.bars5.uno) if (t >= cut) out.push({ time: t / 1000, open: v, high: v, low: v, close: v, volume: 0 });
       return out;
+    }
+    if (target in ETF_INDEX) {
+      const desk = this.etf();
+      const bars = desk.intraday(target, this.etfBars(cut, now));
+      const k = this.tickIndex(now);
+      if (this.current?.ticks && k >= 0) bars.push(...desk.intraday(target, this.etfBars(0, now, k), bars.at(-1)));
+      return bars.map((b) => ({ time: b.t / 1000, open: b.o, high: b.h, low: b.l, close: b.c, volume: b.v }));
     }
     const src = target === 'INDEX' ? this.bars5.index : this.bars5.stocks[TICKER_INDEX[target]];
     for (const b of src) if (b.t >= cut) out.push({ time: b.t / 1000, open: b.o, high: b.h, low: b.l, close: b.c, volume: b.v });

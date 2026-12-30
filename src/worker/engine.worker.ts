@@ -96,6 +96,8 @@ async function handle(body: Request): Promise<Response> {
       return { kind: 'investors', board: e.investors(t) };
     case 'costs':
       return { kind: 'costs', board: e.costs(body.ticker, t) };
+    case 'etf':
+      return { kind: 'etf', view: e.etfView(body.ticker, t) };
     case 'filings':
       return { kind: 'filings', board: e.filings(t) };
     case 'inst':

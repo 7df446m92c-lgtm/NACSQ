@@ -9,6 +9,7 @@ import { pandoraTransitionSoon } from './arcs';
 import { BAR_MS, DAY, etWall, type Session } from './calendar';
 import { BADGES } from './data/community';
 import { COMPANIES, N, TICKER_INDEX } from './data/companies';
+import { etfTalk } from './etfNews';
 import { filingTalk } from './filingNews';
 import { rankIssues } from './issues';
 import { seasoning } from './listings';
@@ -198,8 +199,8 @@ export function generatePosts(inp: CommunityInput): Post[] {
     const left = live.map(([k, w]) => ({ k, w, lines: fresh(k) })).filter((x) => x.lines.length);
     const scene = weightedPick(left, (x) => x.w * Math.min(1, x.lines.length / 3), rng);
     if (!scene) {
-      // 다 썼으면 오래된 절반을 잊는다. 이번에는 다른 글감으로 넘어간다
-      seenRest.splice(0, Math.ceil(seenRest.length / 2));
+      // 다 썼으면 오래된 4분의 1을 잊는다. 더 잊으면 긴 연휴 뒤 주말에 방금 쓴 글이 되풀이된다. 이번에는 다른 글감으로 넘어간다
+      seenRest.splice(0, Math.ceil(seenRest.length / 4));
       return null;
     }
     const line = weightedPick(scene.lines, (l) => Math.exp(0.35 * mood * l.s), rng)!;
@@ -307,6 +308,23 @@ export function generatePosts(inp: CommunityInput): Post[] {
     return { line, topic: { kind: 'f13wrap', sign: 0, slots, rumor: false }, tag: line.q ? '질문' : '토론', talk: 6.5 };
   };
 
+  /** 새해에 처음 나온 ETF 이야기 */
+  const etf = etfTalk(state, t0);
+  const etfDraft = (): Draft | null => {
+    const id = `etf:${Math.floor(t0 / DAY)}`;
+    if (!etf || tallyOf(id) >= etf.n) return null;
+    const slots: Slots = { ...etf.v, subj: KINDS[etf.kind].subj };
+    const told = (state.recentEtfKeys ??= []);
+    const line = choose(KINDS[etf.kind].posts.filter((l) => !told.includes(l.key)), slots, 0.2);
+    if (!line) {
+      if (told.length > 20) told.splice(0, 10);
+      return null;
+    }
+    told.push(line.key);
+    addTally(id);
+    return { line, topic: { kind: etf.kind, sign: 0, slots, rumor: false }, tag: line.q ? '질문' : '토론', talk: 6.5 };
+  };
+
   const pickStock = () => weightedPick([...changes.keys()], (i) => caps[i] * Math.max(0.3, act[i]) * (1 + 6 * Math.abs(changes[i])), rng)!;
 
   const proofDraft = (): Draft | null => {
@@ -407,6 +425,7 @@ export function generatePosts(inp: CommunityInput): Post[] {
   // 쉬는 날에는 쉬는 이야기와 이슈가 반반이고, 회사를 차분히 뜯어보는 글이 는다
   const hot: [number, () => Draft | null][] = recordTalk(state, t0).length ? [[rest ? 0.09 : 0.07, recordDraft]] : [];
   if (filings) hot.push([rest ? 0.09 : 0.07, filingDraft]);
+  if (etf) hot.push([rest ? 0.12 : etf.n > 1 ? 0.09 : 0.04, etfDraft]);
   const makers: [number, () => Draft | null][] = rest ? [
     [0.52, issueDraft],
     [0.36, restDraft],

@@ -1,3 +1,4 @@
+import type { EtfTally } from './etfNews';
 import type { Session } from './calendar';
 import type { IndexState } from './indexCalc';
 import type { PresidentState } from './president';
@@ -271,6 +272,10 @@ export interface MarketState {
   recLater?: { i: number; note: 'hold' | 'month'; day: string }[];
   /** 이번 분기 13F 기사 계획 (filingNews.ts) */
   filings?: { q: number; items: FilingItem[]; done: FilingItem[]; wrapAt: number; talk?: { until: number; v: Record<string, string> } };
+  /** ETF 거래대금 합계와 마감 전 매매 (etfNews.ts). 출시 전에는 없다 */
+  etf?: EtfTally;
+  /** 이미 쓴 ETF 이야기 글. 다 쓸 때까지 같은 글을 다시 쓰지 않는다 */
+  recentEtfKeys?: number[];
   /** 새로 뽑힌 임원 ("티커|직책" → 이름) */
   execs?: Record<string, string>;
   /** NUCA 대통령 브리짓 스트랜드 (표결·감사·테러 대응 등 진행 중인 일, 지지율) */

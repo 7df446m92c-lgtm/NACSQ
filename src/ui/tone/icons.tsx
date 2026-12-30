@@ -73,6 +73,13 @@ export const ICONS: Record<string, ReactNode> = {
       <path d="M23 13h6.5v6.5" stroke="#fff" strokeWidth="3" strokeLinecap="round" strokeLinejoin="round" fill="none" />
     </svg>
   ),
+  etf: (
+    <svg viewBox="0 0 40 40">
+      <path d="M20 4a16 16 0 1 0 16 16H20z" fill="#3182f6" />
+      <path d="M24 3v13h13A14 14 0 0 0 24 3z" fill="#ffc342" />
+      <path d="M20 20 8.700 31.300A16 16 0 0 0 20 36z" fill="#9cc6ff" />
+    </svg>
+  ),
   inst: (
     <svg viewBox="0 0 40 40">
       <path d="M4 15 20 5l16 10v3H4z" fill="#3f6ea8" />

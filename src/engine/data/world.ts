@@ -126,8 +126,8 @@ export const HISTORY_EVENTS: HistoryEvent[] = [
   { id: 're10-elevator', grade: 'A', start: '2010-06-15', end: '2010-06-30', title: '태평양 궤도 엘리베이터 개통', summary: '오르카의 궤도 엘리베이터가 열리며 발사 비용이 1/20로 떨어졌다.', rest: 0, reactions: { ORCA: 0.6, KUAT: 0.25, LUCH: 0.25, DPHI: 0.25, RDA: 0.15, WYLT: 0.05, VSKA: -0.08 } },
   { id: 're11-arklay', grade: 'A', start: '2011-07-20', end: '2011-08-05', title: '아크레이 산지 사건 (은폐)', summary: '라쿤시티 외곽 엄브렐러 연구소 "화학 화재". 시장은 은폐를 절반만 믿었다.', rest: -0.1, reactions: { UMBR: -0.25, HELX: 0.2, TRAT: 0.08, BIOT: 0.05, OSCP: 0.05, INGT: 0.05, WYLT: -0.05 }, recoverDays: { UMBR: 65 } },
   { id: 're13-rush', grade: 'B', start: '2013-03-01', end: '2013-12-02', title: '언옵테늄 러시', summary: '판도라 화물을 담보로 한 대출이 쏟아지며 UNO가 고점을 찍었다.', rest: 0.15, reactions: { RDA: 0.55, KUAT: 0.22, ORCA: 0.22, VISK: 0.2 } },
-  { id: 're15-credit', grade: 'S', start: '2015-02-09', end: '2015-11-18', title: '나이트시티 신용경색', summary: '아라사카 은행발 신용경색. 검은 주간과 첫 서킷브레이커, 지수 -38%.', rest: -0.25, reactions: { ARSK: -0.45, RDA: -0.35, KUAT: -0.3, VISK: -0.32, ORCA: -0.2, LUCH: -0.2, MLTC: 0.08, KANG: 0.05, CYDY: 0.06, DPHI: 0.06, BRGS: -0.05, TRAT: -0.15 } },
-  { id: 're17-omnium', grade: 'A', start: '2017-01-10', end: '2017-03-15', title: '시베리아 옴니움 재가동', summary: '봉인된 시베리아 옴니움이 다시 움직였다. 볼스카야 스뱌토고르 긴급 증산.', rest: -0.14, reactions: { VSKA: 0.45, MLTC: 0.12, KANG: 0.12, ANHM: 0.12, HELX: 0.1, CYDY: -0.15, DPHI: -0.15, VISK: -0.1 } },
+  { id: 're15-credit', grade: 'S', start: '2015-02-09', end: '2015-11-18', title: '나이트시티 신용경색', summary: '아라사카 은행발 신용경색. 검은 주간과 첫 서킷브레이커, 지수 -38%.', rest: -0.25, reactions: { ARSK: -0.45, RDA: -0.35, KUAT: -0.3, VISK: -0.32, ORCA: -0.2, LUCH: -0.2, MLTC: 0.08, KTAO: 0.05, CYDY: 0.06, DPHI: 0.06, BRGS: -0.05, TRAT: -0.15 } },
+  { id: 're17-omnium', grade: 'A', start: '2017-01-10', end: '2017-03-15', title: '시베리아 옴니움 재가동', summary: '봉인된 시베리아 옴니움이 다시 움직였다. 볼스카야 스뱌토고르 긴급 증산.', rest: -0.14, reactions: { VSKA: 0.45, MLTC: 0.12, KTAO: 0.12, ANHM: 0.12, HELX: 0.1, CYDY: -0.15, DPHI: -0.15, VISK: -0.1 } },
   { id: 're18-safety', grade: 'B', start: '2018-06-18', end: '2018-07-31', title: '자율기계 안전법, 옴니카 재상장', summary: '자율기계 안전위원회 출범. 옴니카가 감독신탁 체제로 재상장했다.', rest: 0.02, reactions: { CYDY: -0.08, VSKA: 0.06 } },
   { id: 're19-ibis', grade: 'A', start: '2019-08-12', end: '2019-09-10', title: '아이비스의 불', summary: '루비콘 3에서 코랄이 불타며 성계가 오염됐다. 행성봉쇄기구가 루비콘을 닫았다.', rest: -0.12, reactions: { ARQB: -0.5, BALM: -0.4, KUAT: -0.15, ANHM: 0.1, SHRA: 0.12, BRAY: -0.1, BLKM: -0.1, HELX: 0.08 } },
   { id: 're21-arc', grade: 'A', start: '2021-05-20', end: '2021-06-04', title: '스타크 아크 원자로 상용 승인', summary: '아크 원자로가 도시 전력망 승인을 받았다. 마황 대체의 시작.', rest: 0.04, reactions: { STRK: 0.4, SHRA: -0.3, WAYN: 0.1, VISK: 0.1, MLTC: -0.05, BIOT: -0.08 } },
@@ -150,8 +150,8 @@ export interface Relation {
 
 export const RELATIONS: Relation[] = [
   { from: 'ARSK', to: 'MLTC', type: 'competition', w: 1 },
-  { from: 'KANG', to: 'MLTC', type: 'competition', w: 0.6 },
-  { from: 'KANG', to: 'ARSK', type: 'competition', w: 0.5 },
+  { from: 'KTAO', to: 'MLTC', type: 'competition', w: 0.6 },
+  { from: 'KTAO', to: 'ARSK', type: 'competition', w: 0.5 },
   { from: 'ARQB', to: 'BALM', type: 'competition', w: 1 },
   { from: 'CYDY', to: 'DPHI', type: 'competition', w: 0.6 },
   { from: 'WYLT', to: 'TYRL', type: 'competition', w: 0.6 },
@@ -180,7 +180,7 @@ export const RELATIONS: Relation[] = [
   { from: 'STRK', to: 'SHRA', type: 'substitution', w: 1 },
   { from: 'BRAY', to: 'RDA', type: 'substitution', w: 0.5 },
   { from: 'WYLT', to: 'OMNC', type: 'substitution', w: 0.2 },
-  { from: 'KANG', to: 'TRAT', type: 'customer', w: 0.6 },
+  { from: 'KTAO', to: 'TRAT', type: 'customer', w: 0.6 },
   { from: 'ARSK', to: 'TRAT', type: 'customer', w: 0.3 },
   { from: 'OMNC', to: 'VSKA', type: 'risk_demand', w: 1 },
   { from: 'CYDY', to: 'VSKA', type: 'risk_demand', w: 0.5 },
@@ -195,7 +195,7 @@ export const RELATIONS: Relation[] = [
 export type Tag = '군사충돌' | '항로차단' | '생물재난' | 'AI사고' | '에너지위기' | '금융경색' | '실험사고' | '도시재건';
 
 export const TAG_SENSITIVITY: Record<Tag, { plus: string[]; minus: string[] }> = {
-  군사충돌: { plus: ['MLTC', 'KANG', 'ANHM', 'KUAT', 'VSKA', 'ARQB', 'BALM', 'HELX', 'TRAT'], minus: ['VISK', 'WAYN', 'LUCH', 'BRGS'] },
+  군사충돌: { plus: ['MLTC', 'KTAO', 'ANHM', 'KUAT', 'VSKA', 'ARQB', 'BALM', 'HELX', 'TRAT'], minus: ['VISK', 'WAYN', 'LUCH', 'BRGS'] },
   항로차단: { plus: ['BRAY'], minus: ['KUAT', 'RDA', 'WYLT', 'ORCA', 'LUCH'] },
   생물재난: { plus: ['HELX', 'TRAT', 'BIOT', 'OSCP'], minus: ['UMBR', 'INGT', 'WYLT', 'BRGS'] },
   AI사고: { plus: ['VSKA', 'HELX', 'TYRL', 'WYLT'], minus: ['OMNC', 'CYDY', 'DPHI', 'VISK'] },

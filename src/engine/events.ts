@@ -19,6 +19,7 @@ import { DAY, HOUR, addDays, dow, etToUtc, etWall, isTradingDay, parseYmd, ymdKe
 import { Rng, strKey } from './rng';
 import { LEADERS, SUMMITS, SUMMIT_HOSTS } from './data/president';
 import { opexDayOf } from './futures';
+import { ETF_ANNOUNCE, ETF_LAUNCH } from './etfPlan';
 import { deadline, filingEventId, quarterEnd, quarterName, quarterOf } from './filings';
 
 export type EventKind =
@@ -73,6 +74,8 @@ export interface CalEvent {
   /** 신규 상장: 회사 티커와 단계 */
   ipo?: string;
   stage?: IpoStage;
+  /** 이 시각이 지나야 달력에 보인다 */
+  known?: number;
 }
 
 export type MacroCode = 'jobs' | 'cpi' | 'ppi' | 'retail' | 'gdp' | 'sentiment' | 'claims' | 'pmi' | 'pce';
@@ -550,8 +553,16 @@ function listingsFor(y: number, m: number): CalEvent[] {
     if (!ls.length || d.y !== y || d.m !== m) continue;
     out.push({ id: `venue-${v.key}`, time: ipoTimes(ls[0]).deal, kind: 'ipo', title: `새해맞이 NACSQ·${v.name} 통합 발표`, detail: `상장사 ${ls.length}곳이 차례로 NACSQ로 옮겨 온다`, tickers: [], importance: 3 });
   }
+  for (const e of ETF_EVENTS) {
+    const et = etWall(e.time);
+    if (et.y === y && et.m === m) out.push(e);
+  }
   return out;
 }
+const ETF_EVENTS: CalEvent[] = [
+  { id: 'etf-ann', time: ETF_ANNOUNCE, kind: 'ipo', title: 'NACSQ ETF 출시 발표', detail: '새해 첫 거래일부터 ETF를 거래한다', tickers: [], importance: 3 },
+  { id: 'etf-open', time: ETF_LAUNCH, kind: 'ipo', title: 'ETF 29종 첫 거래', detail: '지수·레버리지·업종·테마·배당·채권·원자재 ETF가 정규장 개장과 함께 나온다', tickers: [], importance: 3, known: ETF_ANNOUNCE },
+];
 
 /** 한 회사의 일정. 상장하기 전 날짜면 뺀다 */
 const ONE_COMPANY = new Set<EventKind>(['earnings', 'company', 'agm', 'hearing', 'review']);
@@ -592,7 +603,7 @@ export function eventsBetween(from: number, to: number): CalEvent[] {
 export function isKnown(e: CalEvent, now: number): boolean {
   const l = listingOf(e.ipo ?? (ONE_COMPANY.has(e.kind) ? e.tickers[0] : ''));
   if (l) return ipoTimes(l).draft <= now;
-  return e.kind !== 'ipo' || e.time <= now;
+  return e.kind !== 'ipo' || (e.known ?? e.time) <= now;
 }
 
 /** 종목의 다음 일정들 */

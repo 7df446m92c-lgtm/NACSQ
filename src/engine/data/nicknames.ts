@@ -27,7 +27,7 @@ export const NICKS: Record<string, string> = {
   VISK: '비슈카르',
   OMNC: '옴니카',
   BRGS: '브리지스',
-  KANG: '캉타오',
+  KTAO: '캉타오',
   DPHI: '델파이',
   VSKA: '볼스카야',
   OSCP: '오스코프',

@@ -111,6 +111,7 @@ export const START_PAGES = [
   { hash: '#/news', label: '뉴스' },
   { hash: '#/cal', label: '캘린더' },
   { hash: '#/nux', label: '커뮤니티' },
+  { hash: '#/etf', label: 'ETF' },
   { hash: '#/chiral', label: '카이랄 네트워크' },
   { hash: '#/inst', label: '기관 공시' },
   { hash: '#/ipo', label: '신규상장' },

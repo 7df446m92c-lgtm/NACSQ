@@ -72,7 +72,7 @@ describe('신고가', () => {
       const p = w.past(TICKER_INDEX[n.tickers[0]]);
       const at = p.days.findIndex((d) => d >= '2026-12' && d.endsWith(`-${m[1].padStart(2, '0')}-${m[2].padStart(2, '0')}`));
       expect(p.close[at], n.body).toBeCloseTo(num(m[3]), 2);
-      const before = p.close.slice(m[4] === '사상 최고가' ? 0 : Math.max(0, at - 251), at);
+      const before = p.close.slice(m[4] === '사상 최고가' ? 0 : Math.max(0, at - 252), at); // records.ts의 YEAR: 오늘 앞의 252거래일
       expect(Math.max(...before), n.body).toBeCloseTo(num(m[5]), 2);
       expect(p.close[at]).toBeGreaterThan(num(m[5]));
     }

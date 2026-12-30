@@ -1,6 +1,6 @@
 // 차트 탭 맨 아래: 투자자 평단가를 점 100개로 보여 주는 칸 (토스증권의 "투자자 ○%가 수익이에요" 구성).
-import { useEffect, useRef, useState } from 'react';
-import { dotColumns, type CostBoard } from '../../engine/costBasis';
+import { useEffect, useRef, useState, type PointerEvent } from 'react';
+import { columnRange, dotColumns, type CostBoard } from '../../engine/costBasis';
 import { price } from '../format';
 import type { EngineView } from '../useEngine';
 
@@ -49,7 +49,7 @@ export function CostCard({ eng, ticker }: { eng: EngineView; ticker: string }) {
           </svg>
         </button>
       </p>
-      {help && <p className="cb-note">점 하나가 투자자 1%예요. 점이 왼쪽에 있을수록 싸게 산 투자자예요. 최근 3년의 거래량과 가격으로 추정한 값이고, 정규장이 끝날 때마다 바뀌어요.</p>}
+      {help && <p className="cb-note">점 하나가 투자자 1%예요. 점이 왼쪽에 있을수록 싸게 산 투자자예요. 점을 누르고 있으면 평단가가 보여요. 최근 3년의 거래량과 가격으로 추정한 값이고, 정규장이 끝날 때마다 바뀌어요.</p>}
       <Dots board={b} label={label} />
       <div className="cb-ends">
         <span>
@@ -91,7 +91,10 @@ function Dots({ board, label }: { board: CostBoard; label: string }) {
     ro.observe(box.current!);
     return () => ro.disconnect();
   }, []);
-  const { cols, line } = dotColumns(board.dots, board.close);
+  const columns = dotColumns(board.dots, board.close);
+  const { cols, line } = columns;
+  // 누르고 있는 칸. 손을 떼면 사라진다
+  const [held, setHeld] = useState<number | null>(null);
   // 선이 점보다 바깥에 있어도 들어가게 폭을 잡고 가운데에 놓는다
   const n = Math.max(cols.length, line);
   const tall = Math.max(...cols);
@@ -104,17 +107,66 @@ function Dots({ board, label }: { board: CostBoard; label: string }) {
   const lx = x0 + line * gap;
   const text = `${label} ${price(board.close)}`;
   const half = text.length * 4.6;
+  const pick = (e: PointerEvent<SVGSVGElement>) => {
+    const k = (e.clientX - e.currentTarget.getBoundingClientRect().left - x0) / gap - 0.5;
+    // 점이 있는 칸 가운데 가장 가까운 곳
+    let best = -1;
+    cols.forEach((c, i) => c && (best < 0 || Math.abs(i - k) < Math.abs(best - k)) && (best = i));
+    setHeld(best);
+  };
+  const off = () => setHeld(null);
+  const on = held !== null && cols[held] ? held : null;
+  const range = on === null ? null : columnRange(board, columns, on).map(price);
+  const tip = range && (range[0] === range[1] ? range[0] : `${range[0]} ~ ${range[1]}`);
+  const hx = x0 + ((on ?? 0) + 0.5) * gap;
+  const tw = (tip?.length ?? 0) * 8.6 + 28;
   return (
     <div className="cb-plot" ref={box}>
-      <svg width={w} height={H} role="img" aria-label={`투자자 100명 가운데 ${board.dots.filter((d) => d < board.close).length}명이 ${label} ${price(board.close)}보다 싸게 샀어요`}>
-        <text className="cb-close" x={Math.min(w - half, Math.max(half, lx))} y={18} textAnchor="middle">
-          {text}
-        </text>
+      <svg
+        width={w}
+        height={H}
+        onPointerDown={(e) => {
+          e.currentTarget.setPointerCapture(e.pointerId);
+          pick(e);
+        }}
+        onPointerMove={(e) => held !== null && pick(e)}
+        onPointerUp={off}
+        onPointerCancel={off}
+        onLostPointerCapture={off}
+        onContextMenu={(e) => e.preventDefault()}
+        className={on === null ? '' : 'held'}
+        role="img" aria-label={`투자자 100명 가운데 ${board.dots.filter((d) => d < board.close).length}명이 ${label} ${price(board.close)}보다 싸게 샀어요`}>
+        {on === null && (
+          <text className="cb-close" x={Math.min(w - half, Math.max(half, lx))} y={18} textAnchor="middle">
+            {text}
+          </text>
+        )}
         <line className="cb-line" x1={lx} x2={lx} y1={30} y2={H} />
+        {on !== null && (
+          <g className={on < line ? 'up' : 'down'}>
+            <defs>
+              <linearGradient id="cb-glow" x1="0" x2="0" y1="0" y2="1">
+                <stop offset="0" stopColor="currentColor" stopOpacity="0" />
+                <stop offset="0.5" stopColor="currentColor" stopOpacity="0.28" />
+                <stop offset="1" stopColor="currentColor" stopOpacity="0" />
+              </linearGradient>
+            </defs>
+            <rect x={hx - gap / 2} width={gap} y={TOP + plot * 0.14} height={plot * 0.72} fill="url(#cb-glow)" />
+            <line className="cb-hold" x1={hx} x2={hx} y1={32} y2={H} />
+          </g>
+        )}
         {cols.map((c, k) =>
           Array.from({ length: c }, (_, j) => (
-            <circle key={`${k}.${j}`} className={k < line ? 'up' : 'down'} cx={x0 + (k + 0.5) * gap} cy={TOP + plot / 2 + (j - (c - 1) / 2) * gap} r={r} />
+            <circle key={`${k}.${j}`} className={`${k < line ? 'up' : 'down'} ${k === on ? 'on' : ''}`} cx={x0 + (k + 0.5) * gap} cy={TOP + plot / 2 + (j - (c - 1) / 2) * gap} r={r} />
           )),
+        )}
+        {tip && (
+          <g transform={`translate(${Math.min(w - tw / 2 - 1, Math.max(tw / 2 + 1, hx))} 0)`}>
+            <rect className="cb-tip" x={-tw / 2} y={1} width={tw} height={32} rx={9} />
+            <text className="cb-tip-text" y={22} textAnchor="middle">
+              {tip}
+            </text>
+          </g>
         )}
       </svg>
     </div>

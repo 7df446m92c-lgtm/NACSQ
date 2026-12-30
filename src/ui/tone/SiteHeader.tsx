@@ -2,11 +2,13 @@
 // 종목 검색은 돋보기나 키보드 "/"로 연다. 이름·티커·별명 어느 것으로도 찾는다.
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { ALL_COMPANIES, ALL_INDEX, COMPANIES, SECTORS, TICKER_INDEX } from '../../engine/data/companies';
+import { ETFS, etfOf } from '../../engine/data/etfs';
 import { holidayNow } from '../../engine/calendar';
 import { upcomingListings } from '../../engine/listings';
 import { NICKS } from '../../engine/data/nicknames';
 import type { EngineView } from '../useEngine';
 import { COMMODITIES, commodityOf, commodityQuote, findCommodities, openCommodity } from '../commodity';
+import { SOON, isSoon, nameOf, quoteOf } from '../quotes';
 import { countdown, pp, price, tone } from '../format';
 import { NacsqMark } from '../components/Logo';
 import { CompanyLogo } from '../components/CompanyLogo';
@@ -84,9 +86,9 @@ export function SiteHeader({ eng, page, open }: { eng: EngineView; page: Page; o
   );
 }
 
-type Hit = { kind: 'stock' | 'soon' | 'cm'; id: string };
+type Hit = { kind: 'stock' | 'etf' | 'soon' | 'cm'; id: string };
 
-/** 검색 창: 상장 종목, 상장 예정 회사, 원자재 */
+/** 검색 창: 상장 종목, ETF, 상장 예정 회사, 원자재 */
 function StockSearch({ eng, close, open }: { eng: EngineView; close: () => void; open: (t: string) => void }) {
   const snap = eng.snap!;
   const [q, setQ] = useState('');
@@ -100,7 +102,7 @@ function StockSearch({ eng, close, open }: { eng: EngineView; close: () => void;
     const asSoon = (xs: typeof soon): Hit[] => xs.map((c) => ({ kind: 'soon', id: c.ticker }));
     if (!s) return [...[...snap.quotes].sort((a, b) => b.value - a.value).slice(0, 8).map((x): Hit => ({ kind: 'stock', id: x.ticker })), ...asSoon(soon), ...cm(COMMODITIES)];
     const match = (c: { ticker: string; name: string }) => [c.ticker, c.name, NICKS[c.ticker] ?? ''].some((x) => x.toLowerCase().replace(/\s+/g, '').includes(s));
-    return [...COMPANIES.filter(match).map((c): Hit => ({ kind: 'stock', id: c.ticker })), ...asSoon(soon.filter(match)), ...cm(findCommodities(q))];
+    return [...COMPANIES.filter(match).map((c): Hit => ({ kind: 'stock', id: c.ticker })), ...asSoon(soon.filter(match)), ...ETFS.filter((e) => match(e) || 'etf'.startsWith(s) || e.target.toLowerCase().replace(/\s+/g, '').includes(s)).map((e): Hit => ({ kind: 'etf', id: e.ticker })), ...cm(findCommodities(q))];
   }, [q, snap.quotes]);
   const go = (h: Hit) => {
     close();
@@ -109,7 +111,7 @@ function StockSearch({ eng, close, open }: { eng: EngineView; close: () => void;
   };
   return (
     <div className="srch-back" onMouseDown={close}>
-      <div className="srch" role="dialog" aria-label="종목·원자재 검색" onMouseDown={(e) => e.stopPropagation()}>
+      <div className="srch" role="dialog" aria-label="종목·ETF·원자재 검색" onMouseDown={(e) => e.stopPropagation()}>
         <div className="srch-input">
           <svg width="20" height="20" viewBox="0 0 24 24" aria-hidden>
             <circle cx="10.5" cy="10.5" r="6.5" fill="none" stroke="currentColor" strokeWidth="2.2" />
@@ -118,7 +120,7 @@ function StockSearch({ eng, close, open }: { eng: EngineView; close: () => void;
           <input
             ref={input}
             value={q}
-            placeholder="종목 이름, 티커, 원자재를 검색하세요"
+            placeholder="종목, ETF, 원자재를 검색하세요"
             onChange={(e) => {
               setQ(e.target.value);
               setSel(0);
@@ -137,15 +139,15 @@ function StockSearch({ eng, close, open }: { eng: EngineView; close: () => void;
         <div className="srch-cap">{q.trim() ? `검색 결과 ${list.length}개` : '지금 거래가 많은 종목 · 상장 예정 · 원자재'}</div>
         <ul className="srch-list">
           {list.map((h, i) => {
-            const c = h.kind === 'cm' ? null : ALL_COMPANIES[ALL_INDEX[h.id]];
-            const x = h.kind === 'cm' ? commodityQuote(snap, h.id as 'CL') : h.kind === 'stock' ? snap.quotes[TICKER_INDEX[h.id]] : null;
+            const c = h.kind === 'cm' || h.kind === 'etf' ? null : ALL_COMPANIES[ALL_INDEX[h.id]];
+            const x = h.kind === 'cm' ? commodityQuote(snap, h.id as 'CL') : h.kind === 'soon' || isSoon(h.id, snap.now) ? null : quoteOf(snap, h.id);
             return (
               <li key={h.id} className={i === sel ? 'on' : ''} onMouseEnter={() => setSel(i)} onClick={() => go(h)}>
-                {c ? <CompanyLogo ticker={h.id} size={36} /> : <CommodityMark id={h.id} />}
+                {h.kind !== 'cm' ? <CompanyLogo ticker={h.id} size={36} /> : <CommodityMark id={h.id} />}
                 <span className="srch-name">
-                  <b>{c ? c.name : commodityOf(h.id)!.name}</b>
+                  <b>{h.kind === 'cm' ? commodityOf(h.id)!.name : nameOf(h.id)}</b>
                   <i>
-                    {h.id} · {c ? SECTORS[c.sector] : '원자재'}
+                    {h.id} · {c ? SECTORS[c.sector] : h.kind === 'etf' ? etfOf(h.id)!.line : '원자재'}
                   </i>
                 </span>
                 <span className="srch-px tnum">
@@ -155,13 +157,13 @@ function StockSearch({ eng, close, open }: { eng: EngineView; close: () => void;
                       <em className={tone(x.chgPct)}>{pp(x.chgPct, 1)}</em>
                     </>
                   ) : (
-                    <em>상장 예정</em>
+                    <em>{h.kind === 'etf' ? SOON : '상장 예정'}</em>
                   )}
                 </span>
               </li>
             );
           })}
-          {!list.length && <li className="srch-empty">찾는 종목이나 원자재가 없어요</li>}
+          {!list.length && <li className="srch-empty">찾는 종목, ETF, 원자재가 없어요</li>}
         </ul>
       </div>
     </div>

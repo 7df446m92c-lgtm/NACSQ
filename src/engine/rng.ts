@@ -22,6 +22,8 @@ function mix(x: number): number {
 
 /** 문자열 키를 숫자로 (스트림 이름용). */
 export function strKey(s: string): number {
+  // 캉 타오의 티커는 KTAO지만 난수 이름은 처음 쓰던 KANG 그대로 둔다. 바꾸면 모든 회사의 과거 시세가 달라진다
+  if (s.includes('KTAO')) s = s.replaceAll('KTAO', 'KANG');
   let h = 2166136261;
   for (let i = 0; i < s.length; i++) {
     h ^= s.charCodeAt(i);

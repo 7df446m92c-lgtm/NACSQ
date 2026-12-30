@@ -11,7 +11,7 @@ export const PERSONAS: Persona[] = [
   {
     key: 'nc',
     nicks: ['NC불나방', '풀매수장인', '크롬심장'],
-    tickers: ['ARSK', 'MLTC', 'KANG', 'TRAT', 'ZETA', 'KRSH', 'DYNL', 'REOM', 'QDRA', 'DLMN'],
+    tickers: ['ARSK', 'MLTC', 'KTAO', 'TRAT', 'ZETA', 'KRSH', 'DYNL', 'REOM', 'QDRA', 'DLMN'],
   },
   {
     key: 'gotham',
@@ -35,7 +35,7 @@ export const PERSONAS: Persona[] = [
   },
   {
     key: 'pension',
-    nicks: ['월급날NACQ적립', '차트안봄'],
+    nicks: ['월급날한주씩', '차트안봄'],
     tickers: [],
   },
   {

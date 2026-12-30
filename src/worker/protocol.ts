@@ -7,6 +7,7 @@ import type { Brief } from '../engine/brief';
 import type { MacroView } from '../engine/macro';
 import type { BoardKey, FutChart, FutRange } from '../engine/engine';
 import type { CostBoard } from '../engine/costBasis';
+import type { EtfView } from '../engine/etf';
 import type { InvestorBoard } from '../engine/investors';
 import type { OptionBoard } from '../engine/optionBoard';
 import type { FilingBoard, HoldersView, InstView } from '../engine/filings';
@@ -33,6 +34,7 @@ export type Request =
   | { kind: 'periods' }
   | { kind: 'investors' }
   | { kind: 'costs'; ticker: string }
+  | { kind: 'etf'; ticker: string }
   | { kind: 'filings' }
   | { kind: 'inst'; key: string }
   | { kind: 'holders'; ticker: string }
@@ -57,6 +59,7 @@ export type Response =
   | { kind: 'periods'; board: Record<MapPeriod, PeriodBase> }
   | { kind: 'investors'; board: InvestorBoard | null }
   | { kind: 'costs'; board: CostBoard | null }
+  | { kind: 'etf'; view: EtfView | null }
   | { kind: 'filings'; board: FilingBoard }
   | { kind: 'inst'; view: InstView | null }
   | { kind: 'holders'; view: HoldersView | null }

@@ -2,6 +2,8 @@
 // 둥근 사각 타일 위에 회사 성격을 담은 기호 하나 (토스 앱 종목 아이콘 크기·모양 참고).
 // 사용자가 앱에서 직접 고른 그림(로고 바꾸기)이 있으면 그걸 쓴다. 그 그림은 이 기기 안에만 저장된다 (logoStore.ts).
 import { useEffect, useState } from 'react';
+import { etfOf } from '../../engine/data/etfs';
+import { EtfLogo } from '../etf/EtfLogo';
 import { listingOf } from '../../engine/listings';
 import { customLogo, onLogosChanged } from '../logoStore';
 
@@ -50,7 +52,7 @@ const LOGOS: Record<string, { bg: string; fg: string; ac: string; g: Glyph }> = 
   // 다리 아치: 도시와 도시를 잇는다
   BRGS: { bg: '#101418', fg: '#e8c872', ac: '#e8c872', g: (fg) => (<><path d="M10 42 Q32 12 54 42" fill="none" stroke={fg} strokeWidth="4" /><path d="M8 44 H56" stroke={fg} strokeWidth="3.5" /><path d="M20 30 V44 M32 26 V44 M44 30 V44" stroke={fg} strokeWidth="2" /></>) },
   // 조준선
-  KANG: { bg: '#d6452b', fg: '#fff1ec', ac: '#fff1ec', g: (fg) => (<><circle cx="32" cy="32" r="15" fill="none" stroke={fg} strokeWidth="3.5" /><circle cx="32" cy="32" r="4" fill={fg} /><path d="M32 10 V20 M32 44 V54 M10 32 H20 M44 32 H54" stroke={fg} strokeWidth="3.5" /></>) },
+  KTAO: { bg: '#d6452b', fg: '#fff1ec', ac: '#fff1ec', g: (fg) => (<><circle cx="32" cy="32" r="15" fill="none" stroke={fg} strokeWidth="3.5" /><circle cx="32" cy="32" r="4" fill={fg} /><path d="M32 10 V20 M32 44 V54 M10 32 H20 M44 32 H54" stroke={fg} strokeWidth="3.5" /></>) },
   DPHI: { bg: '#3d5a80', fg: '#e0fbfc', ac: '#98c1d9', g: (fg, ac) => (<><path d="M32 14 L52 48 H12 Z" fill={fg} /><path d="M32 28 L41 44 H23 Z" fill={ac} /></>) },
   VSKA: { bg: '#5e1a1d', fg: '#f1dede', ac: '#d9a441', g: (fg, ac) => (<><path d="M32 10 L50 17 V32 C50 44 41 51 32 54 C23 51 14 44 14 32 V17 Z" fill={fg} /><path d="M24 30 H40 M32 22 V44" stroke={ac} strokeWidth="4" /></>) },
   // 플라스크, 초록 화학
@@ -72,6 +74,8 @@ export function CompanyLogo({ ticker, size = 44, className }: { ticker: string; 
     return onLogosChanged(() => setImg(customLogo(ticker)));
   }, [ticker]);
   if (img) return <img className={`co-logo co-img ${className ?? ''}`} src={img} width={size} height={size} alt={ticker} />;
+  const etf = etfOf(ticker);
+  if (etf) return <EtfLogo e={etf} size={size} className={className} />;
   const d = LOGOS[ticker];
   // 신규 상장사 로고는 상장 자료(listings/)에 함께 적는다
   const own = d ? undefined : listingOf(ticker)?.logo;

@@ -31,6 +31,7 @@ import { COMMODITY_EPS, UNO_TARGET, VIB_TARGET, emit, generateBarNews, type News
 import { stepReadings } from './reading';
 import { closeRecords, recordFlow, stepRecords, watchRecords, type PastCloses } from './records';
 import { stepFilings } from './filingNews';
+import { stepEtf } from './etfNews';
 import type { CloseAt } from './filings';
 import { Rng, STREAM, strKey } from './rng';
 import { cmMarketVolMul, cmSectorVolMul, cmStressLevel, decayCmStress } from './commodityShock';
@@ -93,6 +94,8 @@ export interface SimOptions {
   past?: (i: number) => PastCloses;
   /** 분기 말 종가표. 없으면 13F 기사를 내지 않는다 */
   filings?: () => CloseAt;
+  /** 평소 시장의 하루 거래대금 (etfPlan.ts usualValue). 없으면 유동주식과 회전율로 어림한다 */
+  usual?: () => number;
 }
 
 const COMMODITY_PARAMS = {
@@ -246,6 +249,7 @@ export function simulateBar(state: MarketState, ctx: StaticCtx, bar: number, opt
   stepIpo(nctx, ctx);
   stepRecords(nctx, opts.past);
   stepFilings(nctx, opts.filings);
+  stepEtf(nctx, ctx, si, dailyClose, opts.usual?.());
 
   // ── D. 충격 커널 ──
   // N(t) = A[J + (1−J)(1−e^{−Δ/τ}) − R(1−e^{−Δ/τR})]

@@ -100,7 +100,7 @@ export const ARMS: Move[] = [
     ],
     events: [{ m: 10, n: 3, w: 6, f: 'expo', title: '쓰나미 오사카 사격 대회', detail: '신제품 공개와 국제 사격 대회' }, { m: 5, n: 4, w: 2, f: 'investor', title: '쓰나미 경영 설명회', detail: '경찰 납품과 시민용 총기 계획' }, { m: 3, n: 2, w: 6, f: 'launch', title: '쓰나미 봄 신제품 발표', detail: '새 요괴 이름이 붙은 총과 조준경' }],
     hearing: { committee: '국방위원회', topic: '시민용 관통 총기 판매와 총기 유출', w: 1 },
-    rel: [['ARSK', 'TSUN', 'competition', 0.3, '일본 경비 시장 다툼'], ['TSUN', 'KANG', 'competition', 0.8, '스마트 총기 경쟁'], ['TSUN', 'MLTC', 'competition', 0.5, '경비용 총기 경쟁'], ['TSUN', 'NCRP', 'supplier', 0.4, '도시 경비 총기'], ['TSUN', 'TRAT', 'supplier', 0.3, '구급대 호위 총기']],
+    rel: [['ARSK', 'TSUN', 'competition', 0.3, '일본 경비 시장 다툼'], ['TSUN', 'KTAO', 'competition', 0.8, '스마트 총기 경쟁'], ['TSUN', 'MLTC', 'competition', 0.5, '경비용 총기 경쟁'], ['TSUN', 'NCRP', 'supplier', 0.4, '도시 경비 총기'], ['TSUN', 'TRAT', 'supplier', 0.3, '구급대 호위 총기']],
     tags: { 군사충돌: 1 }, tier: 'mid', makes: '관통 총기·권총', links: [{ from: 'VIB', to: 'TSUN', type: 'raw', label: '총열 합금', w: 0.4 }, { from: 'TSUN', to: 'X:CITY', type: 'customer', label: '경비·호신용', w: 0.5 }],
     logo: { bg: '#e8eef4', svg: '<path d="M8 44 C18 44 16 18 34 18 C48 18 52 30 44 34 C44 28 36 26 32 32 C28 40 40 46 56 44 V50 H8Z" fill="#1d5fa8"/><path d="M34 14 C46 12 56 20 56 30" fill="none" stroke="#d8362f" stroke-width="3" stroke-linecap="round"/>' },
     lore: [['장난감 총 만들던 회사가 저격총을 만든다고?', '총 이름을 요괴에서 따는 게 은근 멋있음', '친구 셋이 장난감 만들다 여기까지 온 게 레전드', '쓰나미 직원들은 퇴사를 안 한다더라'], ['네코마타는 벽 뒤에 있어도 소용없음', '갱단이 쓰나미 좋아하는 게 회사는 억울하겠다', '색깔이 화려해서 숨어 있어도 다 보일 듯 ㅋㅋ', '아라사카랑 사이 안 좋은 거 유명하잖아']],
