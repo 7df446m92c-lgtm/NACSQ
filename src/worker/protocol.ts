@@ -1,7 +1,7 @@
 // 메인 스레드 ↔ 엔진 워커 메시지 형식
 import type { PlaceRequest, Order, Fill } from '../engine/account';
 import type { Book } from '../engine/book';
-import type { AwaySummary, BriefEntry, ChartBar, ChartMarker, NewsPage, NewsQuery, Snapshot, Timeframe, TossChart, TossRange } from '../engine/engine';
+import type { AwaySummary, BriefEntry, ChartBar, ChartMarker, MapPeriod, NewsPage, NewsQuery, PeriodBase, Snapshot, Timeframe, TossChart, TossRange } from '../engine/engine';
 import type { NewsItem, Post } from '../engine/types';
 import type { Brief } from '../engine/brief';
 import type { MacroView } from '../engine/macro';
@@ -31,6 +31,7 @@ export type Request =
   | { kind: 'fchart'; key: BoardKey; range: FutRange }
   | { kind: 'book'; ticker: string }
   | { kind: 'options'; ticker: string }
+  | { kind: 'periods' }
   | { kind: 'investors' }
   | { kind: 'costs'; ticker: string }
   | { kind: 'etf'; ticker: string }
@@ -55,6 +56,7 @@ export type Response =
   | { kind: 'fchart'; chart: FutChart }
   | { kind: 'book'; book: Book; price: number }
   | { kind: 'options'; board: OptionBoard | null }
+  | { kind: 'periods'; board: Record<MapPeriod, PeriodBase> }
   | { kind: 'investors'; board: InvestorBoard | null }
   | { kind: 'costs'; board: CostBoard | null }
   | { kind: 'etf'; view: EtfView | null }
