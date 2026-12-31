@@ -11,7 +11,7 @@ import { parseYmd } from './calendar';
 import { ALL_COMPANIES, ALL_INDEX, floatRatios, sharesOf } from './data/companies';
 import { EARN_STYLE } from './data/earningsStyle';
 import { ETFS, ETF_INDEX, isNew, type EtfDef } from './data/etfs';
-import { ETF_BASE_DAY, ETF_LAUNCH, etfDays, etfShare, etfSize, usualValue } from './etfPlan';
+import { ETF_BASE_DAY, ETF_LAUNCH, etfDays, etfHeat, etfShare, etfSize, usualValue } from './etfPlan';
 import { FUT_KEYS, type FutKey } from './futures';
 import type { HistoryData } from './history';
 import { cappedWeights } from './indexCalc';
@@ -46,6 +46,8 @@ export interface EtfQuote {
   /** 1년(250거래일) 전 종가. 아직 1년이 안 됐으면 null */
   yearAgo: number | null;
   halted: boolean;
+  /** 평소 대비 거래 배수 (평소 = 1). 종목의 heat와 같은 뜻 */
+  heat: number;
 }
 
 export interface EtfHolding {
@@ -96,6 +98,8 @@ export interface EtfLive {
   day: string | null;
   /** 오늘 시장 전체 거래대금 */
   value: number;
+  /** 시장 전체 거래가 평소의 몇 배인가 */
+  heat: number;
   halted: (i: number) => boolean;
 }
 
@@ -473,7 +477,7 @@ export class EtfDesk {
     if (fresh && k < 1 && !today.length) {
       // 출시 전: 기준가만 있다
       const p = e.price;
-      return { ticker, price: p, prev: p, chgPct: 0, open: p, high: p, low: p, volume: 0, value: 0, aum: this.aum(s, p), listed: live.now >= ETF_LAUNCH, offer: p, yearAgo: null, halted: false };
+      return { ticker, price: p, prev: p, chgPct: 0, open: p, high: p, low: p, volume: 0, value: 0, aum: this.aum(s, p), listed: live.now >= ETF_LAUNCH, offer: p, yearAgo: null, halted: false, heat: 1 };
     }
     const at = (n: number) => round2(s.c[Math.max(0, n)]);
     // 거래일이 끝났고 다음 거래일이 아직이면 마지막 거래일의 등락을 그대로 보여 준다
@@ -498,6 +502,7 @@ export class EtfDesk {
       offer: fresh ? e.price : null,
       yearAgo: (done ? k : k + 1) >= 250 ? at((done ? k : k + 1) - 250) : null,
       halted: !done && tr.t === 'stock' && live.halted(ALL_INDEX[tr.ticker]),
+      heat: live.heat * etfHeat(this.feed.seed, e, done ? this.lastDay : live.day!, this.usual),
     };
   }
 

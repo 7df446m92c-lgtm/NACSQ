@@ -1424,7 +1424,10 @@ export class Engine {
       today.until = last + BAR_MS;
     }
     const cur = day && k >= 0 && this.current!.start >= (today?.until ?? 0) ? this.etfBars(0, now, k) : null;
-    const live = { now, day, value: quotes.reduce((a, q) => a + q.value, 0), halted: (i: number) => quotes[i]?.halted ?? false };
+    const value = quotes.reduce((a, q) => a + q.value, 0);
+    // ETF 거래는 시장 거래를 따라가므로, 시장 전체가 평소의 몇 배인지를 함께 넘긴다
+    const usual = quotes.reduce((a, q) => a + q.value / q.heat, 0);
+    const live = { now, day, value, heat: usual > 0 ? value / usual : 1, halted: (i: number) => quotes[i]?.halted ?? false };
     return ETFS.map((e, i) => {
       const done = day && today ? today.bars[i] : [];
       return desk.quote(e.ticker, live, cur ? [...done, ...desk.intraday(e.ticker, cur, done.at(-1))] : done);

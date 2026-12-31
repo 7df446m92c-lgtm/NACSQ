@@ -44,7 +44,7 @@ export const ICONS: Record<string, ReactNode> = {
   ),
   chiral: (
     <svg viewBox="0 0 40 40">
-      <path d="M10 12 20 20 30 10M20 20 12 30M20 20l10 9" stroke="#2fb67c" strokeWidth="2.6" strokeLinecap="round" />
+      <path d="M10 12 20 20 30 10M20 20 12 30M20 20l10 9" fill="none" stroke="#2fb67c" strokeWidth="2.6" strokeLinecap="round" />
       <circle cx="20" cy="20" r="6" fill="#1fa463" />
       <circle cx="10" cy="12" r="4" fill="#5fd39b" />
       <circle cx="30" cy="10" r="4" fill="#5fd39b" />
@@ -71,6 +71,14 @@ export const ICONS: Record<string, ReactNode> = {
       <rect x="5" y="5" width="30" height="30" rx="9" fill="#8b5cf6" />
       <path d="M12 26 18 19l4 4 7-9" stroke="#fff" strokeWidth="3" strokeLinecap="round" strokeLinejoin="round" fill="none" />
       <path d="M23 13h6.5v6.5" stroke="#fff" strokeWidth="3" strokeLinecap="round" strokeLinejoin="round" fill="none" />
+    </svg>
+  ),
+  earn: (
+    <svg viewBox="0 0 40 40">
+      <rect x="4" y="5" width="32" height="30" rx="8" fill="#1fa463" />
+      <rect x="10" y="20" width="5" height="9" rx="1.5" fill="#a5e6c5" />
+      <rect x="17.500" y="15" width="5" height="14" rx="1.5" fill="#d6f6e5" />
+      <rect x="25" y="10" width="5" height="19" rx="1.5" fill="#fff" />
     </svg>
   ),
   etf: (

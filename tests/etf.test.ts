@@ -6,6 +6,7 @@ import { ETF_BASE_DAY, ETF_LAUNCH } from '../src/engine/etfPlan';
 import { FUT_KEYS } from '../src/engine/futures';
 import { listedBy } from '../src/engine/listings';
 import { MemoryKV } from '../src/engine/persist';
+import { rankQuotes } from '../src/ui/hud/Ranking';
 
 const kst = (s: string) => Date.parse(s + '+09:00');
 const t0 = kst('2026-12-31T09:00:00');
@@ -47,6 +48,15 @@ beforeAll(async () => {
 }, 120_000);
 
 describe('ETF', () => {
+  it('실시간 순위에는 상장 종목과 거래 중인 ETF가 모두 들어간다', () => {
+    const old = ETFS.filter((e) => !isNew(e));
+    const names = (s: typeof first) => rankQuotes(s).map((q) => q.ticker);
+    expect(names(soon)).toEqual([...soon.quotes, ...old].map((q) => q.ticker));
+    expect(names(first)).toEqual([...first.quotes, ...ETFS].map((q) => q.ticker));
+    for (const q of [...rankQuotes(soon), ...rankQuotes(first)]) for (const v of [q.price, q.value, q.volume, q.cap, q.heat, q.high, q.low]) expect(v, q.ticker).toBeGreaterThan(0);
+    for (const q of first.etfs) expect(q.heat, q.ticker).toBeLessThan(20);
+  });
+
   it('티커가 겹치지 않고 기획 단계의 옛 이름을 쓰지 않는다', () => {
     const taken = new Set([...Object.keys(ALL_INDEX), ...FUT_KEYS, 'INDEX', 'NVX', 'NXY', 'NDX', 'NUX', 'NMX30', 'NM', 'NMXQ']);
     for (const e of ETFS) expect(taken.has(e.ticker), e.ticker).toBe(false);
