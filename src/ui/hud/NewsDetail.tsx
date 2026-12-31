@@ -152,13 +152,13 @@ export function NewsDetail({ n, eng, open, close }: { n: NewsItem; eng: EngineVi
 
         {earn && <EarningsCall ev={ev} seed={seed} now={snap.now} report={n.report!} />}
 
-        {(ev?.kind === 'earnings' || n.agm) && ev && (
+        {(ev?.kind === 'earnings' || n.agm || n.eventId?.startsWith('egm-')) && (
           <section className="nd-stocks">
-            <button className="ipo-link" onClick={() => close(() => (location.hash = `#/earn/${ev.tickers[0]}/${ev.id}`))}>
-              <CompanyLogo ticker={ev.tickers[0]} size={34} />
+            <button className="ipo-link" onClick={() => close(() => (location.hash = `#/earn/${n.tickers[0]}/${n.eventId}`))}>
+              <CompanyLogo ticker={n.tickers[0]} size={34} />
               <span>
-                <b>{n.agm ? '주주총회 자세히 보기' : '실적과 어닝콜 자세히 보기'}</b>
-                <i>{n.agm ? '안건별 표결 결과와 질의응답' : '실적 상세, 어닝콜, 그동안 보도된 이슈'}</i>
+                <b>{n.agm || n.eventId!.startsWith('egm-') ? '주주총회 자세히 보기' : '실적과 어닝콜 자세히 보기'}</b>
+                <i>{n.agm ? '안건별 표결 결과와 질의응답' : n.eventId!.startsWith('egm-') ? '안건과 최근 보도된 이슈' : '실적 상세, 어닝콜, 그동안 보도된 이슈'}</i>
               </span>
               ›
             </button>

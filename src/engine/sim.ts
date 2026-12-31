@@ -33,6 +33,7 @@ import { stepReadings } from './reading';
 import { closeRecords, recordFlow, stepRecords, watchRecords, type PastCloses } from './records';
 import { stepFilings } from './filingNews';
 import { stepEtf } from './etfNews';
+import { stepEgm } from './egm';
 import type { CloseAt } from './filings';
 import { Rng, STREAM, strKey } from './rng';
 import { cmMarketVolMul, cmSectorVolMul, cmStressLevel, decayCmStress } from './commodityShock';
@@ -251,6 +252,7 @@ export function simulateBar(state: MarketState, ctx: StaticCtx, bar: number, opt
   stepRecords(nctx, opts.past);
   stepFilings(nctx, opts.filings);
   stepEtf(nctx, ctx, si, dailyClose, opts.usual?.());
+  stepEgm(nctx);
   noteIssues(state, items, t0);
 
   // ── D. 충격 커널 ──

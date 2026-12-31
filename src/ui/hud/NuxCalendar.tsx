@@ -3,6 +3,7 @@ import { useMemo, useRef, type ReactNode } from 'react';
 import { DAY_OPEN_MIN, REG_CLOSE_MIN, addDays, etToUtc, marketNotice, nextOpen, regularCloseMin, upcomingNotices, type MarketNotice, type YMD } from '../../engine/calendar';
 import { SECTORS, TICKER_INDEX } from '../../engine/data/companies';
 import { NICKS } from '../../engine/data/nicknames';
+import { egmEvent } from '../../engine/egm';
 import { amount } from '../../engine/earningsReport';
 import { MACRO, eventsBetween, isKnown, macroConsensus, type CalEvent, type EventKind } from '../../engine/events';
 import type { NewsItem } from '../../engine/types';
@@ -121,12 +122,15 @@ export function NuxCalendar({ eng, open }: { eng: EngineView; open: (t: string) 
 
   // 작은 지표(실업수당·심리지수)는 빼고 모두 보여 준다
   const filt = (e: CalEvent) => e.importance >= 2;
-  const events = useMemo(() => eventsBetween(week, week + 7 * DAY), [week]).filter((e) => isKnown(e, snap.now) && filt(e));
+  // 임시 주주총회는 뉴스에서 생기므로 날짜가 잡힌 것과 이미 열린 것(기사)을 따로 더한다
+  const egms = [...snap.egms.filter((e) => !evNews.get(e.id)?.result), ...[...evNews].flatMap(([id, v]) => (v.result?.agm?.egm ? [egmEvent(id, v.result.tickers[0], v.result.time, v.result.agm.egm.votes.map(([x]) => x))] : []))];
+  const withEgm = (list: CalEvent[], from: number, to: number) => [...list, ...egms.filter((e) => e.time >= from && e.time < to)].sort((a, b) => a.time - b.time);
+  const events = withEgm(useMemo(() => eventsBetween(week, week + 7 * DAY), [week]), week, week + 7 * DAY).filter((e) => isKnown(e, snap.now) && filt(e));
 
   // 월 보기 (이번 주가 속한 달)
   const monthStart = Date.UTC(month.y, month.m, 1) - KST;
   const monthEnd = Date.UTC(month.y, month.m + 1, 1) - KST;
-  const monthEvents = useMemo(() => eventsBetween(monthStart, monthEnd), [monthStart]).filter((e) => isKnown(e, snap.now) && filt(e));
+  const monthEvents = withEgm(useMemo(() => eventsBetween(monthStart, monthEnd), [monthStart]), monthStart, monthEnd).filter((e) => isKnown(e, snap.now) && filt(e));
   const gridStart = sundayOf(monthStart);
   const cells = Math.ceil((monthEnd - gridStart) / DAY / 7) * 7;
   const today = kstMidnight(snap.now);
@@ -405,9 +409,9 @@ function EventRow({ e, eng, info, open }: { e: CalEvent; eng: EngineView; info?:
             {done ? '실적 상세와 어닝콜 보기' : '발표에서 다룰 이슈 보기'}
           </a>
         )}
-        {e.kind === 'agm' && done && (
+        {e.kind === 'agm' && (done || e.id.startsWith('egm-')) && (
           <a className="cv-link" href={`#/earn/${e.tickers[0]}/${e.id}`}>
-            표결 결과와 질의응답 보기
+            {done ? '표결 결과와 질의응답 보기' : '안건 보기'}
           </a>
         )}
         {e.kind === 'filing' && done && (

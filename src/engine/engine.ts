@@ -72,6 +72,8 @@ import { buildOptionBoard, type OptionBoard } from './optionBoard';
 import { FILING_FROM } from './filingNews';
 import { LEDGER_FROM, earnIssues } from './ledger';
 import { earnSigma } from './earningsCall';
+import { pendingEgms } from './egm';
+import type { CalEvent } from './events';
 import { cloneWar } from './sideArcs';
 import { closeFinder, filingBoard, holdersOf, institutionView, type CloseAt, type FilingBoard, type HoldersView, type InstView } from './filings';
 
@@ -210,6 +212,8 @@ export interface AccountView {
 
 export interface Snapshot {
   now: number;
+  /** 날짜가 잡힌 임시 주주총회 (달력 일정은 시드로 정해지지만 이것은 뉴스에서 생긴다) */
+  egms: CalEvent[];
   session: Session;
   sessionLabel: string;
   tradingDay: string | null;
@@ -986,6 +990,7 @@ export class Engine {
     }
     const live = c && c.ticks && k >= 0;
     const snap: Snapshot = {
+      egms: pendingEgms(this.state, now),
       now,
       session,
       sessionLabel: SESSION_LABEL[session],

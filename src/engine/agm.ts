@@ -1,12 +1,14 @@
-// 정기 주주총회 질의응답. 그동안 보도된 일(ledger.ts)을 주주가 묻고 경영진이 답한다. (시드, 일정, 결과 기록)으로 정해지는 순수 함수.
+// 정기·임시 주주총회 질의응답. 그동안 보도된 일(ledger.ts)을 주주가 묻고 경영진이 답한다. (시드, 일정, 결과 기록)으로 정해지는 순수 함수.
 import { ALL_COMPANIES, ALL_INDEX } from './data/companies';
 import { EARN_INFO } from './data/earningsData';
 import { EARN_STYLE } from './data/earningsStyle';
+import { EGM_TALK } from './data/egmTalk';
 import { shortName } from './data/nicknames';
 import { execs, nameFrom, type CallLine } from './earningsScript';
 import { amount } from './earningsReport';
 import { eventRng, type CalEvent } from './events';
-import { issueQA } from './ledger';
+import { issueQA, whenWord } from './ledger';
+import { fillLine } from './talk/dsl';
 import type { AgmRecord, EarnReport } from './types';
 
 export interface Vote {
@@ -16,11 +18,19 @@ export interface Vote {
   pass: boolean;
 }
 
+/** 통과에 필요한 찬성 % (넘어야 한다). 합병·정관 변경·사업 분리는 3분의 2 */
+export const votePass = (a: AgmRecord): number => (a.egm && EGM_TALK[a.egm.why].special ? 200 / 3 : 50);
+
 /** 안건별 표결. 기사 제목에 나온 결과와 어긋나지 않는다 */
 export function agmVotes(seed: number, ev: CalEvent, a: AgmRecord): Vote[] {
   const r = eventRng(seed, ev.id, 31);
   const st = EARN_STYLE[a.t];
   const yes = (lo: number, hi: number) => Math.round(r.range(lo, hi) * 10) / 10;
+  if (a.egm) {
+    const need = votePass(a);
+    // 표 대결은 근소하게, 회사 안건은 넉넉하게 갈린다
+    return a.egm.votes.map(([item, pass]) => ({ item, pass, yes: need > 60 ? (pass ? yes(69, 92) : yes(51, 65)) : pass ? yes(51.5, 68) : yes(31, 48.5) }));
+  }
   const [lo, hi] = a.band === 'good' ? [91, 98] : a.band === 'mid' ? [80, 93] : [62, 79];
   const out: Vote[] = [
     { item: '재무제표 승인', yes: yes(Math.max(lo, 75), hi + 1), pass: true },
@@ -48,6 +58,7 @@ export function agmScript(seed: number, ev: CalEvent, a: AgmRecord, last?: EarnR
   const add = (kind: CallLine['kind'], who: string, role: string, text: string) => L.push({ at: ev.time, kind, who, role, part, text });
   const ceo = (text: string) => add('ceo', ex.ceo, `${nm} ${ex.title === 'CEO' ? '최고경영자(CEO)' : ex.title}`, text);
   const cfo = (text: string) => add('cfo', ex.cfo, `${nm} 최고재무책임자(CFO)`, text);
+  if (a.egm) return egmLines();
   add('op', '의장', '주주총회 진행', `${ev.title}를 시작하겠습니다. 의결권 있는 주식의 ${r.int(68, 91)}%가 참석했거나 의결권을 맡겼습니다. 경영 보고, 안건 표결, 질의응답 순서로 진행합니다.`);
   ceo(
     last
@@ -83,4 +94,42 @@ export function agmScript(seed: number, ev: CalEvent, a: AgmRecord, last?: EarnR
   );
   add('op', '의장', '주주총회 진행', a.band === 'bad' ? '반대 의견도 회의록에 그대로 남기겠습니다. 이사회가 다시 논의해 주주들께 알려 드리겠습니다. 총회를 마칩니다.' : '더 질문이 없으시면 총회를 마치겠습니다. 감사합니다.');
   return L;
+
+  /** 임시 주주총회: 안건 설명 → 질의응답 → 표결 */
+  function egmLines(): CallLine[] {
+    const { why, called, v } = a.egm!;
+    const talk = EGM_TALK[why];
+    const say = (x: string) => fillLine(x, { ...v, name: nm }, r) ?? '';
+    const used = new Set<string>([ex.ceo, ex.cfo]);
+    const holder = (): string => {
+      let who = nameFrom(r);
+      while (used.has(who)) who = nameFrom(r);
+      used.add(who);
+      return who;
+    };
+    const chair = (text: string) => add('op', '의장', '주주총회 진행', text);
+    const need = talk.special ? '참석한 의결권의 3분의 2를 넘어야 통과됩니다' : '참석한 의결권의 절반을 넘어야 통과됩니다';
+    chair(`${ev.title}를 시작하겠습니다. ${whenWord(called, ev.time)} 소집을 알린 총회입니다. 의결권 있는 주식의 ${r.int(61, 88)}%가 참석했거나 의결권을 맡겼습니다. 안건은 ${need}.`);
+    if (talk.claim) {
+      const fund = a.egm!.votes.some(([x]) => x.startsWith('고담 이벤트'));
+      add('analyst', fund ? '고담 이벤트 파트너스' : holder(), fund ? '안건을 낸 주주' : '주주 대표', talk.claim);
+    }
+    ceo(say(talk.open));
+    part = 'qa';
+    for (const [q, ans, by] of talk.qa) {
+      add('analyst', holder(), '개인 주주', say(q));
+      (by === 'ceo' ? ceo : cfo)(say(ans));
+    }
+    a.issues.forEach((x) => {
+      const qa = issueQA(x, t, ev.id, ev.time, tone);
+      add('analyst', holder(), '개인 주주', qa.q);
+      (qa.by === 'ceo' ? ceo : cfo)(qa.a);
+    });
+    part = 'talk';
+    const votes = agmVotes(seed, ev, a);
+    chair(`질문을 마치고 표결하겠습니다. ${votes.map((x) => `${x.item} 안건은 찬성 ${x.yes}%로 ${x.pass ? '통과됐습니다' : '부결됐습니다'}`).join('. ')}.`);
+    ceo(say(votes.some((x) => x.pass) ? talk.pass : talk.fail));
+    chair('임시 주주총회를 마치겠습니다. 감사합니다.');
+    return L;
+  }
 }

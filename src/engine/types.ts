@@ -120,6 +120,8 @@ export interface Story {
   /** 다음 기사가 몇 번째 후속인가, 나올 시각 */
   n: number;
   at: number;
+  /** 다음 기사가 임시 주주총회 결과인가 (egm.ts). at이 총회 시각 */
+  egm?: { id: string; why: EgmWhy; items: string[]; called: number; told?: boolean };
   /** 첫 기사와 앞 기사 시각 */
   t0: number;
   last: number;
@@ -403,7 +405,10 @@ export interface EarnIssue {
 }
 
 /** 주주총회 한 건 (agm.ts) */
+export type EgmWhy = 'merge' | 'shares' | 'purpose' | 'spin' | 'fight' | 'redo';
 export interface AgmRecord {
+  /** 임시 주주총회: 소집 까닭, 안건별 가결 여부, 소집을 알린 시각, 안건에 나오는 이름 */
+  egm?: { why: EgmWhy; votes: [string, boolean][]; called: number; v: Record<string, string> };
   t: string;
   band: 'good' | 'mid' | 'bad';
   /** 기사 제목에 나온 결과 */

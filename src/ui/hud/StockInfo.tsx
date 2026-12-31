@@ -62,7 +62,7 @@ export function StockInfo({ eng, q, news, open }: { eng: EngineView; q: Quote; n
   const quiet = listing && ipoTimes(listing).quiet > snap.now;
 
   const capRank = [...snap.quotes].sort((a, b) => b.cap - a.cap).findIndex((o) => o.ticker === q.ticker) + 1;
-  const upcoming = useMemo(() => upcomingFor(q.ticker, snap.now).slice(0, 4), [q.ticker, Math.floor(snap.now / 60_000)]);
+  const upcoming = useMemo(() => [...upcomingFor(q.ticker, snap.now), ...snap.egms.filter((e) => e.tickers[0] === q.ticker)].sort((x, y) => x.time - y.time).slice(0, 4), [q.ticker, Math.floor(snap.now / 60_000)]);
   const pastEarn = news.filter((n) => n.eventPhase === 'result' && n.eventId?.startsWith(`earn-${q.ticker}-`)).slice(0, 4);
   // 발표한 바로 그 순간부터 실적 탭이 새 분기로 바뀐다
   const lastEv = pastEarn[0] ? eventsBetween(pastEarn[0].time - 60_000, pastEarn[0].time + 60_000).find((e) => e.id === pastEarn[0].eventId) : undefined;

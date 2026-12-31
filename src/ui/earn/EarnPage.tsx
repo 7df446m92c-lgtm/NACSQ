@@ -1,8 +1,10 @@
 // 실적 탭 (#/earn, #/earn/티커, #/earn/티커/일정): 시즌 일정과 결과, 회사별 실적 상세·어닝콜·그동안 보도된 이슈·주주총회.
 // 숫자는 발표 기사에 실린 기록(EarnReport)을, 대화는 엔진의 대본(earningsScript.ts·agm.ts)을 그대로 쓴다.
 import { useEffect, useMemo, useState, type ReactNode } from 'react';
-import { agmScript, agmVotes } from '../../engine/agm';
+import { agmScript, agmVotes, votePass } from '../../engine/agm';
 import { ALL_COMPANIES, ALL_INDEX, TICKER_INDEX } from '../../engine/data/companies';
+import { EGM_TALK } from '../../engine/data/egmTalk';
+import { egmEvent } from '../../engine/egm';
 import { REVEAL_LABEL, SCENARIO_LABEL, earningsPlan, signedPct } from '../../engine/earningsCall';
 import { amount, epsText, issueEffect, outcomeTags, quarterKo, reportSections } from '../../engine/earningsReport';
 import { earningsCallScript, type CallLine } from '../../engine/earningsScript';
@@ -75,6 +77,13 @@ function useEarnNews(eng: EngineView): Map<string, Rec> | null {
 /** 지금까지 나온 발표·연간 전망·질의응답이 주가에 준 충격을 이어 붙인 값 (%) */
 const reaction = (p: ReturnType<typeof earningsPlan>, now: number) => (Math.exp(p.A1 + (now >= p.guideAt ? p.A2g : 0) + (now >= p.qaAt ? p.A2q : 0)) - 1) * 100;
 
+/** 임시 주주총회: 이미 열린 것(기사에 남은 기록)과 날짜가 잡힌 것 */
+const egmsOf = (eng: EngineView, recs: Map<string, Rec>): CalEvent[] => {
+  const past = [...recs].flatMap(([id, r]) => (r.agm?.egm ? [egmEvent(id, r.agm.t, r.news!.time, r.agm.egm.votes.map(([x]) => x))] : []));
+  return [...past, ...eng.snap!.egms.filter((e) => !recs.has(e.id))];
+};
+const isEgm = (e: CalEvent) => e.id.startsWith('egm-');
+
 /** 한국 달력으로 석 달짜리 시즌. n은 연도×4+분기(0~3) */
 const seasonNo = (t: number) => kd(t).getUTCFullYear() * 4 + Math.floor(kd(t).getUTCMonth() / 3);
 const seasonStart = (n: number) => Date.UTC(Math.floor(n / 4), (n % 4) * 3, 1) - KST;
@@ -106,7 +115,7 @@ function List({ eng, recs }: { eng: EngineView; recs: Map<string, Rec> }) {
   const [view, setView] = useKept<View>('earn.view', 'soon');
   const events = useMemo(() => seasonEvents(season, now), [season, minute]);
   const earn = events.filter((e) => e.kind === 'earnings');
-  const agms = events.filter((e) => e.kind === 'agm');
+  const agms = [...events.filter((e) => e.kind === 'agm'), ...egmsOf(eng, recs).filter((e) => seasonNo(e.time) === season)].sort((a, b) => a.time - b.time);
   // 막 발표한 회사는 기사가 들어올 때까지 다가오는 쪽에 둔다
   const isDone = (e: CalEvent) => !!recs.get(e.id)?.report;
   const done = earn.filter(isDone);
@@ -120,7 +129,7 @@ function List({ eng, recs }: { eng: EngineView; recs: Map<string, Rec> }) {
   const list = view === 'soon' ? soon : view === 'done' ? [...done].reverse() : agms;
   const days = [...new Set(list.map((e) => dayNo(e.time)))].map((d) => ({ d, rows: list.filter((e) => dayNo(e.time) === d) }));
   const empty =
-    view === 'soon' ? '이 시즌의 발표는 모두 끝났어요.' : view === 'done' ? (soon[0] ? `첫 발표는 ${mdw(soon[0].time)} ${hm(soon[0].time)}, ${nm(soon[0].tickers[0])}예요.` : '남아 있는 발표 기록이 없어요.') : '이 기간에는 주주총회가 없어요. 정기 주주총회는 4~6월에 열려요.';
+    view === 'soon' ? '이 시즌의 발표는 모두 끝났어요.' : view === 'done' ? (soon[0] ? `첫 발표는 ${mdw(soon[0].time)} ${hm(soon[0].time)}, ${nm(soon[0].tickers[0])}예요.` : '남아 있는 발표 기록이 없어요.') : '이 기간에 잡힌 주주총회가 없어요. 정기 주주총회는 대부분 4~6월에 열리고, 임시 주주총회는 필요할 때 열려요.';
   return (
     <div className="hud page inst earn">
       <PageTop page="earn" title="실적" sub="회사별 실적 발표와 어닝콜" />
@@ -198,6 +207,10 @@ function List({ eng, recs }: { eng: EngineView; recs: Map<string, Rec> }) {
             <p>지난 발표 뒤 보도된 일을 회사마다 모아 둬요. 분기 안에 일어난 일은 그 분기 숫자에, 그 뒤의 일은 다음 분기 전망에 들어가요.</p>
             <p>큰 일은 어닝콜과 주주총회 질의응답에서 경영진이 직접 답해요.</p>
           </section>
+          <section className="in-help">
+            <h3>언제 열리나요?</h3>
+            <p>실적은 1년에 네 번, 정기 주주총회는 1년에 한 번이에요. 임시 주주총회는 합병, 정관 변경, 경영권 다툼처럼 주주가 정할 일이 생길 때 열려요.</p>
+          </section>
         </aside>
       </div>
     </div>
@@ -230,7 +243,7 @@ function Row({ e, r, eng }: { e: CalEvent; r?: Rec; eng: EngineView }) {
             {rep
               ? `EPS ${epsText(rep.cur.eps).replace(' NUD', '')} · 예상 ${epsText(rep.cons.eps).replace(' NUD', '')}`
               : e.kind === 'agm'
-                ? (r?.agm?.phrase ?? `${hm(e.time)} · ${e.detail.replace(' 안건 표결', '')}`)
+                ? `${isEgm(e) ? '임시' : '정기'} · ${r?.agm?.phrase ?? `${hm(e.time)} · ${e.detail.replace(' 안건 표결', '')}`}`
                 : `${hm(e.time)} · ${timing(e)}`}
           </i>
         </span>
@@ -241,7 +254,7 @@ function Row({ e, r, eng }: { e: CalEvent; r?: Rec; eng: EngineView }) {
               <em>주가 반응</em>
             </>
           ) : e.kind === 'agm' ? (
-            r?.agm && <b className={r.agm.band === 'good' ? 'up' : r.agm.band === 'bad' ? 'down' : ''}>{BAND[r.agm.band]}</b>
+            r?.agm && <b className={r.agm.egm ? '' : r.agm.band === 'good' ? 'up' : r.agm.band === 'bad' ? 'down' : ''}>{r.agm.egm ? (r.agm.egm.votes.some(([, ok]) => ok) ? '통과' : '부결') : BAND[r.agm.band]}</b>
           ) : (
             q && (
               <>
@@ -261,11 +274,13 @@ function Detail({ eng, t, evId, recs, open }: { eng: EngineView; t: string; evId
   const minute = Math.floor(now / 60_000);
   // 고를 수 있는 일정: 다음 발표, 기록이 남은 발표와 주주총회 (최근 것부터)
   const list = useMemo(() => {
-    const all = eventsBetween(now - 500 * DAY, now + 120 * DAY).filter((e) => e.tickers[0] === t && (e.kind === 'earnings' || e.kind === 'agm') && isKnown(e, now));
+    const egms = egmsOf(eng, recs).filter((e) => e.tickers[0] === t);
+    const all = [...eventsBetween(now - 500 * DAY, now + 120 * DAY).filter((e) => e.tickers[0] === t && (e.kind === 'earnings' || e.kind === 'agm') && isKnown(e, now)), ...egms].sort((a, b) => a.time - b.time);
     const past = all.filter((e) => recs.has(e.id)).reverse();
+    const soonEgm = egms.filter((e) => !recs.has(e.id) && e.id !== evId);
     const next = all.find((e) => e.kind === 'earnings' && !recs.has(e.id) && e.time > now - DAY);
     const asked = all.find((e) => e.id === evId && !recs.has(e.id) && e !== next && e.time > now);
-    return [...(asked ? [asked] : []), ...(next ? [next] : []), ...past];
+    return [...(asked ? [asked] : []), ...soonEgm, ...(next ? [next] : []), ...past];
   }, [t, minute, recs, evId]);
   const [pick, setPick] = useKept<string>(`earn.pick.${t}.${evId ?? ''}`, evId ?? '');
   // 주소에 일정이 없으면 가장 최근 발표를, 아직 발표가 없으면 다음 발표를 연다
@@ -290,7 +305,7 @@ function Detail({ eng, t, evId, recs, open }: { eng: EngineView; t: string; evId
         <div className="rank-tabs er-pick" role="group" aria-label="발표 고르기">
           {list.map((e) => (
             <button key={e.id} className={e === ev ? 'on' : ''} aria-pressed={e === ev} onClick={() => setPick(e.id)}>
-              {e.kind === 'agm' ? `${kd(e.time).getUTCFullYear()}년 주주총회` : quarterKo(e.quarter!)}
+              {isEgm(e) ? `${kd(e.time).getUTCMonth() + 1}월 임시 주총` : e.kind === 'agm' ? `${kd(e.time).getUTCFullYear()}년 주주총회` : quarterKo(e.quarter!)}
               {!recs.has(e.id) && ' 예정'}
             </button>
           ))}
@@ -324,10 +339,21 @@ function Pending({ eng, ev }: { eng: EngineView; ev: CalEvent }) {
     };
   }, [t, hour, eng.request]);
   const agm = ev.kind === 'agm';
+  const egm = isEgm(ev);
   const call = earningsPlan(eng.seed ?? 0, ev).callStart;
   return (
     <div className="in-grid er-top">
       <section>
+        {egm && (
+          <>
+            <h3>안건</h3>
+            <ul className="er-agenda">
+              {ev.detail.split(' · ').map((x) => (
+                <li key={x}>{x}</li>
+              ))}
+            </ul>
+          </>
+        )}
         <h3>{agm ? '주주총회에서 나올 만한 이야기' : '이번 발표에서 다룰 이슈'}</h3>
         <p className="in-note">{agm ? '최근 보도된 일 가운데 큰 것부터 모았어요. 주주총회 전까지 새 소식이 나오면 바뀌어요.' : '지난 발표 뒤 보도된 일 가운데 큰 것부터 모았어요. 발표 전까지 새 소식이 나오면 바뀌어요.'}</p>
         {issues && (issues.length ? <Issues eng={eng} t={t} list={issues} /> : <p className="er-empty">아직 크게 다룰 일이 없어요.</p>)}
@@ -335,7 +361,7 @@ function Pending({ eng, ev }: { eng: EngineView; ev: CalEvent }) {
       <aside>
         <section className="in-next">
           <span>
-            {agm ? '정기 주주총회' : `${quarterKo(ev.quarter!)} 실적`} · {dday(ev.time, now)}
+            {agm ? (egm ? '임시 주주총회' : '정기 주주총회') : `${quarterKo(ev.quarter!)} 실적`} · {dday(ev.time, now)}
           </span>
           <strong className="tnum">
             {mdw(ev.time)} {hm(ev.time)}
@@ -542,15 +568,17 @@ function Sections({ rep }: { rep: EarnReport }) {
 }
 
 /** 어닝콜·주주총회 대화. 같은 사람이 이어서 말하면 이름은 한 번만 적는다 */
-function Talk({ lines, live, titles, clock }: { lines: CallLine[]; live?: boolean; titles: [string, string]; clock?: boolean }) {
+function Talk({ lines, live, titles, clock }: { lines: CallLine[]; live?: boolean; titles: string[]; clock?: boolean }) {
+  let part = -1;
   return (
     <div className="er-talk">
       {lines.map((l, k) => {
         const p = lines[k - 1];
         const head = l.part !== p?.part;
+        if (head) part++;
         return (
           <div key={k}>
-            {head && <h3>{titles[l.part === 'talk' ? 0 : 1]}</h3>}
+            {head && <h3>{titles[part]}</h3>}
             <div className={`er-say k-${l.kind}`}>
               {(head || l.who !== p?.who) && (
                 <div className="er-who">
@@ -577,11 +605,12 @@ function Agm({ eng, ev, rec, a, recs }: { eng: EngineView; ev: CalEvent; rec: Re
   return (
     <div className="in-grid er-top">
       <section>
-        <Talk lines={agmScript(seed, ev, a, last)} titles={['개회와 표결', '주주 질의응답']} />
+        <Talk lines={agmScript(seed, ev, a, last)} titles={a.egm ? ['안건 설명', '주주 질의응답', '표결'] : ['개회와 표결', '주주 질의응답']} />
       </section>
       <aside>
         <section>
           <h3>안건 표결</h3>
+          {a.egm && <p className="in-note">{votePass(a) > 60 ? '참석한 의결권의 3분의 2가 넘게 찬성해야 통과돼요.' : '참석한 의결권의 절반이 넘게 찬성해야 통과돼요.'}</p>}
           <ul className="er-votes">
             {votes.map((v) => (
               <li key={v.item}>
@@ -599,6 +628,8 @@ function Agm({ eng, ev, rec, a, recs }: { eng: EngineView; ev: CalEvent; rec: Re
         <section>
           <h3>주주총회 정보</h3>
           <dl className="in-facts">
+            {a.egm && <Fact k="소집 까닭" v={EGM_TALK[a.egm.why].label} />}
+            {a.egm && <Fact k="소집 발표" v={mdw(a.egm.called)} />}
             <Fact k="일시" v={`${mdw(ev.time)} ${hm(ev.time)}`} />
             <Fact k="주가 반응" v={<span className={tone(rec.move)}>{pp(rec.move, 1)}</span>} />
           </dl>

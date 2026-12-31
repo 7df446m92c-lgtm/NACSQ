@@ -3,9 +3,11 @@
 //   @첫 기사 제목의 일부 [!]                      첫 기사 (제목에 이 말이 들어가면 이 줄거리)
 //   60 + 1-3 [사안] | 제목 | 본문                  다음 기사. 60 = 나올 비중, 1-3 = 며칠 뒤
 //    50 - 2-5 ...                                 한 칸 들여 쓰면 그 기사의 다음 이야기
+//   본문 뒤의 ' # 까닭; 안건:o; 안건:x' 는 이 기사가 임시 주주총회 결과라는 뜻이다 (egm.ts). 형제 갈래도 모두 총회 결과여야 한다.
 //
 // 부호는 그 기사의 방향(+ 좋음, - 나쁨, = 예상된 일). '!'는 '검토'·'…설'처럼 다음 기사에서 사실 여부가 드러나는 줄거리라
 // 소문 부인·확인 공시를 따로 내지 않는다. 사안은 커뮤니티 대본 이름(talk/)이고, 비우면 제목으로 정한다.
+import type { EgmWhy } from '../types';
 import type { Stance } from '../talk/dsl';
 
 export interface Beat {
@@ -16,6 +18,8 @@ export interface Beat {
   kind?: string;
   h: string;
   b: string;
+  /** 임시 주주총회 결과 기사면 소집 까닭과 안건별 가결 여부 */
+  egm?: { why: EgmWhy; votes: [string, boolean][] };
   next: Beat[];
 }
 
@@ -45,6 +49,11 @@ export function parseStories(src: string): Script[] {
     const depth = m?.[1].length ?? 0;
     if (!m || !at[depth]) throw new Error(`줄거리 형식 오류: ${row}`);
     const beat: Beat = { w: +m[2], s: SIGN[m[3]], days: [+m[4], +m[5]], kind: m[6], h: m[7], b: m[8], next: [] };
+    const tag = beat.b.match(/^(.+?) # (\w+); (.+)$/);
+    if (tag) {
+      beat.b = tag[1];
+      beat.egm = { why: tag[2] as EgmWhy, votes: tag[3].split('; ').map((x) => [x.slice(0, -2), x.endsWith(':o')]) };
+    }
     at[depth].push(beat);
     at = [...at.slice(0, depth + 1), beat.next];
   }
