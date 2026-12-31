@@ -1,4 +1,4 @@
-// 실적 탭 (#/earn, #/earn/티커, #/earn/티커/일정): 시즌 일정과 결과, 회사별 실적 상세·어닝콜·그동안 보도된 이슈·주주총회.
+// 실적 화면. 위쪽 메뉴 버튼에서 연다 (#/earn, #/earn/티커, #/earn/티커/일정): 시즌 일정과 결과, 회사별 실적 상세·어닝콜·그동안 보도된 이슈·주주총회.
 // 숫자는 발표 기사에 실린 기록(EarnReport)을, 대화는 엔진의 대본(earningsScript.ts·agm.ts)을 그대로 쓴다.
 import { useEffect, useMemo, useState, type ReactNode } from 'react';
 import { agmScript, agmVotes, votePass } from '../../engine/agm';

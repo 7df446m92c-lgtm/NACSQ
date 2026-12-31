@@ -1,5 +1,5 @@
 // 지수 히트맵 (finviz 지도처럼): 산업별로 묶고, 넓이는 시가총액(또는 거래대금), 색은 고른 기간의 등락률.
-// 두 손가락으로 벌리면 확대된다. 칸이 커지면 작은 종목도 티커 → 등락률 순으로 글자가 나타난다.
+// 두 손가락으로 벌리거나 마우스 휠을 굴리면 확대된다. 칸이 커지면 작은 종목도 티커 → 등락률 순으로 글자가 나타난다.
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { COMPANIES, SECTORS, SECTOR_LIST, TICKER_INDEX, type SectorCode } from '../../engine/data/companies';
 import type { MapPeriod, Quote } from '../../engine/engine';
@@ -214,7 +214,7 @@ export function Heatmap({ eng, open }: { eng: EngineView; open: (t: string) => v
             </div>
           </div>
           <div className="hm-zoom">
-            <span>{z.k > 1.01 ? touch ? '밀어서 옮겨 보세요' : '끌어서 옮겨 보세요' : touch ? '두 손가락으로 벌려 확대해 보세요' : '단추나 Ctrl+휠로 확대해 보세요'}</span>
+            <span>{z.k > 1.01 ? touch ? '밀어서 옮겨 보세요' : '휠로 확대·축소하고 끌어서 옮겨 보세요' : touch ? '두 손가락으로 벌려 확대해 보세요' : '마우스 휠을 굴려 확대해 보세요'}</span>
             <div role="group" aria-label="확대와 축소">
               {z.k > 1.01 && (
                 <button className="txt" onClick={() => to(1)}>

@@ -51,6 +51,9 @@ export function etfShare(seed: number, e: EtfDef, day: string, usual: number): n
   return ((TRADE * e.aumT * 1e12 * e.turn) / usual) * (e.since < ETF_DAY ? 1 : etfBusy(etfDays(day))) * Math.exp(0.22 * rng.normal());
 }
 
+/** 그날 몫이 평소의 몇 배인가 (하루하루의 들쭉날쭉함과 출시 초기의 관심) */
+export const etfHeat = (seed: number, e: EtfDef, day: string, usual: number): number => etfShare(seed, e, day, usual) / ((TRADE * e.aumT * 1e12 * e.turn) / usual);
+
 /** 평소 시장의 하루 거래대금: 과거 차트의 마지막 석 달 평균 */
 export function usualValue(volume: ArrayLike<number>): number {
   const n = Math.min(63, volume.length);
