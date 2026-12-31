@@ -120,6 +120,8 @@ export interface Story {
   /** 다음 기사가 몇 번째 후속인가, 나올 시각 */
   n: number;
   at: number;
+  /** 다음 기사가 임시 주주총회 결과인가 (egm.ts). at이 총회 시각 */
+  egm?: { id: string; why: EgmWhy; items: string[]; called: number; told?: boolean };
   /** 첫 기사와 앞 기사 시각 */
   t0: number;
   last: number;
@@ -294,6 +296,8 @@ export interface MarketState {
   earnCons?: Record<string, { rev: number; eps: number }>;
   /** 신규 상장 진행 기록 (티커 → 기록) */
   ipo?: Record<string, IpoRec>;
+  /** 회사별 이슈 장부 (ledger.ts): 티커 → 있었던 일, 원자재 시세 비교 기준 [비브라늄, 언옵테늄] */
+  ledger?: { by: Record<string, Issue[]>; cm0: [number, number]; cm: Record<string, [number, number]> };
   newsSeq: number;
   postSeq: number;
   /** 최근 NUX Space 글 문장 해시 (같은 글이 또 올라오지 않게) */
@@ -348,10 +352,79 @@ export interface EarnSeg {
   cons: number;
 }
 
+/** 회사에 있었던 일 하나. 후속기사까지 묶는다 (ledger.ts) */
+export interface Issue {
+  /** 줄거리 id 또는 기사 id */
+  id: string;
+  /** 마지막 기사 id */
+  nid: string;
+  t0: number;
+  last: number;
+  /** 첫 제목과 마지막 후속기사 제목 */
+  h: string;
+  h2?: string;
+  /** 첫 기사와 마지막 기사의 사안 (talk/kinds.ts) */
+  k: string;
+  k2?: string;
+  s0: 1 | -1;
+  s: 1 | -1 | 0;
+  /** 소식 방향으로 더한 주가 충격 % */
+  A: number;
+  n: number;
+  /** 기사에 나온 계약 금액 (억 NUD) */
+  won?: number;
+  /** 업종·원자재·정치처럼 여러 회사에 걸친 일 */
+  wide?: boolean;
+  rumor?: boolean;
+}
+
+/** 실적·주주총회에서 다룬 이슈 */
+export interface EarnIssue {
+  id: string;
+  nid?: string;
+  t0: number;
+  last: number;
+  h: string;
+  h2?: string;
+  /** 질문 주제 (data/issueTalk.ts) */
+  k: string;
+  /** up 잘 풀림, open 진행 중, down 나쁘게 끝남 */
+  s: 'up' | 'open' | 'down';
+  A: number;
+  /** 발표하는 분기 안에 처음 나온 일인가 */
+  inQ: boolean;
+  open?: boolean;
+  won?: number;
+  fine?: boolean;
+  /** 원자재 시세 변화 */
+  cm?: boolean;
+  /** cost 일회성 비용, gain 매출 증가, loss 매출 감소, next 다음 분기부터 */
+  eff?: 'cost' | 'gain' | 'loss' | 'next';
+  /** 금액 (억 NUD) */
+  amt?: number;
+}
+
+/** 주주총회 한 건 (agm.ts) */
+export type EgmWhy = 'merge' | 'shares' | 'purpose' | 'spin' | 'fight' | 'redo';
+export interface AgmRecord {
+  /** 임시 주주총회: 소집 까닭, 안건별 가결 여부, 소집을 알린 시각, 안건에 나오는 이름 */
+  egm?: { why: EgmWhy; votes: [string, boolean][]; called: number; v: Record<string, string> };
+  t: string;
+  band: 'good' | 'mid' | 'bad';
+  /** 기사 제목에 나온 결과 */
+  phrase: string;
+  issues: EarnIssue[];
+}
+
 /** 실적 발표 한 건 (src/engine/earningsReport.ts) */
 export interface EarnReport {
   q: string;
   t: string;
+  /** 발표 시각 */
+  at?: number;
+  /** 지난 발표 뒤 있었던 일 가운데 이번에 다루는 것, 그 일들이 서프라이즈를 미는 힘 [분기 숫자, 전망] */
+  issues?: EarnIssue[];
+  tilt?: [number, number];
   cur: EarnFig;
   /** 전년 동기 */
   yoy: EarnFig;
@@ -405,6 +478,8 @@ export interface NewsItem {
   eventPhase?: 'preview' | 'result' | 'call' | 'transcript';
   /** 실적 발표 숫자 (결과·어닝콜 기사) */
   report?: EarnReport;
+  /** 주주총회 결과 (결과 기사) */
+  agm?: AgmRecord;
   /** 어닝콜 가이던스 뒤 첫 반응 방향이 뒤집혔나 (1 상승 전환, -1 하락 전환) */
   flip?: 1 | -1;
   /** 13F 기사의 기관 key. 'all'이면 분기 정리 기사 */

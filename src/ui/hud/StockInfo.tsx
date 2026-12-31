@@ -62,7 +62,7 @@ export function StockInfo({ eng, q, news, open }: { eng: EngineView; q: Quote; n
   const quiet = listing && ipoTimes(listing).quiet > snap.now;
 
   const capRank = [...snap.quotes].sort((a, b) => b.cap - a.cap).findIndex((o) => o.ticker === q.ticker) + 1;
-  const upcoming = useMemo(() => upcomingFor(q.ticker, snap.now).slice(0, 4), [q.ticker, Math.floor(snap.now / 60_000)]);
+  const upcoming = useMemo(() => [...upcomingFor(q.ticker, snap.now), ...snap.egms.filter((e) => e.tickers[0] === q.ticker)].sort((x, y) => x.time - y.time).slice(0, 4), [q.ticker, Math.floor(snap.now / 60_000)]);
   const pastEarn = news.filter((n) => n.eventPhase === 'result' && n.eventId?.startsWith(`earn-${q.ticker}-`)).slice(0, 4);
   // 발표한 바로 그 순간부터 실적 탭이 새 분기로 바뀐다
   const lastEv = pastEarn[0] ? eventsBetween(pastEarn[0].time - 60_000, pastEarn[0].time + 60_000).find((e) => e.id === pastEarn[0].eventId) : undefined;
@@ -189,6 +189,13 @@ export function StockInfo({ eng, q, news, open }: { eng: EngineView; q: Quote; n
               </p>
             )}
             {pastEarn[0]?.report && lastEv && <EarnLatest n={pastEarn[0]} ev={lastEv} seed={eng.seed ?? 0} now={snap.now} open={() => openNews(pastEarn[0])} />}
+            <a className="ipo-link" href={`#/earn/${q.ticker}`}>
+              <span>
+                <b>실적과 어닝콜 자세히 보기</b>
+                <i>실적 상세, 어닝콜 내용, 그동안 보도된 이슈</i>
+              </span>
+              ›
+            </a>
             <div className="seg">
               {(['revenue', 'op', 'net'] as const).map((k) => (
                 <button key={k} className={earnKey === k ? 'on' : ''} onClick={() => setEarnKey(k)}>

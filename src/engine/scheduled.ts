@@ -6,12 +6,14 @@ import { shortName } from './data/nicknames';
 import { COMPANIES, N, TICKER_INDEX } from './data/companies';
 import { HOUR, DAY } from './calendar';
 import { CIVIC, FLAVOR, REVIEWS } from './data/calendarData';
+import { EARN_STYLE } from './data/earningsStyle';
 import { josa } from './president';
 import { MACRO, PREVIEW_LEAD, eventRng, eventsBetween, macroConsensus, type CalEvent } from './events';
 import { addHeat, emit, type NewsContext } from './news';
 import { REVEAL_LABEL, earningsPlan } from './earningsCall';
 import { amount, buildReport, consensusFor, guideKind, quarterKo, recordReport, reportHeadline, reportSummary } from './earningsReport';
-import { ANNUAL_WORD, outlookTone, segEnds } from './earningsScript';
+import { issueQA, pickIssues, shortHead, whenWord } from './ledger';
+import { ANNUAL_WORD, execs, outlookTone, segEnds } from './earningsScript';
 import { openStory, storyVars } from './stories';
 import { readMacro, watchMacro } from './reading';
 import type { RegimeKind } from './types';
@@ -57,12 +59,13 @@ function preview(ctx: NewsContext, ev: CalEvent, time: number) {
     const c = COMPANIES[i];
     const { rev, eps } = consensusFor(state, t, ev.quarter!);
     (state.earnCons ??= {})[t] = { rev, eps };
+    const top = pickIssues(state, t, time, state.earnLast?.[t]?.at ?? time - 100 * DAY, time, 1)[0];
     emit(ctx, {
       time,
       category: 'company',
       source: 'NACSQ 실적 캘린더',
       headline: `${shortName(t, c.name)}(${t}) ${ev.quarter} 실적 ${ev.timing === 'BMO' ? '내일 장 시작 전' : '오늘 장 마감 뒤'} 발표… 예상 EPS ${fmtNum(eps)} NUD`,
-      body: `시장 예상 매출 ${amount(rev)}, 조정 EPS ${fmtNum(eps)} NUD. 어닝콜은 한국 시각 ${kstHm(earningsPlan(state.seed, ev).callStart)}에 시작한다.`,
+      body: `시장 예상 매출 ${amount(rev)}, 조정 EPS ${fmtNum(eps)} NUD. 어닝콜은 한국 시각 ${kstHm(earningsPlan(state.seed, ev).callStart)}에 시작한다.${top ? ` ${whenWord(top.t0, time)} 보도된 "${shortHead(top.h, t)}" 건도 경영진이 답할 것으로 예고했다.` : ''}`,
       certainty: '공식',
       importance: 1,
       heat: { [t]: 0.6 },
@@ -163,8 +166,8 @@ function earningsResult(ctx: NewsContext, ev: CalEvent) {
   const t = ev.tickers[0];
   const i = TICKER_INDEX[t];
   const c = COMPANIES[i];
-  const p = earningsPlan(state.seed, ev);
   const rep = buildReport(state, ev);
+  const p = earningsPlan(state.seed, ev, rep.tilt);
   recordReport(state, rep);
   const r = eventRng(state.seed, ev.id, 15);
   const A = p.A1;
@@ -203,8 +206,8 @@ function earningsCallPart(ctx: NewsContext, ev: CalEvent, part: 'guide' | 'qa') 
   const t = ev.tickers[0];
   const i = TICKER_INDEX[t];
   const c = COMPANIES[i];
-  const p = earningsPlan(state.seed, ev);
   const rep = reportOf(state, ev);
+  const p = earningsPlan(state.seed, ev, rep.tilt);
   const r = eventRng(state.seed, ev.id, part === 'guide' ? 12 : 13);
   const nm = shortName(t, c.name);
   const A = part === 'guide' ? p.A2g : p.A2q;
@@ -240,6 +243,14 @@ function earningsCallPart(ctx: NewsContext, ev: CalEvent, part: 'guide' | 'qa') 
     headline = `[어닝콜] ${nm}(${t}) ${REVEAL_LABEL[p.reveal]}… 질의응답서 확인`;
     body = FACT[p.reveal];
   }
+  // 그동안 보도된 일을 물었으면 그 대답을 싣는다
+  const hot = part === 'qa' ? rep.issues?.find((x) => !x.cm) : undefined;
+  if (hot) {
+    const qa = issueQA(hot, t, ev.id, p.callStart, p.tone);
+    if (!p.reveal) headline = `[어닝콜] ${nm}(${t}) "${shortHead(hot.h, t, 26)}" 질문에 ${hot.s === 'up' ? '진행 상황 공개' : hot.s === 'down' ? '문제 인정' : p.tone < -0.35 ? '말 아껴' : '대책 설명'}`;
+    const line = `애널리스트가 ${whenWord(hot.t0, p.callStart)} 보도된 "${shortHead(hot.h, t)}" 건을 묻자 ${josa(qa.by === 'ceo' ? execs(t).title : 'CFO', '은/는')} "${qa.first}"라고 답했다.`;
+    body = p.reveal ? `${body} ${line}` : `${line} ${body}`;
+  }
   stirUp(state, i, A);
   const direct: Record<string, number> = { [t]: A, ...sympathy(r, i, A) };
   const heat: Record<string, number> = { [t]: Math.min(8, 1 + 30 * Math.abs(A)) };
@@ -269,8 +280,8 @@ function callTranscript(ctx: NewsContext, ev: CalEvent) {
   const { state } = ctx;
   const t = ev.tickers[0];
   const c = COMPANIES[TICKER_INDEX[t]];
-  const p = earningsPlan(state.seed, ev);
   const rep = reportOf(state, ev);
+  const p = earningsPlan(state.seed, ev, rep.tilt);
   const item = emit(ctx, {
     time: p.callEnd,
     category: 'company',
@@ -412,14 +423,19 @@ function companyEventResult(ctx: NewsContext, ev: CalEvent) {
   const c = COMPANIES[i];
   const r = eventRng(ctx.state.seed, ev.id);
   const f = FLAVOR[ev.flavor ?? 'expo'];
-  const z = r.t4() + f.bias;
+  // 주주총회 분위기는 그동안 있었던 일에 좌우된다
+  const agm = ev.kind === 'agm' ? pickIssues(ctx.state, t, ev.time, ev.time - 130 * DAY, ev.time, 4) : undefined;
+  const lean = agm ? 0.35 * Math.tanh(agm.reduce((a, x) => a + x.A, 0) / 8) : 0;
+  const z = r.t4() * (agm ? 0.9 : 1) + f.bias + lean;
   const sig = 0.03 * f.sigma * Math.pow(c.idio / 0.25, 0.7);
   const A = Math.max(-0.2, Math.min(0.22, z * sig)) - 0.5 * sig * sig;
   const b = band(z);
   const phrases = b === 'good' ? (ev.good ?? f.good) : b === 'bad' ? (ev.bad ?? f.bad) : f.mid;
   // 크게 벗어날수록 센 문구 (목록 뒤쪽)
   const strong = Math.abs(z) > 1.6;
-  const phrase = phrases[strong ? phrases.length - 1 : Math.floor(r.next() * Math.max(1, phrases.length - (phrases.length > 1 ? 1 : 0)))];
+  const said = phrases[strong ? phrases.length - 1 : Math.floor(r.next() * Math.max(1, phrases.length - (phrases.length > 1 ? 1 : 0)))];
+  // 배당이 없는 회사는 배당 안건도 없다
+  const phrase = agm && !EARN_STYLE[t].dividend ? said.replace('·배당 확대', '') : said;
   const tail = r.pick(f.tail[b]);
   const nm = shortName(t, c.name);
   const rv = REVIEWS[t];
@@ -432,13 +448,16 @@ function companyEventResult(ctx: NewsContext, ev: CalEvent) {
         ? `${rv.body}, ${nm} ${rv.what} ${phrase}`
         : `${ev.title}${opened ? ' 개최' : ''}… ${phrase}`;
   const lead = ev.kind === 'hearing' ? `쟁점은 ${ev.detail}.` : ev.kind === 'review' ? `${josa(nm, '이/가')} 신청한 건이다.` : `${ev.detail}.`;
+  const hot = agm?.[0];
+  const hotQa = hot && issueQA(hot, t, ev.id, ev.time, b === 'good' ? 0.6 : b === 'bad' ? -0.6 : 0);
+  const asked = hot ? ` 주주들은 ${whenWord(hot.t0, ev.time)} 보도된 "${shortHead(hot.h, t)}" 건을 가장 많이 물었다. ${josa(hotQa!.by === 'ceo' ? execs(t).title : 'CFO', '은/는')} "${hotQa!.first}"라고 답했다.` : '';
   const sym = ev.kind === 'review' || ev.kind === 'hearing' ? sympathy(r, i, A, 0.08) : {};
   const item = emit(ctx, {
     time: ev.time,
     category: 'company',
     source: ev.kind === 'hearing' ? '연합의회' : ev.kind === 'review' && rv ? rv.body : 'NACSQ 공시',
     headline: head,
-    body: `${lead} ${tail}`.trim(),
+    body: `${lead} ${tail}${asked}`.trim(),
     certainty: '공식',
     importance: Math.abs(A) > 0.06 || ev.importance >= 3 ? 3 : 2,
     direct: { [t]: A, ...sym },
@@ -448,6 +467,7 @@ function companyEventResult(ctx: NewsContext, ev: CalEvent) {
     eventId: ev.id,
     eventPhase: 'result',
   });
+  if (agm) item.agm = { t, band: b, phrase, issues: agm };
   // 청문회·심사·시험 결과는 여기서 끝나지 않고 보고서·재심사·재시험으로 이어진다
   const vars: Record<string, string> = { ...storyVars(ctx.state, t, r), title: ev.title, com: hearCom.replace(/^연합의회 | 청문회$/g, ''), topic: ev.detail, body: rv?.body ?? '', what: (rv?.what ?? '').replace(new RegExp(`^${nm} `), '') };
   if (hearWho && !/대변인$/.test(hearWho)) vars.boss = hearWho.replace(`${nm} `, '');

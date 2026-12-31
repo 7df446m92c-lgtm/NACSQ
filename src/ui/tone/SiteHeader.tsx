@@ -15,12 +15,13 @@ import { CompanyLogo } from '../components/CompanyLogo';
 import { ThemeToggle, type Page } from '../hud/Nav';
 import { HeaderMenu } from './HeaderMenu';
 
-// 순서: 시장(첫 화면) → 시세(순위 · 히트맵) → 정보(뉴스 · 캘린더) → 커뮤니티. 설정의 시작 화면 목록과 맞춘다
+// 순서: 시장(첫 화면) → 시세(순위 · 히트맵) → 정보(뉴스 · 실적 · 캘린더) → 커뮤니티. 설정의 시작 화면 목록과 맞춘다
 const TABS: { k: Exclude<Page, 'stock'>; label: string; hash: string }[] = [
   { k: 'main', label: '시장', hash: '#/' },
   { k: 'rank', label: '실시간 순위', hash: '#/rank' },
   { k: 'map', label: '히트맵', hash: '#/map' },
   { k: 'news', label: '뉴스', hash: '#/news' },
+  { k: 'earn', label: '실적', hash: '#/earn' },
   { k: 'cal', label: '캘린더', hash: '#/cal' },
   { k: 'nux', label: '커뮤니티', hash: '#/nux' },
 ];

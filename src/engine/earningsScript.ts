@@ -11,6 +11,7 @@ import { shortName } from './data/nicknames';
 import { earningsPlan, type EarnPlan } from './earningsCall';
 import { amount, change, epsText, fcf, guideKind, guideKpi, guideOp, kpiText, opMargin, quarterKo } from './earningsReport';
 import type { CalEvent } from './events';
+import { issueQA, shortHead, whenWord } from './ledger';
 import { Rng, strKey } from './rng';
 import type { EarnReport, EarnSeg } from './types';
 
@@ -27,13 +28,13 @@ export interface CallLine {
   text: string;
 }
 
-const FIRMS = ['고담 캐피털 리서치', '나이트시티 증권', '쿠앗 파이낸셜', '미드가르 투자증권', '뉴욕 연합은행 리서치', '하이포트 자산운용', '실리콘 하이랜드 증권', '아라사카 캐피털 마켓'];
+const FIRMS = ['고담 캐피털 리서치', '나이트시티 증권', '쿠앗 파이낸셜', '미드가르 투자증권', '뉴욕 연합은행 리서치', '하이포트 자산운용', '실리콘 하이랜드 증권', '연합 공무원연금 운용', '엣지 노트 증권', '오르비탈 자산운용', '카이랄 리서치', '메트로폴리스 증권', '하이드로 캐피털', '아라사카 캐피털 마켓'];
 const SURN = ['김', '이', '박', '최', '정', '한', '윤', '로웰', '카터', '나카무라', '오코예', '레예스', '모로', '하퍼'];
 const GIVEN = ['서연', '민준', '도윤', '하은', '지호', '유나', '마커스', '에밀리', '켄지', '아마라', '다니엘', '소피아', '이안', '레아'];
 /** 세계관에 이름이 나온 대표 (data/profiles.ts). CEOS에 없는 곳만 */
 const HEADS: Record<string, [string, string]> = { BRGS: ['다이하드맨', '국장'], OSCP: ['노먼 오스본', '대표'], APTS: ['케이브 존슨', '창업자'], INGT: ['존 해먼드', '회장'], TYRL: ['엘든 타이렐', '회장'], SHRA: ['루퍼스 신라', '부사장'], BLKM: ['일라이 밴스', '박사'], ...listingTable((l) => l.head) };
 
-function nameFrom(r: Rng): string {
+export function nameFrom(r: Rng): string {
   const s = r.pick(SURN);
   const g = r.pick(GIVEN);
   // 한국식 성은 붙여 쓰고, 서양식 성은 이름 뒤에
@@ -106,7 +107,7 @@ export function earningsCallScript(seed: number, ev: CalEvent, rep: EarnReport):
   const st = EARN_STYLE[t];
   const brief = st.voice === 'brief';
   const loss = st.stage === 'loss';
-  const p = earningsPlan(seed, ev);
+  const p = earningsPlan(seed, ev, rep.tilt);
   const r = Rng.of(seed, strKey('earn-script'), strKey(ev.id));
   const nm = shortName(t, c.name);
   const ex = execs(t);
@@ -154,7 +155,11 @@ export function earningsCallScript(seed: number, ev: CalEvent, rep: EarnReport):
       brief ? '' : top && !loss ? '매출과 이익 모두 저희 계획을 넘긴 아주 강한 분기였습니다.' : good ? '팀이 계획한 일을 잘 해낸 분기였습니다.' : '솔직히 말씀드리면 저희 기준에는 못 미친 분기였습니다.'
     }`,
   );
-  ceo(1.8 + cs, `먼저 수요입니다. ${info.demand}${good || brief ? '' : ` 다만 이번 분기에는 ${cost} 부담이 예상보다 컸고, 그 부분이 이익에 그대로 나타났습니다.`}`);
+  // 지난 발표 뒤 보도된 일부터 짚는다. 자세한 답은 질의응답에서 나온다
+  const issues = rep.issues ?? [];
+  const told = issues.filter((x) => !x.cm).slice(0, brief ? 1 : 2);
+  if (told.length) ceo(1.8 + cs * 0.5, `${told.map((x, k) => `${k ? '' : '지난 발표 뒤 많이 물어보신 일부터 말씀드리겠습니다. '}${whenWord(x.t0, s)} 보도된 "${shortHead(x.h, t)}" 건은 ${{ up: k ? '순조롭게 진행되고 있습니다.' : '좋은 방향으로 가고 있습니다.', open: '아직 진행 중입니다.', down: '기대한 결과를 내지 못했습니다.' }[x.s]}`).join(' ')} 자세한 내용은 질의응답에서 답하겠습니다.`);
+  ceo(1.8 + cs, `${told.length ? '다음은' : '먼저'} 수요입니다. ${info.demand}${good || brief ? '' : ` 다만 이번 분기에는 ${cost} 부담이 예상보다 컸고, 그 부분이 이익에 그대로 나타났습니다.`}`);
   const qi = Number(rep.q.replace(/\D/g, ''));
   ceo(1.8 + cs * 2, `사업 소식을 말씀드리겠습니다. ${fill(info.ups[qi % 3])}${brief ? '' : ` ${fill(info.ups[(qi + 1) % 3])}`}`);
   const kpi = st.kpis[0];
@@ -214,6 +219,13 @@ export function earningsCallScript(seed: number, ev: CalEvent, rep: EarnReport):
   if (rep.program === 'new') money.push(`이사회는 첫 자사주 매입 프로그램을 승인했습니다. 한도는 ${amount(rep.buyback)}입니다.`);
   else if (rep.buyback) money.push(`이사회는 매입 한도를 ${amount(rep.buyback)} 더 늘리기로 했습니다.`);
   cfo(f0 + 3, `${cur.eps < 0 ? '조정 주당순손실은' : '조정 주당순이익은'} ${epsText(Math.abs(cur.eps))}로 ${cur.eps < 0 ? (good ? '시장 예상보다 적었습니다' : '시장 예상보다 컸습니다') : versus(cur.eps, cons.eps)}. ${money.join(' ')}`.trim());
+  const costs = issues.filter((x) => x.eff === 'cost');
+  const moved2 = issues.filter((x) => (x.eff === 'gain' || x.eff === 'loss') && x.amt);
+  const extraNote = [
+    ...costs.map((x) => `"${shortHead(x.h, t, 26)}" 건으로 일회성 비용 ${amount(x.amt!)}를 잡았고, 조정 실적에서는 뺐습니다.`),
+    ...moved2.map((x) => `"${shortHead(x.h, t, 26)}" 건은 이번 분기 매출을 ${amount(x.amt!)}가량 ${x.eff === 'gain' ? '늘렸습니다' : '줄였습니다'}.`),
+  ];
+  if (extraNote.length) cfo(f0 + 3.5, `최근 있었던 일이 숫자에 남긴 몫도 말씀드리겠습니다. ${extraNote.join(' ')}`);
   const midRev = (guide.rev[0] + guide.rev[1]) / 2;
   const revGuide = `${nq} 매출은 ${amount(midRev)}, 위아래 ${amount((guide.rev[1] - guide.rev[0]) / 2)} 범위로 봅니다.`;
   if (rep.guideMode === 'withdraw') cfo(f0 + 4, `${nq} 가이던스는 이번에 제시하지 않겠습니다. 지금은 수요와 원가를 책임 있게 예측하기 어렵습니다. 앞이 보이면 다시 드리겠습니다.`);
@@ -245,6 +257,8 @@ export function earningsCallScript(seed: number, ev: CalEvent, rep: EarnReport):
             ? `연간 전망은 유지합니다. 다만 비용이 늘고 있어 제시한 범위의 아래쪽도 염두에 두고 있습니다.`
             : `연간 전망은 유지합니다. 매출과 비용 모두 연초에 말씀드린 계획 안에서 움직이고 있습니다.`,
   );
+  const later = issues.filter((x) => x.eff === 'next' || (x.open && x.s === 'open'));
+  if (later.length) cfo(guideMin + 0.8, `${later.map((x) => `"${shortHead(x.h, t, 26)}"`).join(', ')} 건은 이번 분기 숫자에 다 들어 있지 않습니다. 지금까지 확인된 영향은 연간 전망에 넣었습니다.`);
   const plan: Record<typeof st.stage, [string, string]> = {
     steady: ['설비 투자는 연초 계획대로 집행하고 있습니다. 투자하고 남는 현금은 주주환원에 쓰는 원칙을 지키겠습니다.', '설비 투자는 꼭 필요한 곳부터 순서대로 집행하겠습니다. 재무 구조는 안정적이고 현금도 충분합니다.'],
     income: ['배당은 저희가 가장 먼저 지키는 약속입니다. 설비 투자도 배당을 지킬 수 있는 범위에서 합니다.', '비용이 늘어도 배당은 지키겠습니다. 급하지 않은 설비 투자부터 뒤로 미루겠습니다.'],
@@ -282,7 +296,7 @@ export function earningsCallScript(seed: number, ev: CalEvent, rep: EarnReport):
   const T = tone > 0.35 ? 1 : tone < -0.35 ? -1 : 0;
   const by3 = (hi: string, mid: string, lo: string) => (T > 0 ? hi : T < 0 ? lo : mid);
   op(qaMin - 3, '이제 질의응답을 시작하겠습니다. 질문은 한 분당 하나씩 부탁드립니다.');
-  const qa: { q: string; a: string; by: 'ceo' | 'cfo'; more?: string }[] = [];
+  const qa: { q: string; a: string; by: 'ceo' | 'cfo'; more?: string; low?: boolean }[] = [];
   const gUp = gk === 'none' ? 0 : change(midRev, guide.consRev);
   qa.push({
     q:
@@ -328,6 +342,7 @@ export function earningsCallScript(seed: number, ev: CalEvent, rep: EarnReport):
     });
   else
     qa.push({
+      low: !rep.capexPlan,
       q: rep.capexPlan ? `설비투자 계획을 ${Math.abs(rep.capexPlan)}% ${rep.capexPlan > 0 ? '늘리신' : '줄이신'} 이유가 무엇인가요?` : `설비 투자 계획을 더 앞당길 가능성이 있나요?`,
       a: rep.capexPlan ? (rep.capexPlan > 0 ? '지금 시설로는 받은 주문을 다 처리하기 어렵습니다. 계약이 확정된 만큼만 늘립니다.' : '수요가 확인될 때까지 기다리려고 합니다. 이미 시작한 공사는 계획대로 마칩니다.') : by3(`수요가 확인된 곳은 앞당길 수 있습니다. 계약이 먼저고 투자가 그다음이라는 원칙은 지키겠습니다.`, `지금은 연초 계획을 그대로 따르고 있습니다. 바뀌면 바로 말씀드리겠습니다.`, `당장은 속도를 조절하려고 합니다. 수요를 더 확인한 뒤에 결정하겠습니다.`),
       by: 'cfo',
@@ -407,10 +422,17 @@ export function earningsCallScript(seed: number, ev: CalEvent, rep: EarnReport):
     });
   if (!brief && r.chance(0.5))
     qa.push({
+      low: true,
       q: `연합 정부 정책 변화가 사업에 어떤 영향을 주고 있나요?`,
       a: by3(`인허가와 발주 절차가 빨라진 것은 분명히 도움이 되고 있습니다.`, `큰 틀에서는 영향이 크지 않습니다. 세부 규정이 나오면 거기에 맞추겠습니다.`, `방향은 이해하지만 실제 집행 속도는 저희 기대보다 느립니다.`),
       by: 'ceo',
     });
+  // 그동안 보도된 일에 관한 질문은 첫 질문 바로 뒤에 나온다. 질의응답에서 새로 나올 소식과 같은 주제는 그 질문에 맡긴다
+  const same: Partial<Record<NonNullable<typeof p.reveal>, string>> = { customer: 'churn', delay: 'delay', probe: 'probe', contract: 'deal' };
+  const asked = issues.filter((x) => !(p.reveal && same[p.reveal] === x.k)).slice(0, brief ? 2 : 4);
+  qa.splice(1, 0, ...asked.map((x) => issueQA(x, t, ev.id, s, tone)));
+  // 물어볼 일이 많은 분기에는 늘 나오는 질문을 줄인다
+  if (asked.length >= 2) for (let k = qa.length - 1; k >= 0; k--) if (qa[k].low) qa.splice(k, 1);
   // 첫 질문 뒤 짧은 추가 질문
   if (!brief) qa[0].more = by3('확정 물량이 어느 정도인지 조금 더 말씀해 주실 수 있나요?|고객별 숫자는 공개하지 않습니다만, 지난 분기보다 늘었다는 점은 분명히 말씀드릴 수 있습니다.', `${good ? '그러면 다음 분기에도 이어진다고' : '그러면 다음 분기에는 나아진다고'} 봐도 될까요?|${gk === 'none' ? '연간 계획은 그렇게 보고 세웠습니다. 분기 숫자를 따로 드리지는 않겠습니다.' : '저희 가이던스 안에 그 가정이 들어 있습니다.'}`, '최소한 방향이라도 말씀해 주실 수 있나요?|이해합니다만, 확정된 내용만 말씀드리는 게 맞다고 생각합니다.');
 
@@ -418,18 +440,19 @@ export function earningsCallScript(seed: number, ev: CalEvent, rep: EarnReport):
   const firms = [...FIRMS].filter((x) => !(t === 'ARSK' && x.startsWith('아라사카')) && !(t === 'KUAT' && x.startsWith('쿠앗')));
   const askers = new Set([ex.ceo, ex.cfo, ex.ir]);
   qa.forEach((x, k) => {
-    const at = qaMin - 2 + (k * span) / qa.length;
+    const step = span / qa.length;
+    const at = qaMin - 2 + k * step;
     const firm = firms.splice(r.int(0, firms.length - 1), 1)[0];
     let who = nameFrom(r);
     while (askers.has(who)) who = nameFrom(r);
     askers.add(who);
     const answer = x.by === 'ceo' ? ceo : cfo;
     add(at, 'analyst', who, `${firm} 애널리스트`, x.q);
-    answer(at + 0.9, x.a);
+    answer(at + Math.min(0.9, step * 0.3), x.a);
     if (x.more) {
       const [mq, ma] = x.more.split('|');
-      add(at + 2.2, 'analyst', who, `${firm} 애널리스트`, mq);
-      answer(at + 2.8, ma);
+      add(at + Math.min(2.2, step * 0.55), 'analyst', who, `${firm} 애널리스트`, mq);
+      answer(at + Math.min(2.8, step * 0.75), ma);
     }
   });
 

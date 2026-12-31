@@ -107,7 +107,7 @@ export function kindOf(n: NewsItem): string | undefined {
     const what = kindOf({ ...n, story: n.story && { ...n.story, s: -1 }, headline: h.replace(/" 보도 사실 확인$/, '').replace('"', '') });
     if (what) return what;
   }
-  if (id.startsWith('agm-')) return 'agm';
+  if (id.startsWith('agm-') || id.startsWith('egm-')) return 'agm';
   if (id.startsWith('hear-')) return 'hearing';
   if (id.startsWith('rev-')) return n.eventPhase === 'preview' ? 'review' : /보류|반려|불허|거부|연기|부결/.test(h) ? 'reject' : 'approve';
   if (id.startsWith('co-') && n.eventPhase === 'preview') return /엑스포|박람회|전시/.test(h) ? 'fair' : undefined;

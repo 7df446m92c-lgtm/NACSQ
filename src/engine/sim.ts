@@ -27,11 +27,13 @@ import { stepSideArcs } from './sideArcs';
 import { generatePosts } from './community';
 import { rebalanceIndex } from './indexCalc';
 import { REGIMES, SECTOR_KEYS, SECTOR_VOL, luldBand, nextRegime, type StaticCtx } from './model';
+import { noteIssues } from './ledger';
 import { COMMODITY_EPS, UNO_TARGET, VIB_TARGET, emit, generateBarNews, type NewsContext } from './news';
 import { stepReadings } from './reading';
 import { closeRecords, recordFlow, stepRecords, watchRecords, type PastCloses } from './records';
 import { stepFilings } from './filingNews';
 import { stepEtf } from './etfNews';
+import { stepEgm } from './egm';
 import type { CloseAt } from './filings';
 import { Rng, STREAM, strKey } from './rng';
 import { cmMarketVolMul, cmSectorVolMul, cmStressLevel, decayCmStress } from './commodityShock';
@@ -250,6 +252,8 @@ export function simulateBar(state: MarketState, ctx: StaticCtx, bar: number, opt
   stepRecords(nctx, opts.past);
   stepFilings(nctx, opts.filings);
   stepEtf(nctx, ctx, si, dailyClose, opts.usual?.());
+  stepEgm(nctx);
+  noteIssues(state, items, t0);
 
   // ── D. 충격 커널 ──
   // N(t) = A[J + (1−J)(1−e^{−Δ/τ}) − R(1−e^{−Δ/τR})]

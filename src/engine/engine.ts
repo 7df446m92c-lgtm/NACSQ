@@ -4,7 +4,7 @@
 //    그보다 오래된 구간은 종가만 계산하는 가벼운 모드.
 
 import { consensusFor, nextReportQuarter } from './earningsReport';
-import { ALL_COMPANIES, COMPANIES, TICKER_INDEX, setListedCount } from './data/companies';
+import { ALL_COMPANIES, ALL_INDEX, COMPANIES, TICKER_INDEX, setListedCount } from './data/companies';
 import { INDEX_NAME } from './data/world';
 import {
   BAR_MS,
@@ -51,7 +51,7 @@ import { generateHistory, type HistoryData } from './history';
 import { STATE_VERSION, buildCtx, createInitialState, luldBand, REGIMES, type StaticCtx } from './model';
 import type { KV } from './persist';
 import { simulateBar, type BarResult } from './sim';
-import type { Bar, DailyBar, MarketState, NewsItem, Post } from './types';
+import type { Bar, DailyBar, EarnIssue, MarketState, NewsItem, Post } from './types';
 import { nvxAt, buildBrief, pubDayOf, publishTime, type Brief } from './brief';
 import { costBoard, type CostBoard } from './costBasis';
 import { EtfDesk, type EtfBars, type EtfFeed, type EtfQuote, type EtfView } from './etf';
@@ -70,6 +70,10 @@ import { REST_FROM } from './restDay';
 import { LISTINGS, listedAt, listingOf } from './listings';
 import { buildOptionBoard, type OptionBoard } from './optionBoard';
 import { FILING_FROM } from './filingNews';
+import { LEDGER_FROM, earnIssues } from './ledger';
+import { earnSigma } from './earningsCall';
+import { pendingEgms } from './egm';
+import type { CalEvent } from './events';
 import { cloneWar } from './sideArcs';
 import { closeFinder, filingBoard, holdersOf, institutionView, type CloseAt, type FilingBoard, type HoldersView, type InstView } from './filings';
 
@@ -89,6 +93,8 @@ export interface Meta {
   filings?: boolean;
   /** 본문이 긴 읽을거리 기사로 계산한 세계 (data/restNews.ts) */
   features?: boolean;
+  /** 회사별 이슈 장부(ledger.ts)를 모으며 계산했는지 */
+  ledger?: boolean;
 }
 
 export interface Bars5 {
@@ -206,6 +212,8 @@ export interface AccountView {
 
 export interface Snapshot {
   now: number;
+  /** 날짜가 잡힌 임시 주주총회 (달력 일정은 시드로 정해지지만 이것은 뉴스에서 생긴다) */
+  egms: CalEvent[];
   session: Session;
   sessionLabel: string;
   tradingDay: string | null;
@@ -450,7 +458,7 @@ export class Engine {
       if (meta) await kv.clear();
       const seed = shared ? WORLD.seed : (opts.seed ?? ((Math.random() * 2 ** 31) | 0));
       const close = shared ? worldStart() : lastRegularClose(opts.now);
-      meta = { version: STATE_VERSION, world: shared ? WORLD.version : undefined, seed, genesis: opts.now, startTime: close.time, lastHistDay: close.day, rest: true, records: true, filings: true, features: true };
+      meta = { version: STATE_VERSION, world: shared ? WORLD.version : undefined, seed, genesis: opts.now, startTime: close.time, lastHistDay: close.day, rest: true, records: true, filings: true, features: true, ledger: true };
       const ctx = buildCtx();
       const state = createInitialState(seed, close.time, ctx);
       e = new Engine(kv, meta, state, newAccount(opts.now), emptyBars5(), emptyDaily(), [], []);
@@ -489,14 +497,17 @@ export class Engine {
     const oldFilings = !e.meta.filings && barStart(e.state.bar) > FILING_FROM;
     // 한 줄짜리 읽을거리 기사를 받아 둔 기기도 마찬가지. DEEP_FROM 전까지는 기사 내용만 바뀌고 시세는 같다
     const oldFeatures = !e.meta.features && barStart(e.state.bar) > REST_FROM;
-    if (!fresh && (oldRest || oldRecords || oldFilings || oldFeatures || ipoStale(e.state))) {
-      e = e.rebuild(Math.min(firstIpo, oldRest || oldFeatures ? REST_FROM : Infinity, oldRecords ? RECORD_FROM : Infinity, oldFilings ? FILING_FROM : Infinity));
+    // 뉴스를 모으지 않고 계산해 둔 기기도 다시 계산한다. 첫 실적 발표 전까지는 기사와 시세가 같다
+    const oldLedger = !e.meta.ledger;
+    if (!fresh && (oldRest || oldRecords || oldFilings || oldFeatures || oldLedger || ipoStale(e.state))) {
+      e = e.rebuild(Math.min(oldRest || oldRecords || oldFilings || oldFeatures || ipoStale(e.state) ? firstIpo : Infinity, oldLedger ? LEDGER_FROM : Infinity, oldRest || oldFeatures ? REST_FROM : Infinity, oldRecords ? RECORD_FROM : Infinity, oldFilings ? FILING_FROM : Infinity));
       rebuilt = true;
     }
     e.meta.rest = true;
     e.meta.records = true;
     e.meta.filings = true;
     e.meta.features = true;
+    e.meta.ledger = true;
     e.advance(opts.now, opts.onProgress);
     if (rebuilt) e.briefDays(opts.now).forEach((d) => e.briefs[d] || e.makeBrief(d));
     if (rebuilt) e.away = null;
@@ -979,6 +990,7 @@ export class Engine {
     }
     const live = c && c.ticks && k >= 0;
     const snap: Snapshot = {
+      egms: pendingEgms(this.state, now),
       now,
       session,
       sessionLabel: SESSION_LABEL[session],
@@ -1113,6 +1125,13 @@ export class Engine {
     if (this.closes?.days !== n) this.closes = { days: n, at: Object.assign(closeFinder(this.history.days, this.history.stocks, ALL_COMPANIES.map((_, i) => this.liveDaily(i))), { war: cloneWar(this.meta.seed, this.meta.startTime) }) };
     return this.closes!.at;
   }
+
+  /** 다음 실적 발표에서 다룰 이슈 (지난 발표 뒤 지금까지) */
+  pendingIssues(ticker: string, now: number): EarnIssue[] {
+    const q = nextReportQuarter(this.state, ticker, now);
+    return earnIssues(this.state, ticker, q, now, earnSigma(ALL_INDEX[ticker])).issues;
+  }
+
   filings(now: number): FilingBoard {
     return filingBoard(this.meta.seed, now, this.closeAt());
   }
@@ -1782,6 +1801,11 @@ export class Engine {
     const news = ticker ? this.news.filter((n) => n.tickers.includes(ticker) || ticker in n.impact) : this.news;
     const posts = ticker ? this.posts.filter((p) => p.ticker === ticker) : this.posts;
     return { news: news.slice(0, limit), posts: posts.slice(0, limit) };
+  }
+
+  /** 실적 발표·어닝콜과 주주총회 기사 전부 */
+  earnNews(): NewsItem[] {
+    return this.news.filter((n) => n.eventId?.startsWith('earn-') || n.agm);
   }
 
   /** 보관 현황 */

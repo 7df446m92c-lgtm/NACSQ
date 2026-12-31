@@ -81,13 +81,22 @@ const amp = (z: number) => z * (0.75 + 0.45 * Math.min(1, Math.max(0, (Math.abs(
 
 // 위 분포에서 E[exp(A)] = 1이 되게 하는 값 (모의 계산으로 구함)
 const CONVEX = 1.3;
+/** 뉴스로 설명되는 몫만큼 순수한 운을 줄인다 */
+const NEWS_LUCK = 0.98;
+/** 보도 때 주가가 이미 움직였으므로 발표 반응에는 일부만 다시 들어간다. 숫자와 가이던스에는 NEWS_NUM만큼 더 드러난다 */
+const NEWS_PRICE = 0.4;
+const NEWS_NUM = 0.7;
 
-export function earningsPlan(seed: number, ev: CalEvent): EarnPlan {
+/**
+ * tilt = 지난 발표 뒤 있었던 일이 미는 힘 [분기 숫자, 전망] (ledger.ts). 발표 시각·콜 일정은 tilt와 무관하다.
+ */
+export function earningsPlan(seed: number, ev: CalEvent, tilt: readonly [number, number] = [0, 0]): EarnPlan {
   const i = ALL_INDEX[ev.tickers[0]];
   const r = eventRng(seed, ev.id);
   let z = r.t4();
   // 가끔 시장이 전혀 예상 못한 수치 (어닝 서프라이즈·쇼크)
   if (r.chance(0.05)) z *= 1.8;
+  z = z * NEWS_LUCK + NEWS_PRICE * (tilt[0] + tilt[1]);
   const sig = earnSigma(i);
   // 로그 충격의 볼록성 보정 (충격이 커져도 장기 평균 수익률은 그대로)
   const A = clampA(amp(z) * sig) - 0.5 * sig * sig * CONVEX;
@@ -109,9 +118,10 @@ export function earningsPlan(seed: number, ev: CalEvent): EarnPlan {
   // 첫 반응은 분기 숫자와 가이던스를 합친 것이다. 둘이 엇갈리는 분기도 있다
   const x = eventRng(seed, ev.id, 21);
   const quiet = EARN_STYLE[ev.tickers[0]].guide === 'none';
+  // 분기 안의 일은 숫자에, 그 뒤의 일은 가이던스에 더 드러난다
   const split = quiet ? 0 : x.normal() * 0.55;
-  const zNum = quiet ? zHead : (0.6 * zHead + split) * 1.2;
-  const zGuide = quiet ? zHead : (0.4 * zHead - split) * 1.5;
+  const zNum = (quiet ? zHead : (0.6 * zHead + split) * 1.2) + NEWS_NUM * tilt[0];
+  const zGuide = (quiet ? zHead : (0.4 * zHead - split) * 1.5) + NEWS_NUM * tilt[1];
   const guidePct = Math.round(Math.max(-14, Math.min(14, zGuide * 2 + r.normal() * 0.6)) * 10) / 10;
   const annual: 1 | 0 | -1 = zCall > 0.35 ? 1 : zCall < -0.35 ? -1 : 0;
   const tone = Math.max(-1, Math.min(1, (A2q / sig) * 2.2 + r.normal() * 0.15));

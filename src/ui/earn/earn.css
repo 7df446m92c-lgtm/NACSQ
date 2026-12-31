@@ -1,0 +1,365 @@
+/* 실적 탭. 틀은 기관 공시(inst.css)를 같이 쓰고, 색은 tone.css의 --tz-* 변수만 쓴다 */
+.earn .rank-tabs {
+  margin: 0;
+}
+.er-season {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  font-size: 15px;
+  font-weight: 600;
+  color: var(--tz-text-2);
+}
+.er-season button {
+  width: 36px;
+  height: 36px;
+  border: 0;
+  border-radius: 10px;
+  background: none;
+  color: var(--tz-sub);
+  font-size: 22px;
+  line-height: 1;
+  cursor: pointer;
+}
+.er-season button:hover {
+  background: var(--tz-hover);
+}
+.er-season button:disabled {
+  opacity: 0.3;
+  cursor: default;
+}
+.er-day {
+  margin-top: 24px;
+}
+.er-day h2 {
+  display: flex;
+  gap: 8px;
+  margin: 0 0 4px;
+  font-size: 16px;
+  font-weight: 700;
+  color: var(--tz-text);
+}
+.er-day h2 span {
+  font-weight: 600;
+  color: var(--tz-blue);
+}
+.er-val {
+  display: grid;
+  flex: none;
+  gap: 2px;
+  text-align: right;
+}
+.er-val b {
+  font-size: 16px;
+  font-weight: 600;
+}
+.er-val em {
+  font-size: 13px;
+  color: var(--tz-sub);
+}
+.er-empty {
+  padding: 28px 0 !important;
+  font-size: 15px;
+  line-height: 1.6;
+  color: var(--tz-sub);
+  word-break: keep-all;
+}
+.er-next {
+  display: block;
+  color: inherit;
+  text-decoration: none;
+}
+.er-next:hover {
+  background: var(--tz-fill);
+}
+.in-next .er-live,
+.er-live {
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--tz-red);
+}
+
+/* 회사 상세 */
+.earn .er-pick {
+  flex-wrap: nowrap;
+  margin: 20px -16px 0;
+  padding: 0 16px;
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+.er-top {
+  margin-top: 28px;
+}
+.er-sum {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 12px;
+  margin-top: 24px;
+}
+.er-sum > div {
+  display: grid;
+  gap: 3px;
+  align-content: start;
+  padding: 18px 20px;
+  border-radius: 16px;
+  background: var(--tz-fill-2);
+}
+.er-sum span,
+.er-sum i {
+  font-size: 14px;
+  color: var(--tz-sub);
+}
+.er-sum b {
+  font-size: 22px;
+  font-weight: 700;
+  line-height: 1.35;
+  color: var(--tz-text);
+  word-break: keep-all;
+}
+.earn .up {
+  color: var(--tz-up);
+}
+.earn .down {
+  color: var(--tz-down);
+}
+.er-tags {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-top: 12px !important;
+}
+.er-tags span {
+  padding: 6px 10px;
+  border-radius: 8px;
+  background: var(--tz-blue-bg);
+  color: var(--tz-blue);
+  font-size: 13px;
+  font-weight: 600;
+}
+.er-tabs {
+  display: flex;
+  gap: 22px;
+  margin-top: 28px;
+  border-bottom: 1px solid var(--tz-line-2);
+}
+.er-tabs button {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 10px 0;
+  border: 0;
+  border-bottom: 2px solid transparent;
+  margin-bottom: -1px;
+  background: none;
+  color: var(--tz-sub);
+  font: inherit;
+  font-size: 17px;
+  font-weight: 600;
+  white-space: nowrap;
+  cursor: pointer;
+}
+.er-tabs button.on {
+  border-color: var(--tz-text);
+  color: var(--tz-text);
+  font-weight: 700;
+}
+.er-tabs .er-live {
+  font-size: 13px;
+}
+.er-secs {
+  display: grid;
+  gap: 36px;
+}
+.er-secs ul {
+  margin-top: 6px;
+}
+.er-secs li,
+.er-votes li {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 3px 16px;
+  padding: 11px 0;
+  font-size: 16px;
+  color: var(--tz-text-2);
+}
+.er-secs li b,
+.er-votes b {
+  margin-left: auto;
+  font-weight: 600;
+  color: var(--tz-text);
+  text-align: right;
+}
+.er-secs li em {
+  width: 100%;
+  font-size: 13px;
+  color: var(--tz-sub);
+  text-align: right;
+}
+.er-secs li.one {
+  color: var(--tz-text);
+}
+.er-bar {
+  width: 100%;
+  height: 8px;
+  margin: 4px 0 2px;
+  border-radius: 4px;
+  background: var(--tz-fill);
+  overflow: hidden;
+}
+.er-bar i {
+  display: block;
+  height: 100%;
+  border-radius: 4px;
+  background: var(--tz-blue);
+}
+.er-bar i.no {
+  background: var(--tz-red);
+}
+
+/* 이슈 */
+.er-issues {
+  display: grid;
+  gap: 12px;
+  margin-top: 14px !important;
+}
+.er-top > section > .er-issues:first-child {
+  margin-top: 0 !important;
+}
+.er-issues li {
+  padding: 18px 20px;
+  border-radius: 16px;
+  background: var(--tz-fill-2);
+}
+.er-ih {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 8px;
+  font-size: 13px;
+  color: var(--tz-sub);
+}
+.er-st {
+  padding: 3px 8px;
+  border-radius: 6px;
+  background: var(--tz-fill);
+  color: var(--tz-text-2);
+  font-weight: 600;
+}
+.er-st.up {
+  color: var(--tz-up);
+}
+.er-st.down {
+  color: var(--tz-down);
+}
+.er-issues b {
+  display: block;
+  font-size: 16px;
+  font-weight: 600;
+  line-height: 1.5;
+  color: var(--tz-text);
+  word-break: keep-all;
+}
+.er-issues p {
+  margin-top: 4px;
+  font-size: 15px;
+  line-height: 1.6;
+  color: var(--tz-text-2);
+  word-break: keep-all;
+}
+.er-issues .er-eff {
+  font-weight: 600;
+  color: var(--tz-text);
+}
+.er-issues .er-ans {
+  margin-top: 10px;
+  color: var(--tz-sub);
+}
+:root[data-theme] .earn :is(.er-issues, .in-id) button {
+  color: var(--tz-blue);
+}
+.er-issues button {
+  margin-top: 8px;
+  padding: 4px 0;
+  border: 0;
+  background: none;
+  color: var(--tz-blue);
+  font: inherit;
+  font-size: 14px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+/* 어닝콜·주주총회 대화 */
+.er-talk h3 {
+  margin: 32px 0 14px;
+}
+.er-talk > div:first-child h3 {
+  margin-top: 0;
+}
+.er-say {
+  margin-bottom: 18px;
+}
+.er-who {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 2px 8px;
+  margin-bottom: 4px;
+  font-size: 13px;
+  color: var(--tz-sub);
+}
+.er-who b {
+  font-size: 15px;
+  font-weight: 700;
+  color: var(--tz-text);
+}
+.er-say p {
+  font-size: 16px;
+  line-height: 1.7;
+  color: var(--tz-text-2);
+  word-break: keep-all;
+}
+/* 질문은 바탕을 깔아 답과 구분한다 */
+.er-say.k-analyst {
+  padding: 14px 16px;
+  border-radius: 14px;
+  background: var(--tz-fill-2);
+}
+.er-say:is(.k-op, .k-ir) p {
+  color: var(--tz-sub);
+}
+
+@media (max-width: 640px) {
+  .er-sum {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 8px;
+  }
+  .er-sum > div {
+    padding: 14px 16px;
+  }
+  .er-sum > div:last-child {
+    grid-column: 1 / -1;
+  }
+  .er-sum b {
+    font-size: 19px;
+  }
+  .er-tabs {
+    gap: 18px;
+  }
+  .er-tabs button {
+    font-size: 16px;
+  }
+}
+
+/* 예정된 임시 주주총회의 안건 */
+.er-top ul.er-agenda {
+  margin: 0;
+  padding: 0 0 36px;
+  list-style: none;
+}
+.er-top .er-agenda li {
+  padding: 8px 0;
+  font-size: 15px;
+  color: var(--tz-text);
+}

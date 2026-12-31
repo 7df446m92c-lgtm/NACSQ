@@ -2,6 +2,7 @@
 // 줄거리는 상태(stories)에 남으므로 껐다 켜도 이어지고, 난수는 (시드, 줄거리, 몇 번째)로 정해져 언제 계산해도 같다.
 import { BAR_MS, DAY, HOUR, etToUtc, etWall, isTradingDay } from '../calendar';
 import { REST_FROM, restDayAt } from '../restDay';
+import { eventsBetween } from '../events';
 import { COMPANIES, TICKER_INDEX } from '../data/companies';
 import { SPOKES, traitsOf } from '../data/companyTraits';
 import { LISTINGS } from '../listings';
@@ -11,7 +12,8 @@ import { emit, labelFor, type NewsContext } from '../news';
 import { josa } from '../president';
 import { Rng, strKey } from '../rng';
 import { fillLine } from '../talk/dsl';
-import type { MarketState, NewsItem, Story } from '../types';
+import { pickIssues } from '../ledger';
+import type { AgmRecord, MarketState, NewsItem, Story } from '../types';
 import { COMMON_STORIES } from './common';
 import { COMPANY_STORIES1 } from './company1';
 import { COMPANY_STORIES2 } from './company2';
@@ -75,9 +77,53 @@ function plan(state: MarketState, st: Story, list: readonly Beat[], from: number
   const rng = Rng.of(state.seed, STREAM_STORY, strKey(st.id), st.n);
   const i = list.indexOf(rng.weighted(list, list.map((b) => b.w)));
   const [a, b] = list[i].days;
+  const days = rng.range(a, b);
   st.path.push(i);
-  st.at = Math.max(from + 0.15 * DAY, slot(from + rng.range(a, b) * DAY, b <= 1, rng));
+  st.at = Math.max(from + 0.15 * DAY, slot(from + days * DAY, b <= 1, rng));
+  delete st.egm;
+  const egm = list[i].egm;
+  if (egm && st.ticker) {
+    // 소집을 알린 뒤 적어도 두 주는 있어야 총회를 열 수 있다
+    if (from >= EGM_FROM) st.at = meetingAt(st.ticker, from + Math.max(days, 14 + (days - a)) * DAY);
+    st.egm = { id: `egm-${st.ticker}-${Math.round(st.at / 60_000)}`, why: egm.why, items: egm.votes.map(([x]) => fillLine(x, { ...companyVars(st.ticker!), ...st.v }, rng) ?? x), called: from };
+  }
   (state.stories ??= []).push(st);
+}
+
+/** 이날부터 임시 주주총회를 두 주 넘게 앞서 알리고 연다 (egm.ts) */
+export const EGM_FROM = etToUtc({ y: 2027, m: 1, d: 11 }, 0);
+
+/** 총회 시각: 뉴욕 거래일 아침 9시. 그 회사의 실적 발표·정기 주주총회와 겹치면 미룬다 */
+function meetingAt(t: string, from: number): number {
+  let at = from;
+  for (;;) {
+    const w = etWall(at);
+    const nine = etToUtc({ y: w.y, m: w.m, d: w.d }, 9 * 60);
+    if (nine >= from && isTradingDay(w) && !eventsBetween(nine - 1.2 * DAY, nine + 1.2 * DAY).some((e) => (e.kind === 'earnings' || e.kind === 'agm') && e.tickers[0] === t)) return nine;
+    at += DAY;
+  }
+}
+
+/** 총회 날짜 안내 한 줄 */
+const dayLine = (st: Story | undefined, now: number) => (st?.egm && now >= EGM_FROM ? ` 임시 주주총회는 ${kst(st.at).getUTCMonth() + 1}월 ${kst(st.at).getUTCDate()}일에 열린다.` : '');
+
+/** 하루 앞둔 임시 주주총회를 알린다. 주가에는 영향이 없다 */
+function remind(ctx: NewsContext, st: Story): void {
+  const nm = shortName(st.ticker!, '');
+  st.egm!.told = true;
+  emit(ctx, {
+    time: ctx.t0,
+    category: 'company',
+    source: 'NACSQ 공시',
+    headline: `내일 ${nm} 임시 주주총회… 안건은 ${st.egm!.items.join(', ')}`,
+    body: `${dateWord(st.egm!.called, ctx.t0)} 소집이 알려진 총회다. ${/^(merge|shares|purpose|spin)$/.test(st.egm!.why) ? '참석한 의결권의 3분의 2가 넘게 찬성해야 통과된다.' : '참석한 의결권의 절반이 넘게 찬성해야 통과된다.'}`,
+    certainty: '공식',
+    direct: { [st.ticker!]: 0 },
+    heat: { [st.ticker!]: 0.4 },
+    alone: true,
+    eventId: st.egm!.id,
+    eventPhase: 'preview',
+  });
 }
 
 export interface Opening {
@@ -111,6 +157,7 @@ export function openStory(state: MarketState, item: NewsItem, o: Opening): void 
     return;
   }
   plan(state, st, script.next, item.time);
+  item.body += dayLine(st, item.time);
 }
 
 /** 이 회사에서 지금 진행 중인 줄거리 수 */
@@ -188,6 +235,7 @@ function tell(ctx: NewsContext, st: Story): void {
     direct,
     vib: st.scope === 'vib' ? move : undefined,
     uno: st.scope === 'uno' ? move : undefined,
+    ...(st.egm ? { source: 'NACSQ 공시', certainty: '공식' as const, eventId: st.egm.id, eventPhase: 'result' as const } : {}),
     read: c ? { ticker: c.ticker, prior: st.read, kind: beat.kind, sequel: true, of: st.id } : undefined,
   });
   const text = `${headline} ${body}`;
@@ -196,13 +244,30 @@ function tell(ctx: NewsContext, st: Story): void {
   // 새로 뽑힌 사람은 다음 기사부터 그 자리의 임원이다
   const hired = beat.h.match(/신임 \{role\}에 \{(new|acting)\}/)?.[1];
   if (hired && c) (state.execs ??= {})[`${c.ticker}|${st.v.role}`] = st.v[hired];
-  plan(state, { ...st, path: [...st.path], n: st.n + 1, last: item.time, read: item.read?.k ?? st.read }, beat.next, item.time);
+  if (st.egm && c) item.agm = egmRecord(state, c.ticker, st, beat, headline);
+  const then: Story = { ...st, path: [...st.path], n: st.n + 1, last: item.time, read: item.read?.k ?? st.read };
+  plan(state, then, beat.next, item.time);
+  if (beat.next.length) item.body += dayLine(then, item.time);
+}
+
+/** 임시 주주총회 결과. 같은 일을 놓고 다시 묻지 않게 이 총회의 이야기는 이슈에서 뺀다 */
+function egmRecord(state: MarketState, t: string, st: Story, beat: Beat, headline: string): AgmRecord {
+  const { why, votes } = beat.egm!;
+  const band = why === 'fight' ? (votes.some(([, ok]) => ok) ? 'bad' : 'good') : why === 'redo' ? 'mid' : votes.every(([, ok]) => ok) ? 'good' : 'bad';
+  return {
+    t,
+    band,
+    phrase: headline.slice(headline.indexOf('임시 주총, ') + 7),
+    issues: pickIssues(state, t, st.at, st.at - 90 * DAY, st.at, 3).filter((x) => x.id !== st.id).slice(0, 2),
+    egm: { why, votes: votes.map(([, ok], k) => [st.egm!.items[k], ok]), called: st.egm!.called, v: Object.fromEntries(Object.entries({ item: companyVars(st.ticker!).item, ...st.v }).filter(([k, x]) => ['target', 'field', 'm', 'item', 'k'].includes(k) && x)) },
+  };
 }
 
 /** 이번 바에 나올 후속기사 */
 export function processStories(ctx: NewsContext): void {
   const { state, t0 } = ctx;
   const t1 = t0 + BAR_MS;
+  for (const s of state.stories ?? []) if (s.egm && !s.egm.told && s.egm.called >= EGM_FROM && s.at - DAY < t1 && s.at > t1) remind(ctx, s);
   const due = (state.stories ?? []).filter((s) => s.at < t1);
   if (!due.length) return;
   state.stories = state.stories!.filter((s) => s.at >= t1);
