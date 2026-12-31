@@ -77,7 +77,35 @@ ETF 29종은 두 묶음입니다(`since`, `isNew`).
 ## 이름과 아이콘
 
 - 이름은 토스증권처럼 "운용사 + 상품 + ETF"로 짓습니다. 지수·업종 레버리지는 "3배", 인버스는 "3배 인버스", 단일 종목은 "회사(티커) 2X"를 붙입니다. 목록에서는 티커를 위에, 이름을 아래에 둡니다
-- 아이콘은 운용사 색 타일에 흰 기호 하나입니다(`src/ui/etf/EtfLogo.tsx`의 `ART`). 레버리지·인버스는 배수 글자(3x, 인버스, 인버스 3x)만 쓰고, 색은 기초자산마다 `LEV_BG`에서 정합니다. `ART`에 없으면 티커 글자가 나옵니다
+- 아이콘은 단색 타일에 흰 그림이나 글자 하나입니다(`src/ui/etf/EtfLogo.tsx`의 `ART`). 색은 운용사마다 하나이고, 레버리지·인버스만 기초자산마다 `LEV_BG`에서 정합니다. `ART`에 없으면 티커 앞 세 글자가 나옵니다
+- 글자로 적는 것은 배수(3x, 인버스)와 지수 이름(낙스큐, NVX)뿐이고 크기는 두 가지(`LARGE`, `TEXT`)입니다. 국채·업종·테마·원자재는 그림으로 그립니다
+- 2026-12-31에 토스증권 웹의 아이콘을 확인해 아래처럼 짝을 맞췄습니다. 토스 그림 파일은 저장소에 넣지 않고, 같은 소재를 새로 그렸습니다
+
+| 티커 | 토스증권에서 본 ETF | 그림 |
+|---|---|---|
+| NACQ | ONEQ (나스닥) | 낙스큐 |
+| NEQL | EQL (미국 업종 동일가중) | 셋으로 똑같이 나눈 고리 |
+| NACU · NACL · NACS · NACD | QLD · TQQQ · PSQ · SQQQ | 2x · 3x · 인버스 · 인버스 3x |
+| TEKL | SOXL | 3x |
+| STRL · CYDL | TSLL · NVDL | 2x |
+| VIBL · UNOL | AGQ · UGL | 2x |
+| XTEC | SMH, SOXX | 반도체 칩 |
+| XSPC | UFO, ARKX | 로켓 |
+| XDEF | SHLD, ITA | 권총 (방패는 토스에서 사이버보안 ETF 그림) |
+| XNRG | XLE | 동그라미 속 번개 |
+| XBIO | XLV | 네모 속 십자 |
+| XCIV | IGF, PAVE | 공사장 가림막 |
+| ROBX | BOTZ | 로봇 얼굴 |
+| RBLD | ITB, XHB | 크레인 |
+| MEGA | XLG | 왕관 |
+| NDIV · NACY | SCHD · JEPQ | 돈주머니 (원화 대신 NUD 기호) |
+| NTEN | IEF, TLT | 채권 증서 |
+| VIBE | SLV | 금속 덩어리 |
+| UNOB | REMX | 원석 |
+| OILN | USO | 드럼통 |
+| NVXY | VIXY, VXX | NVX |
+| MECH | 맞는 상품 없음 (방산·드론은 권총, 비행기) | 두 다리로 걷는 병기 |
+| XENO | 맞는 상품 없음 (우주는 모두 로켓이라 XSPC와 겹침) | 고리 행성 |
 
 ## 계산 규칙
 
