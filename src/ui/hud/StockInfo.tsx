@@ -189,6 +189,13 @@ export function StockInfo({ eng, q, news, open }: { eng: EngineView; q: Quote; n
               </p>
             )}
             {pastEarn[0]?.report && lastEv && <EarnLatest n={pastEarn[0]} ev={lastEv} seed={eng.seed ?? 0} now={snap.now} open={() => openNews(pastEarn[0])} />}
+            <a className="ipo-link" href={`#/earn/${q.ticker}`}>
+              <span>
+                <b>실적과 어닝콜 자세히 보기</b>
+                <i>실적 상세, 어닝콜 내용, 그동안 보도된 이슈</i>
+              </span>
+              ›
+            </a>
             <div className="seg">
               {(['revenue', 'op', 'net'] as const).map((k) => (
                 <button key={k} className={earnKey === k ? 'on' : ''} onClick={() => setEarnKey(k)}>

@@ -2,7 +2,7 @@
 import type { PlaceRequest, Order, Fill } from '../engine/account';
 import type { Book } from '../engine/book';
 import type { AwaySummary, BriefEntry, ChartBar, ChartMarker, MapPeriod, NewsPage, NewsQuery, PeriodBase, Snapshot, Timeframe, TossChart, TossRange } from '../engine/engine';
-import type { NewsItem, Post } from '../engine/types';
+import type { EarnIssue, NewsItem, Post } from '../engine/types';
 import type { Brief } from '../engine/brief';
 import type { MacroView } from '../engine/macro';
 import type { BoardKey, FutChart, FutRange } from '../engine/engine';
@@ -35,6 +35,8 @@ export type Request =
   | { kind: 'investors' }
   | { kind: 'costs'; ticker: string }
   | { kind: 'etf'; ticker: string }
+  | { kind: 'issues'; ticker: string }
+  | { kind: 'earnNews' }
   | { kind: 'filings' }
   | { kind: 'inst'; key: string }
   | { kind: 'holders'; ticker: string }
@@ -60,6 +62,8 @@ export type Response =
   | { kind: 'investors'; board: InvestorBoard | null }
   | { kind: 'costs'; board: CostBoard | null }
   | { kind: 'etf'; view: EtfView | null }
+  | { kind: 'issues'; list: EarnIssue[] }
+  | { kind: 'earnNews'; news: NewsItem[] }
   | { kind: 'filings'; board: FilingBoard }
   | { kind: 'inst'; view: InstView | null }
   | { kind: 'holders'; view: HoldersView | null }

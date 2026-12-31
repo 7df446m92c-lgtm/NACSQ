@@ -9,6 +9,7 @@
 
 import { ALL_COMPANIES, ALL_INDEX, type SectorCode } from './data/companies';
 import { AGM_CUSTOM, CIVIC, COMPANY_EVENTS, HEARINGS, MARS_WINDOWS, REVIEWS, type Flavor } from './data/calendarData';
+import { EARN_STYLE } from './data/earningsStyle';
 import { SPOKES } from './data/companyTraits';
 import { shortName } from './data/nicknames';
 import { LISTINGS, listedAt, listingOf } from './listings';
@@ -241,7 +242,7 @@ function agmFor(y: number, m: number): CalEvent[] {
     if (mm !== m) continue;
     const day = nextTradingDay(nthWeekdayOf(y, m, 2 + Math.floor(pick01(`agm-w-${c.ticker}`) * 3), 2 + Math.floor(pick01(`agm-n-${c.ticker}`) * 2)));
     const nm = shortName(c.ticker, c.name);
-    out.push({ id: `agm-${c.ticker}-${y}`, time: etToUtc(day, 9 * 60), kind: 'agm', title: `${nm} 정기 주주총회`, detail: '재무제표 승인·이사 선임·배당 안건 표결', tickers: [c.ticker], importance: c.capT >= 3 ? 2 : 1, flavor: 'agm' });
+    out.push({ id: `agm-${c.ticker}-${y}`, time: etToUtc(day, 9 * 60), kind: 'agm', title: `${nm} 정기 주주총회`, detail: EARN_STYLE[c.ticker].dividend ? '재무제표 승인·이사 선임·배당 안건 표결' : '재무제표 승인·이사 선임·보수 한도 안건 표결', tickers: [c.ticker], importance: c.capT >= 3 ? 2 : 1, flavor: 'agm' });
   }
   return out;
 }

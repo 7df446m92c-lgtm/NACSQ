@@ -152,6 +152,19 @@ export function NewsDetail({ n, eng, open, close }: { n: NewsItem; eng: EngineVi
 
         {earn && <EarningsCall ev={ev} seed={seed} now={snap.now} report={n.report!} />}
 
+        {(ev?.kind === 'earnings' || n.agm) && ev && (
+          <section className="nd-stocks">
+            <button className="ipo-link" onClick={() => close(() => (location.hash = `#/earn/${ev.tickers[0]}/${ev.id}`))}>
+              <CompanyLogo ticker={ev.tickers[0]} size={34} />
+              <span>
+                <b>{n.agm ? '주주총회 자세히 보기' : '실적과 어닝콜 자세히 보기'}</b>
+                <i>{n.agm ? '안건별 표결 결과와 질의응답' : '실적 상세, 어닝콜, 그동안 보도된 이슈'}</i>
+              </span>
+              ›
+            </button>
+          </section>
+        )}
+
         {n.ipo && (
           <section className="nd-stocks">
             <h4>신규 상장</h4>

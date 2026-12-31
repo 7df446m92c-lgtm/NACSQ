@@ -400,6 +400,16 @@ function EventRow({ e, eng, info, open }: { e: CalEvent; eng: EngineView; info?:
             {expect && ` · ${expect}`}
           </p>
         )}
+        {e.kind === 'earnings' && (
+          <a className="cv-link" href={`#/earn/${e.tickers[0]}/${e.id}`}>
+            {done ? '실적 상세와 어닝콜 보기' : '발표에서 다룰 이슈 보기'}
+          </a>
+        )}
+        {e.kind === 'agm' && done && (
+          <a className="cv-link" href={`#/earn/${e.tickers[0]}/${e.id}`}>
+            표결 결과와 질의응답 보기
+          </a>
+        )}
         {e.kind === 'filing' && done && (
           <a className="cv-link" href="#/inst">
             기관별 보유 종목 보기

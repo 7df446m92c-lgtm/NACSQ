@@ -8,7 +8,7 @@ import type { CalEvent } from '../../engine/events';
 import { hm, tone } from '../format';
 
 export function EarningsCall({ ev, seed, now, report }: { ev: CalEvent; seed: number; now: number; report: EarnReport }) {
-  const plan = useMemo(() => earningsPlan(seed, ev), [seed, ev]);
+  const plan = useMemo(() => earningsPlan(seed, ev, report.tilt), [seed, ev, report]);
   const lines = useMemo(() => earningsCallScript(seed, ev, report), [seed, ev, report]);
   const shown = lines.filter((l) => l.at <= now);
   const live = now >= plan.callStart && now < plan.callEnd;

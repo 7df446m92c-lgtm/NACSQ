@@ -5,10 +5,11 @@ import { ALL_COMPANIES, ALL_INDEX, sharesOf, type SectorCode } from './data/comp
 import { EARN_INFO } from './data/earningsData';
 import { EARN_STYLE, type GuideKind, lossMargin, quarterIndex, type EarnItem, type EarnStage, type Kpi } from './data/earningsStyle';
 import { shortName } from './data/nicknames';
-import { earningsPlan, headLabel } from './earningsCall';
+import { earnSigma, earningsPlan, headLabel } from './earningsCall';
 import { epsConsensus, eventRng, revenueConsensus, type CalEvent } from './events';
+import { closeLedger, earnIssues, shortHead, sizeIssues } from './ledger';
 import { Rng, strKey } from './rng';
-import type { EarnFig, EarnReport, EarnSeg, MarketState } from './types';
+import type { EarnFig, EarnIssue, EarnReport, EarnSeg, MarketState } from './types';
 
 /** 영업비용(판매관리·연구개발) / 매출 */
 const OPEX: Record<SectorCode, number> = { SPC: 0.14, RES: 0.1, NRG: 0.11, DEF: 0.13, FIN: 0.16, TEC: 0.23, CIV: 0.12, BIO: 0.25, LAB: 0.26 };
@@ -84,7 +85,8 @@ export function buildReport(state: MarketState, ev: CalEvent): EarnReport {
   const c = ALL_COMPANIES[ALL_INDEX[t]];
   const st = EARN_STYLE[t];
   const q = ev.quarter!;
-  const p = earningsPlan(state.seed, ev);
+  const { issues, tilt } = earnIssues(state, t, q, ev.time, earnSigma(ALL_INDEX[t]));
+  const p = earningsPlan(state.seed, ev, tilt);
   const cons = consensusFor(state, t, q);
   const shares = sharesOf(c);
   const opexPct = st.opex ?? OPEX[c.sector];
@@ -193,7 +195,8 @@ export function buildReport(state: MarketState, ev: CalEvent): EarnReport {
   const H = p.zHead;
   const free = cur.ocf - cur.capex;
   const healthy = cur.eps > 0 && free > 0;
-  const rep: EarnReport = { q, t, cur, yoy, prev, cons: consFig, segs, guide, buyback: 0, bought: 0, guideMode };
+  sizeIssues(issues, t, q, rev);
+  const rep: EarnReport = { q, t, at: ev.time, issues, tilt, cur, yoy, prev, cons: consFig, segs, guide, buyback: 0, bought: 0, guideMode };
 
   // 자사주 프로그램
   const was = last?.program ? last.program === 'on' || last.program === 'new' || last.program === 'resume' : st.buyback;
@@ -260,6 +263,7 @@ export function recordReport(state: MarketState, rep: EarnReport): void {
   (state.earnGuide ??= {})[rep.t] = { rev: (rep.guide.rev[0] + rep.guide.rev[1]) / 2, eps: (rep.guide.eps[0] + rep.guide.eps[1]) / 2 };
   (state.earnLast ??= {})[rep.t] = rep;
   if (state.earnCons) delete state.earnCons[rep.t];
+  closeLedger(state, rep.t);
 }
 
 // ── 글로 쓰기 ──
@@ -389,6 +393,35 @@ export function returnLines(rep: EarnReport): string[] {
   return out;
 }
 
+/** 일회성 비용을 다 뺀 뒤의 주당순이익. 조정 실적에는 넣지 않은 몫이다 */
+export function netEps(rep: EarnReport): number | undefined {
+  const cost = (rep.issues ?? []).reduce((a, x) => a + (x.eff === 'cost' ? (x.amt ?? 0) : 0), 0);
+  return cost ? r2(rep.cur.eps - (cost * 1e8 * (rep.cur.eps > 0 ? NET_OF_OP : 1)) / sharesOf(ALL_COMPANIES[ALL_INDEX[rep.t]])) : undefined;
+}
+
+/** 이슈 하나가 실적에 남긴 몫 */
+export function issueEffect(x: EarnIssue): string {
+  switch (x.eff) {
+    case 'cost':
+      return `${x.fine ? '과징금 등 ' : ''}일회성 비용 ${amount(x.amt!)} (조정 실적에서 제외)`;
+    case 'gain':
+      return `매출 ${amount(x.amt!)} 반영`;
+    case 'loss':
+      return `매출 ${amount(x.amt!)} 감소`;
+    case 'next':
+      return '분기가 끝난 뒤의 일이라 다음 분기부터 반영';
+    default:
+      return '';
+  }
+}
+
+export function issueLines(rep: EarnReport): string[] {
+  const out = (rep.issues ?? []).filter((x) => x.eff).map((x) => `${shortHead(x.h, rep.t)}: ${issueEffect(x)}`);
+  const eps = netEps(rep);
+  if (eps !== undefined) out.push(`일회성 비용을 포함한 EPS: ${epsText(eps)}`);
+  return out;
+}
+
 function cashLines(rep: EarnReport): string[] {
   const c = rep.cash;
   if (!c) return [];
@@ -419,6 +452,8 @@ export function reportSections(rep: EarnReport): ReportSection[] {
   const blocks = [...st.blocks, ...extra.filter((b) => !st.blocks.includes(b))];
   const top = blocks.filter((b) => (b === 'guide' && (rep.guideMode === 'withdraw' || rep.guideMode === 'first')) || (b === 'return' && (rep.div === 'stop' || rep.div === 'cut' || rep.program === 'new' || !!rep.special)));
   const out = [...top, ...blocks.filter((b) => !top.includes(b))].map((b) => make[b]()).filter((s) => s.lines.length > 0);
+  const news = issueLines(rep);
+  if (news.length) out.push({ title: '주요 이슈 반영', lines: news });
   if (rep.restructure) out.push({ title: '비용 절감', lines: [`전체 인력의 ${rep.restructure.cut}% 감축`, `연간 비용 ${amount(rep.restructure.save)} 절감 목표`] });
   return out;
 }

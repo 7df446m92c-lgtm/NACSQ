@@ -1,4 +1,4 @@
-// 화면: 시장(#/, 첫 화면), 지수·선물(#/ix/키), 카이랄 네트워크(#/chiral), 실시간 순위(#/rank), 히트맵(#/map), 뉴스(#/news), 커뮤니티(#/nux), 캘린더(#/cal), 리포트(#/brief), 신규상장(#/ipo), 기관 공시(#/inst), ETF(#/etf), 매크로(#/macro), 설정(#/set), 종목·ETF 상세(#/s/티커).
+// 화면: 시장(#/, 첫 화면), 지수·선물(#/ix/키), 카이랄 네트워크(#/chiral), 실시간 순위(#/rank), 히트맵(#/map), 뉴스(#/news), 커뮤니티(#/nux), 캘린더(#/cal), 리포트(#/brief), 신규상장(#/ipo), 실적(#/earn, #/earn/티커), 기관 공시(#/inst), ETF(#/etf), 매크로(#/macro), 설정(#/set), 종목·ETF 상세(#/s/티커).
 // 매매(주문·계좌)는 이번 버전에서 화면에서 뺐다. 엔진과 컴포넌트(OrderPanel·AccountPanel)는 남겨 두고 다듬은 뒤 다시 붙인다.
 import { useCallback, useEffect, useState } from 'react';
 import type { NewsItem } from '../engine/types';
@@ -23,6 +23,7 @@ import { Brief } from './brief/Brief';
 import { Macro } from './macro/Macro';
 import { IpoPage } from './ipo/IpoPage';
 import { InstPage } from './inst/InstPage';
+import { EarnPage } from './earn/EarnPage';
 import { ChiralPage } from './chiral/ChiralPage';
 import { Settings } from './settings/Settings';
 import { useAwayOn, useLook, useSystemTheme } from './toss/prefs';
@@ -43,9 +44,9 @@ function readRoute(): string | null {
   return t && (t in ALL_INDEX || t in ETF_INDEX) ? t : null;
 }
 
-type Top = 'main' | 'ix' | 'chiral' | 'rank' | 'map' | 'news' | 'nux' | 'cal' | 'brief' | 'macro' | 'ipo' | 'inst' | 'etf' | 'set';
+type Top = 'main' | 'ix' | 'chiral' | 'rank' | 'map' | 'news' | 'nux' | 'cal' | 'brief' | 'macro' | 'ipo' | 'inst' | 'etf' | 'earn' | 'set';
 function readPage(): Top {
-  const m = /^#\/(ix|chiral|rank|map|news|nux|cal|brief|macro|ipo|inst|etf|set)/.exec(location.hash);
+  const m = /^#\/(ix|chiral|rank|map|news|nux|cal|brief|macro|ipo|inst|etf|earn|set)/.exec(location.hash);
   return (m?.[1] as Top) ?? 'main';
 }
 
@@ -58,6 +59,13 @@ const readIx = () => {
 
 const readInst = () => /^#\/inst\/([A-Za-z0-9]+)/.exec(location.hash)?.[1] ?? null;
 
+/** #/earn/티커/일정 */
+const readEarn = () => {
+  const m = /^#\/earn\/([A-Za-z0-9]+)(?:\/([\w-]+))?/.exec(location.hash);
+  const t = m?.[1].toUpperCase();
+  return t && t in ALL_INDEX ? { t, ev: m?.[2] } : null;
+};
+
 export function App() {
   const eng = useEngine();
   useLook();
@@ -67,6 +75,7 @@ export function App() {
   const [page, setPage] = useState(readPage);
   const [ix, setIx] = useState(readIx);
   const [inst, setInst] = useState<string | null>(readInst);
+  const [earn, setEarn] = useState(readEarn);
   const [ipo, setIpo] = useState<string | null>(readIpo);
   // 뉴스 상세는 화면 위에 겹쳐 띄운다. 뒤로 가기로 닫힌다
   const [news, setNews] = useState<NewsItem | null>(null);
@@ -100,6 +109,7 @@ export function App() {
       setPage(readPage());
       setIx(readIx());
       setInst(readInst());
+      setEarn(readEarn());
       setIpo(readIpo());
       spot.go();
     };
@@ -148,6 +158,8 @@ export function App() {
         <Macro eng={eng} open={open} />
       ) : page === 'inst' ? (
         <InstPage eng={eng} id={inst} open={open} />
+      ) : page === 'earn' ? (
+        <EarnPage eng={eng} at={earn} open={open} />
       ) : page === 'etf' ? (
         <EtfPage eng={eng} open={open} />
       ) : page === 'set' ? (
