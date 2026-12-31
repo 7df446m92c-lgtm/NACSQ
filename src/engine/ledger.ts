@@ -211,7 +211,7 @@ export function issueQA(x: EarnIssue, t: string, salt: string, now: number, tone
   const talk = ISSUE_TALK[x.k];
   const list = x.s === 'up' ? talk.up : x.s === 'down' ? talk.down : tone < -0.35 ? talk.guarded : talk.open;
   const a = pickBy(list, salt, x.id, 'a');
-  const later = x.h2 && x.h2 !== x.h ? ` ${whenWord(x.last, now) === whenWord(x.t0, now) ? '이어서' : `${whenWord(x.last, now)}에는`} "${shortHead(x.h2, t)}" 소식도 나왔습니다.` : '';
+  const later = x.h2 && x.h2 !== x.h ? ` ${whenWord(x.last, now) === whenWord(x.t0, now) ? '이어서' : `${whenWord(x.last, now)}에는`.replace('오늘에는', '오늘은')} "${shortHead(x.h2, t)}" 소식도 나왔습니다.` : '';
   const lead = x.cm ? `지난 발표 뒤 ${x.h.replace(/상승$/, '올랐습니다').replace(/하락$/, '내렸습니다').replace(/ 시세 /, ' 시세가 ')}.` : `${whenWord(x.t0, now)} "${shortHead(x.h, t)}" 보도가 있었습니다.${later}`;
   return { q: `${lead} ${pickBy(talk.q, salt, x.id, 'q')}`, a, by: talk.by, first: a.slice(0, a.indexOf('. ') + 1) || a };
 }
