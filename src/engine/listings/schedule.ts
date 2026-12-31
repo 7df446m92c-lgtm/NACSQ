@@ -116,6 +116,10 @@ function moveTimes(l: ListingSpec, day: YMD): IpoTimes {
 export function firstEarningsDay(l: ListingSpec): YMD {
   return onOrAfter(addDays(parseYmd(l.listDay), 34));
 }
+/** 옮겨 온 회사가 미뤄 둔 분기 실적을 내는 날: 첫 거래 5~10거래일 뒤. 씨앗말은 하루 2곳까지, 금요일을 피하게 골랐다 */
+export function movedEarningsDay(l: ListingSpec): YMD {
+  return tradingDayFrom(parseYmd(l.listDay), 5 + (strKey(`catchup29-${l.company.ticker}`) % 6));
+}
 /** 상장하고 이만큼은 지나야 정규 실적 시즌에 낀다 */
 export const EARN_GRACE = 20 * DAY;
 

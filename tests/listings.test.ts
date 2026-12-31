@@ -118,6 +118,13 @@ describe('상장 진행', () => {
 
 describe('이전 상장', () => {
   const moves = LISTINGS.filter((l) => l.transfer);
+  it.each(moves.map((l) => [l.company.ticker, l] as const))('%s: 옮겨 온 뒤 2월 안에 4분기 실적을 한 번 낸다', (ticker, l) => {
+    const T = ipoTimes(l);
+    const q4 = eventsBetween(T.deal, T.cross + 60 * DAY).filter((e) => e.kind === 'earnings' && e.tickers[0] === ticker);
+    expect(q4.map((e) => e.quarter)).toEqual(['RE26 4Q']);
+    expect(q4[0].time).toBeGreaterThan(T.cross);
+    expect(q4[0].time).toBeLessThan(Date.UTC(2027, 2, 1));
+  });
   it.each(moves.map((l) => [l.company.ticker, l] as const))('%s: 옛 거래소와 이전 일정이 맞는다', (_, l) => {
     const v = VENUES[l.transfer!.venue];
     expect(v).toBeTruthy();

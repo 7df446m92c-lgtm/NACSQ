@@ -4,8 +4,9 @@
 // 상장 전에는 다른 난수를 건드리지 않는다. 첫 단계가 오기 전까지 시장은 이 회사가 없을 때와 똑같다.
 import { josa } from './president';
 import { ALL_COMPANIES, BASE_N, COMPANIES, N, TICKER_INDEX, setListedCount, sharesOf } from './data/companies';
+import { movedEarnings } from './events';
 import { LISTINGS, listingOf } from './listings';
-import { ipoTimes, specRev, stagesOf, tradingDayFrom } from './listings/schedule';
+import { ipoTimes, movedEarningsDay, specRev, stagesOf, tradingDayFrom } from './listings/schedule';
 import type { IpoStage, ListingSpec } from './listings/types';
 import { VENUES, type Venue } from './listings/venues';
 import { BAR_MS, DAY, barStart, HOUR, MIN, etWall, parseYmd, ymdKey } from './calendar';
@@ -291,9 +292,10 @@ function writeMove(l: ListingSpec, rec: IpoRec, stage: IpoStage): Story {
   const nm = l.nick;
   const v = VENUES[l.transfer!.venue];
   const cap = (oldClose(l, rec) * sharesOf(c)) / 1e12;
+  const late = movedEarnings(l);
   switch (stage) {
     case 'notice':
-      return { headline: `${nm} 이사회, NACSQ 이전 상장 의결`, body: `${josa(nm, '은/는')} ${dayKo(l.listDay)}부터 NACSQ에서 티커 ${c.ticker}로 거래된다고 공시했다. ${v.short}에는 상장 폐지를 신청했다. ${josa(l.s1.financials[1][0], '은/는')} 매출 ${l.s1.financials[1][1].toLocaleString('ko-KR')}억 NUD, 순이익 ${l.s1.financials[1][3].toLocaleString('ko-KR')}억 NUD였다.` };
+      return { headline: `${nm} 이사회, NACSQ 이전 상장 의결`, body: `${josa(nm, '은/는')} ${dayKo(l.listDay)}부터 NACSQ에서 티커 ${c.ticker}로 거래된다고 공시했다. ${v.short}에는 상장 폐지를 신청했다. ${josa(l.s1.financials[1][0], '은/는')} 매출 ${l.s1.financials[1][1].toLocaleString('ko-KR')}억 NUD, 순이익 ${l.s1.financials[1][3].toLocaleString('ko-KR')}억 NUD였다.${late ? ` ${late.quarter!.replace(' ', '년 ').replace('Q', '분기')} 실적은 이전을 마친 뒤 ${dayKo(ymdKey(movedEarningsDay(l)))}에 발표한다.` : ''}` };
     case 'approve':
       return { source: 'NACSQ 상장부', headline: `NACSQ, ${nm}(${c.ticker}) 이전 상장 승인`, body: `상장 요건 심사를 마쳤다. 첫 거래일은 뉴욕 시각 ${dayKo(l.listDay)}이다.` };
     case 'last':

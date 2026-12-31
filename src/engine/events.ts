@@ -13,8 +13,8 @@ import { EARN_STYLE } from './data/earningsStyle';
 import { SPOKES } from './data/companyTraits';
 import { shortName } from './data/nicknames';
 import { LISTINGS, listedAt, listingOf } from './listings';
-import { EARN_GRACE, STAGE_INFO, firstEarningsDay, ipoTimes, stagesOf } from './listings/schedule';
-import type { IpoStage } from './listings/types';
+import { EARN_GRACE, STAGE_INFO, firstEarningsDay, ipoTimes, movedEarningsDay, stagesOf } from './listings/schedule';
+import type { IpoStage, ListingSpec } from './listings/types';
 import { VENUES } from './listings/venues';
 import { DAY, HOUR, addDays, dow, etToUtc, etWall, isTradingDay, parseYmd, ymdKey, type YMD } from './calendar';
 import { Rng, strKey } from './rng';
@@ -142,7 +142,7 @@ function lastWeekdayOf(y: number, m: number, weekday: number): YMD {
   return { y, m, d: last - ((w - weekday + 7) % 7) };
 }
 
-/** 한 회사의 실적 발표 일정. (y, m)은 시즌 첫 달, on을 주면 그날 발표한다 (신규 상장사의 첫 실적) */
+/** 한 회사의 실적 발표 일정. (y, m)은 시즌 첫 달, on을 주면 그날 발표한다 (신규 상장사의 첫 실적, 옮겨 온 회사가 미뤄 둔 실적) */
 function earningsEvent(i: number, y: number, m: number, on?: YMD): CalEvent {
   const c = ALL_COMPANIES[i];
   const q = m === 1 ? 4 : (m - 1) / 3;
@@ -169,7 +169,7 @@ function earningsEvent(i: number, y: number, m: number, on?: YMD): CalEvent {
     id: `earn-${c.ticker}-${qy}Q${q}`,
     time,
     kind: 'earnings',
-    title: `${c.name} ${quarter} ${on ? '첫 실적 발표' : '실적 발표'}`,
+    title: `${c.name} ${quarter} ${on && !listingOf(c.ticker)?.transfer ? '첫 실적 발표' : '실적 발표'}`,
     detail: `${timing === 'BMO' ? '장 시작 전' : '장 마감 뒤'} 발표 · 어닝콜 ${callKst}`,
     tickers: [c.ticker],
     sector: sec,
@@ -178,6 +178,18 @@ function earningsEvent(i: number, y: number, m: number, on?: YMD): CalEvent {
     quarter,
     callTime,
   };
+}
+
+/** 옮겨 온 회사가 이전 준비로 미뤄 둔 분기 실적. 원래 발표일이 첫 거래 직전이면 이전 뒤 1~2주에 나눠 낸다 */
+export function movedEarnings(l: ListingSpec): CalEvent | null {
+  if (!l.transfer) return null;
+  const { y, m } = parseYmd(l.listDay);
+  const i = ALL_INDEX[l.company.ticker];
+  const season = Math.floor((m - 1) / 3) * 3 + 1;
+  const wait = ipoTimes(l).cross - earningsEvent(i, y, season).time;
+  // 한참 전에 냈을 실적은 옛 거래소에서 이미 발표한 것으로 본다
+  if (wait < 0 || wait > 30 * DAY) return null;
+  return earningsEvent(i, y, season, movedEarningsDay(l));
 }
 
 function earningsFor(y: number, m: number): CalEvent[] {
@@ -190,8 +202,13 @@ function earningsFor(y: number, m: number): CalEvent[] {
     });
   // 신규 상장사의 첫 실적: 상장 약 5주 뒤. 막 끝난 분기의 정규 시즌 일정이 남아 있으면 그때 함께 낸다
   for (const l of LISTINGS) {
-    // 옮겨 온 회사는 원래 하던 대로 정규 시즌에 낸다
-    if (l.transfer) continue;
+    // 옮겨 온 회사는 원래 하던 대로 정규 시즌에 내고, 첫 거래 전이라 못 낸 분기만 이전 뒤에 낸다
+    if (l.transfer) {
+      const e = movedEarnings(l);
+      const on = e && movedEarningsDay(l);
+      if (e && on && on.y === y && on.m === m) out.push(e);
+      continue;
+    }
     const day = firstEarningsDay(l);
     if (day.y !== y || day.m !== m) continue;
     const season = Math.floor((m - 1) / 3) * 3 + 1;
