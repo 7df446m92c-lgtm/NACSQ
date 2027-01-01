@@ -24,6 +24,8 @@
 
 `relations`에 적은 경쟁(competition) 관계는 뉴스 해석에도 쓰입니다. 경쟁사에 일이 생기면 새 회사 주가도 같이 움직이므로 경쟁사를 하나 이상 꼭 적습니다(`tests/reading.test.ts`가 확인).
 
+그 회사에서만 나올 수 있는 기사도 `src/engine/own/listed.ts`에 좋은 일과 나쁜 일 둘 이상씩 적습니다. 형식은 `src/engine/own/index.ts` 머리 주석에 있고, 빠뜨리면 `tests/ownNews.test.ts`가 알려 줍니다.
+
 비중을 적는 항목(`s1.business`, `s1.proceeds`, `s1.holders`, `earnInfo.segs`)은 더해서 1이어야 합니다. 기사 문장에는 주가나 증시 방향을 쓰지 않습니다. 원작 공식 로고는 넣지 않고 새로 그린 SVG를 씁니다.
 
 ## 상장 절차

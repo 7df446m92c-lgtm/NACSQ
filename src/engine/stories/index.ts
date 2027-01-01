@@ -6,6 +6,7 @@ import { eventsBetween } from '../events';
 import { COMPANIES, TICKER_INDEX } from '../data/companies';
 import { SPOKES, traitsOf } from '../data/companyTraits';
 import { LISTINGS } from '../listings';
+import { OWN_SCRIPTS } from '../own';
 import { shortName } from '../data/nicknames';
 import { wordFor } from '../data/recallWords';
 import { ROLES, execOf, makeName } from '../data/people';
@@ -22,7 +23,7 @@ import { branchMoves, parseStories, type Beat, type Script } from './dsl';
 import { COMMODITY_STORIES, EVENT_STORIES, SECTOR_STORIES } from './world';
 
 export const SCRIPTS: Record<Story['scope'], Script[]> = {
-  company: parseStories([COMMON_STORIES, COMPANY_STORIES1, COMPANY_STORIES2, ...LISTINGS.flatMap((l) => l.stories ?? [])].join('\n')),
+  company: parseStories([COMMON_STORIES, COMPANY_STORIES1, COMPANY_STORIES2, ...LISTINGS.flatMap((l) => l.stories ?? [])].join('\n')).concat(OWN_SCRIPTS),
   sector: parseStories(SECTOR_STORIES),
   vib: [],
   uno: [],
@@ -138,6 +139,8 @@ export interface Opening {
   vars: Record<string, string>;
   /** 소문으로 나간 첫 기사의 충격. 부인·확인 공시가 먼저 나온다 */
   rumor?: number;
+  /** 첫 기사의 사안 (own/). 없으면 제목으로 정한다 */
+  kind?: string;
   id?: string;
 }
 
@@ -146,7 +149,7 @@ export function openStory(state: MarketState, item: NewsItem, o: Opening): void 
   const script = scriptFor(o.scope, o.head);
   if (!script) return;
   const st: Story = { id: o.id ?? item.id, scope: o.scope, key: script.key, ticker: o.ticker, sector: o.sector, path: [], n: 1, at: 0, t0: item.time, last: item.time, size: o.size, v: o.vars };
-  item.story = { id: st.id, n: 0 };
+  item.story = { id: st.id, n: 0, ...(o.kind ? { kind: o.kind } : {}) };
   st.read = item.read?.k;
   if (o.rumor && !script.open) {
     const rng = Rng.of(state.seed, STREAM_STORY, strKey(st.id));

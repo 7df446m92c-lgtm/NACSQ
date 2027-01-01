@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { barOf, DAY } from '../src/engine/calendar';
 import { COMPANY_SPECIFIC, GENERIC_COMPANY, SECTOR_NEWS } from '../src/engine/data/newsTemplates';
+import { COMPANY_OWN } from '../src/engine/own';
 import { buildCtx, createInitialState } from '../src/engine/model';
 import { simulateBar } from '../src/engine/sim';
 import { SCRIPTS, scriptFor } from '../src/engine/stories';
@@ -15,7 +16,7 @@ const walk = (list: Beat[], f: (b: Beat, list: Beat[]) => void): void => list.fo
 
 describe('뉴스 줄거리 대본', () => {
   it('기업·업종 기사 틀마다 자기 줄거리가 하나씩 있다', () => {
-    const company = [...GENERIC_COMPANY, ...Object.values(COMPANY_SPECIFIC).flat()].map((t) => t.h);
+    const company = [...GENERIC_COMPANY, ...Object.values(COMPANY_SPECIFIC).flat(), ...Object.values(COMPANY_OWN).flat()].map((t) => t.h);
     expect(company.filter((h) => !scriptFor('company', h))).toEqual([]);
     expect(SECTOR_NEWS.filter((t) => !scriptFor('sector', t.h))).toEqual([]);
     // 엉뚱한 기사에 붙거나 아무 데도 안 쓰이는 줄거리가 없다

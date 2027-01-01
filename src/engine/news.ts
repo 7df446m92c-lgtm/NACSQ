@@ -5,6 +5,8 @@ import { BASE_N, COMPANIES, N, TICKER_INDEX, idx } from './data/companies';
 import { SPOKES, fits } from './data/companyTraits';
 import { COMPANY_SPECIFIC, GENERIC_COMPANY, MACRO_NEWS, SECTOR_NEWS, type CompanyTemplate } from './data/newsTemplates';
 import { wordFor } from './data/recallWords';
+import { ANY_DAY, COMPANY_OWN, NOT_FILED, OWN_FROM, type OwnTemplate } from './own';
+import { SHARED_MEAN, sharedFor } from './own/situation';
 import type { Tag } from './data/world';
 import { BAR_MS, DAY, HOUR, MIN, etToUtc, etWall, ymdKey, type Session, type YMD } from './calendar';
 import { kernelFor, propagate, type Spread } from './propagate';
@@ -215,21 +217,30 @@ export { SPOKES };
  * 종목별 기사 풀. 좋은 기사와 나쁜 기사의 기대 충격이 같도록 고를 확률을 맞춘다.
  * (좋은 기사는 더 자주, 나쁜 기사는 드물지만 크게. 길게 보면 뉴스가 한쪽으로 쌓이지 않는다)
  */
-const poolCache = new Map<string, { pos: CompanyTemplate[]; neg: CompanyTemplate[]; pPos: number }>();
+interface Pool {
+  pos: CompanyTemplate[];
+  neg: CompanyTemplate[];
+  pPos: number;
+  /** 좋은 기사·나쁜 기사의 평균 기대 충격 */
+  mean: Record<1 | -1, number>;
+}
+const poolCache = new Map<string, Pool>();
 /** 관청·법원·거래소·이사회가 움직여야 나오는 소식. 쉬는 날에는 쓰지 않는다 */
 const OFFICE_HOURS = /계약|수주|납품|발주|협상|자사주|연금|신용등급|소송|승소|패소|승인|허가|인증|면허|통과|분할|인수|합의|조달|공매도|NSEC|유상증자|청문회|갱신|반려|보류|탈락|배당|영장|증언|청원|재조사|조사 착수|연장|논의|채택|구독|주문|착공|개편|구조조정|사임|이직|가동률|매출|이익|임상|수율|특검|위원회|표준|리콜|회수|지분|매장량|보조금|예산|입찰|이사회|감사|상향|고객사|등록|안전 등급|선정|협약|독점 공급|지정|가입자|단속|경쟁 심화|신공정|경비 인력|회원 급증|하역량|판매 시작/;
-function poolOf(ticker: string, rest = false) {
-  const key = rest ? `${ticker}|rest` : ticker;
+const kindIn = (t: CompanyTemplate): string | undefined => (t as Partial<OwnTemplate>).kind;
+function poolOf(ticker: string, rest = false, own = false): Pool {
+  const key = `${ticker}${rest ? '|rest' : ''}${own ? '|own' : ''}`;
   let v = poolCache.get(key);
   if (!v) {
-    const all = [...GENERIC_COMPANY.filter((t) => fits(ticker, t.need, t.avoid)), ...(COMPANY_SPECIFIC[ticker] ?? []), ...(COMPANY_SPECIFIC[ticker] ?? [])].filter((t) => !rest || !OFFICE_HOURS.test(t.h));
+    const story = COMPANY_SPECIFIC[ticker] ?? [];
+    const all = (own ? [...(COMPANY_OWN[ticker] ?? []), ...story] : [...GENERIC_COMPANY.filter((t) => fits(ticker, t.need, t.avoid)), ...story, ...story]).filter((t) => !rest || (!OFFICE_HOURS.test(t.h) && (!kindIn(t) || ANY_DAY.has(kindIn(t)!))));
     const pos = all.filter((t) => t.sign > 0);
     const neg = all.filter((t) => t.sign < 0);
     const mean = (xs: CompanyTemplate[]) => xs.reduce((a, t) => a + (t.mag[0] + t.mag[1]) / 2, 0) / xs.length;
     const mp = mean(pos);
     const mn = mean(neg);
     // 한쪽 기사만 남는 회사는 기대 충격을 맞출 수 없으므로 비워 둔다
-    v = pos.length && neg.length ? { pos, neg, pPos: mn / (mp + mn) } : { pos: [], neg: [], pPos: 0.5 };
+    v = pos.length && neg.length ? { pos, neg, pPos: mn / (mp + mn), mean: { 1: mp, [-1]: mn } as Pool['mean'] } : { pos: [], neg: [], pPos: 0.5, mean: { 1: 1, [-1]: 1 } as Pool['mean'] };
     poolCache.set(key, v);
   }
   return v;
@@ -284,6 +295,8 @@ export function labelFor(headline: string, home: string, rolled: NewsItem['certa
 
 /** 같은 종류의 일반 기사가 여러 회사에서 잇따라 나오지 않게 하는 간격 */
 const SAME_KIND = 6 * DAY;
+/** 그럴 만한 상황일 때 공용 기사를 고르는 비중 */
+const SHARED_RATE = 0.25;
 
 function companyNews(ctx: NewsContext, rng: Rng, time: number) {
   const { state } = ctx;
@@ -291,28 +304,44 @@ function companyNews(ctx: NewsContext, rng: Rng, time: number) {
   // 이야기가 이미 둘 이상 진행 중인 회사에는 새 일을 벌이지 않는다
   for (let k = 0; k < 4 && openStories(state, COMPANIES[i].ticker) >= 2; k++) i = rng.int(0, N - 1);
   const c = COMPANIES[i];
-  const pool = poolOf(c.ticker, !!restDayAt(time));
+  const own = time >= OWN_FROM;
+  const rest = !!restDayAt(time);
+  const pool = poolOf(c.ticker, rest, own);
   const seen = (state.recentHeads ??= {});
   const busy = eventsBetween(time - 15 * DAY, time + 40 * DAY).some((e) => e.kind === 'hearing' && e.tickers[0] === c.ticker);
-  const list = young(state, c.ticker, rng.chance(pool.pPos) ? pool.pos : pool.neg).filter(
-    (t) => !(time >= FILING_FROM && (t.h === PENSION || (t.h.startsWith('고담 이벤트') && !gothamStake(c.ticker)))) && !(time - (seen[`*|${t.h}`] ?? -Infinity) < SAME_KIND) && !(busy && t.h.includes('청문회')) && !state.stories?.some((s) => s.ticker === c.ticker && s.key === scriptFor('company', t.h)?.key),
-  );
+  const usable = (ts: CompanyTemplate[]) =>
+    young(state, c.ticker, ts).filter(
+      (t) => !(time >= FILING_FROM && (t.h === PENSION || (t.h.startsWith('고담 이벤트') && !gothamStake(c.ticker)))) && !(time - (seen[`*|${t.h}`] ?? -Infinity) < SAME_KIND) && !(busy && t.h.includes('청문회')) && !state.stories?.some((s) => s.ticker === c.ticker && s.key === scriptFor('company', t.h)?.key),
+    );
+  const sign = rng.chance(pool.pPos) ? 1 : -1;
+  let list = usable(sign > 0 ? pool.pos : pool.neg);
+  if (own && !rest) {
+    // 공용 기사는 그럴 만한 일이 있었던 회사에만, 30일 안에 쓰지 않은 것으로
+    const shared = usable(sharedFor(state, i, sign, time)).filter((t) => time - (seen[`${c.ticker}|${t.h}`] ?? -Infinity) >= FRESH_COMPANY);
+    if (shared.length && rng.chance(SHARED_RATE)) list = shared;
+  }
   if (!list.length) return;
   const tpl = pickFresh(state, rng, list, (t) => `${c.ticker}|${t.h}`, time, FRESH_COMPANY);
-  if (GENERIC_COMPANY.includes(tpl)) seen[`*|${tpl.h}`] = time;
+  const generic = GENERIC_COMPANY.includes(tpl);
+  if (generic) seen[`*|${tpl.h}`] = time;
+  const kind = kindIn(tpl);
   const rolled = rng.weighted<NewsItem['certainty']>(['공식', '보도', '루머'], [0.3, 0.45, 0.25]);
   // 종목 고유 변동성에 맞춰 크기를 조절한다 (대형주는 작게, 소형주는 크게)
   const scale = 0.5 * Math.min(1.6, Math.max(0.5, c.idio / 0.28));
   // 가끔 대형 재료: 같은 종류의 기사라도 내용이 크면 주가가 훨씬 크게 움직인다
   const big = rng.chance(0.06) ? rng.range(2, 3.5) : 1;
-  const A = (tpl.sign * rng.range(tpl.mag[0], tpl.mag[1]) * scale * big) / 100;
+  // 공용 기사를 섞어도 좋은 기사와 나쁜 기사의 기대 충격이 그대로 맞게 크기를 회사 기사 평균에 맞춘다
+  const fit = own && generic ? pool.mean[tpl.sign] / SHARED_MEAN[tpl.sign] : 1;
+  const A = (tpl.sign * rng.range(tpl.mag[0], tpl.mag[1]) * scale * big * fit) / 100;
   const vars = storyVars(state, c.ticker, rng);
+  // 회사 기사는 수량 단위를 문장에 직접 적으므로 숫자를 좁은 범위에서 뽑는다
+  if (kind) vars.n = String(rng.int(5, 40));
   // 고담 이벤트가 밝히는 지분은 기관 공시에 나오는 규모와 맞춘다
   if (time >= FILING_FROM && tpl.h.startsWith('고담 이벤트')) vars.p = gothamStake(c.ticker)!;
   const slots = { ...companyVars(c.ticker), ...vars };
   const headline = fillLine(wordFor(c.ticker, tpl.h), slots, rng)!;
   const body = fillLine(wordFor(c.ticker, tpl.b), slots, rng)!;
-  const { certainty, source } = labelFor(headline, c.home, rolled, rng, body);
+  const { certainty, source } = labelFor(headline, c.home, kind && NOT_FILED.has(kind) && rolled === '공식' ? '보도' : rolled, rng, body);
   const item = emit(ctx, {
     time,
     category: 'company',
@@ -323,11 +352,11 @@ function companyNews(ctx: NewsContext, rng: Rng, time: number) {
     importance: Math.abs(A) > 0.1 ? 3 : Math.abs(A) > 0.05 ? 2 : 1,
     direct: { [c.ticker]: A },
     industry: tpl.industry,
-    read: { ticker: c.ticker },
+    read: { ticker: c.ticker, kind },
     // 테마 태그는 큰 기사만, 약하게 (자주 나오는 개별 기사가 시장 전체를 한쪽으로 끌지 않게)
     tags: Math.abs(A) >= 0.025 ? tpl.tags?.map((tag) => ({ tag, I: Math.abs(A) * 0.1 })) : undefined,
   });
-  openStory(state, item, { scope: 'company', head: tpl.h, ticker: c.ticker, size: 0.6 * Math.min(0.08, Math.abs(A)), vars, rumor: certainty === '루머' ? A : undefined });
+  openStory(state, item, { scope: 'company', head: tpl.h, ticker: c.ticker, size: 0.6 * Math.min(0.08, Math.abs(A)), vars, rumor: certainty === '루머' ? A : undefined, kind });
 }
 
 function sectorNews(ctx: NewsContext, rng: Rng, time: number) {
