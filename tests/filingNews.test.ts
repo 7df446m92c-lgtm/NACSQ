@@ -125,7 +125,8 @@ describe('실제로 돌려 본 첫 공시', () => {
     for (const x of c) expect(x.text).not.toMatch(/[{}]|undefined/);
   });
   it('공무원연금 지분 확대는 공시 때만 기사가 된다', () => {
-    const head = new RegExp(PENSION.replace('{name}', '.+'));
+    // 어닝콜 기사가 예전 기사 제목을 따옴표로 옮겨 적은 것은 빼고 센다
+    const head = new RegExp(`^${PENSION.replace('{name}', '.+')}`);
     for (const n of news.filter((x) => x.time >= FILING_FROM && head.test(x.headline))) expect(n.inst).toBe('civil');
   });
   it('마감 뒤 커뮤니티에서 공시 이야기를 한다', () => {
