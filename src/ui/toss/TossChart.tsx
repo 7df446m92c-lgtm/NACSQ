@@ -286,27 +286,12 @@ export function TossChart({ ticker, request, live, now, session, range, setRange
             ) : (
               <path className={`tc-line ${lineUp ? 'tc-up' : 'tc-down'}`} d={bars.map((b, i) => `${i ? 'L' : 'M'}${geo.x(i).toFixed(1)},${geo.y(b.close).toFixed(1)}`).join('')} />
             )}
-            {/* 전일 종가 점선. 값은 차트를 누르고 있을 때만 오른쪽 끝에 보인다 (토스증권처럼). 봉 위에 겹쳐 그린다 */}
-            {data.prevClose != null && (() => {
-              const yy = geo.y(data.prevClose);
-              const label = price(data.prevClose);
-              const lw = label.length * 7.6 + 10;
-              return (
-                <g className="tc-prev">
-                  {hb ? (
-                    <>
-                      <line x1={0} x2={w - lw - 6} y1={yy} y2={yy} />
-                      <line x1={w - 4} x2={w} y1={yy} y2={yy} />
-                      <text x={w - 8} y={yy + 4.5} textAnchor="end">
-                        {label}
-                      </text>
-                    </>
-                  ) : (
-                    <line x1={0} x2={w} y1={yy} y2={yy} />
-                  )}
-                </g>
-              );
-            })()}
+            {/* 전일 종가 점선. 봉 위에 겹쳐 그린다. 값(PrevLabel)은 맨 위에 따로 올린다 */}
+            {data.prevClose != null && (
+              <g className="tc-prev">
+                <line x1={0} x2={w} y1={geo.y(data.prevClose)} y2={geo.y(data.prevClose)} />
+              </g>
+            )}
             {kind === 'line' && lastClose != null && liveNow && (
               <g className={lineUp ? 'tc-up' : 'tc-down'}>
                 {/* 토스증권처럼: 점에서 원이 퍼져 나가며 사라진다 */}
@@ -339,6 +324,8 @@ export function TossChart({ ticker, request, live, now, session, range, setRange
                 </g>
               );
             })()}
+            {/* 전일 종가 값. 차트를 누르고 있을 때만 보인다 (토스증권처럼). 가려지지 않게 반드시 맨 나중에 그린다 */}
+            {hb && data.prevClose != null && <PrevLabel right={w - 22} y={geo.y(data.prevClose)} label={price(data.prevClose)} />}
           </svg>
         ) : (
           <div className="tc-empty">
@@ -376,6 +363,20 @@ export function TossChart({ ticker, request, live, now, session, range, setRange
         </button>
       </div>
     </div>
+  );
+}
+
+/** 전일 종가 값. 글자 뒤에 바탕색을 깔아 차트와 점선이 비치지 않게 한다 */
+function PrevLabel({ right, y, label }: { right: number; y: number; label: string }) {
+  // 12.5px 고정폭 숫자의 글자 폭. 쉼표와 점은 좁다
+  const tw = [...label].reduce((a, ch) => a + (ch === ',' || ch === '.' ? 3.6 : 7.5), 0);
+  return (
+    <g className="tc-prev">
+      <rect x={right - tw - 4} y={y - 9} width={tw + 8} height={18} />
+      <text x={right} y={y + 4.5} textAnchor="end">
+        {label}
+      </text>
+    </g>
   );
 }
 

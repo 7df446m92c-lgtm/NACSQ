@@ -10,6 +10,7 @@
   --t-faint: #b0b8c1;
   --t-fill: #f2f4f6;
   --t-fill2: #e8ebed;
+  --t-seg-on: #ffffff;
   --t-up: #f04452;
   --t-down: #3182f6;
   --t-vol: #d1d6db;
@@ -39,6 +40,7 @@
   --t-faint: #6b6b76;
   --t-fill: #26262e;
   --t-fill2: #2c2c35;
+  --t-seg-on: #3a3a45;
   --t-up: #f04452;
   --t-down: #3182f6;
   --t-vol: #3a3a45;
@@ -615,6 +617,9 @@
   font-size: 21px;
   font-weight: 700;
   font-variant-numeric: tabular-nums;
+}
+.tc-prev rect {
+  fill: var(--t-bg);
 }
 .tc-prev text {
   fill: var(--t-sub);
@@ -1273,10 +1278,53 @@
   clip-path: none;
 }
 .toss .ts-sec.info .si-colbar i {
-  background: var(--t-fill2);
+  background: var(--t-vol);
 }
 .toss .ts-sec.info .si-colbar i.last {
   background: var(--tz-blue);
+  box-shadow: none;
+}
+/* 고른 탭의 둥근 바탕이 아래 선에 붙지 않게 */
+.toss .ts-sec.info .si-tabs {
+  padding-bottom: 8px;
+}
+/* 기업 개요의 상세정보 줄이 표에 붙지 않게 */
+.toss .ts-sec.info .si-about .ipo-link {
+  margin-top: 16px;
+}
+/* 실적 탭: 예정 → 자세히 보기 → 전환 버튼 → 막대 → 합계 사이를 고르게 띄운다 */
+.toss .ts-sec.info .si-earn {
+  display: flex;
+  flex-direction: column;
+  gap: 20px;
+}
+.toss .ts-sec.info .si-earn > * {
+  margin-top: 0;
+  margin-bottom: 0;
+}
+.toss .ts-sec.info .si-next .dim {
+  display: block;
+  margin-top: 2px;
+}
+.toss .ts-sec.info .si-earn .si-sub + ul {
+  margin-top: -14px;
+}
+.toss .ts-sec.info .si-earn .seg {
+  display: flex;
+  width: 100%;
+  max-width: 420px;
+  margin-left: 0;
+  padding: 4px;
+  border: 0;
+  border-radius: 12px;
+  background: var(--t-fill);
+}
+.toss .ts-sec.info .si-earn .seg button {
+  flex: 1;
+  border-radius: 9px;
+}
+.toss .ts-sec.info .si-earn .seg button.on {
+  background: var(--t-seg-on);
 }
 .toss .ts-sec.info .si-bar {
   background: linear-gradient(90deg, rgba(49, 130, 246, 0.35), rgba(240, 68, 82, 0.35));
