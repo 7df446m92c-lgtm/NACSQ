@@ -42,6 +42,13 @@ const untilText = (ms: number) => (ms > 86400_000 ? `${Math.floor(ms / 86400_000
 const PROGRAM = { new: '첫 프로그램 승인', stop: '중단', off: '중단', resume: '재개', on: '' } as const;
 /** 2027-01-28 → RE27.1.28 */
 const reDay = (key: string) => `RE${key.split('-').map((x, i) => Number(x) - (i ? 0 : 2000)).join('.')}`;
+/** 앞 분기와 견준 증감. 적자가 끼면 비율이 뜻을 잃으므로 말로 쓴다 */
+const growth = (cur: number, prev?: number) =>
+  !prev
+    ? undefined
+    : prev > 0 && cur >= 0
+      ? { dir: cur - prev, text: pp((cur / prev - 1) * 100, 1) }
+      : { dir: cur - prev, text: cur >= 0 ? '흑자 전환' : prev > 0 ? '적자 전환' : cur > prev ? '적자 축소' : '적자 확대' };
 const pct = (v: number, d = 1) => (Number.isFinite(v) ? `${(v * 100).toFixed(d)}%` : '—');
 const x = (v: number) => (Number.isFinite(v) && v > 0 ? `${v.toFixed(1)}배` : '—');
 
@@ -206,7 +213,7 @@ export function StockInfo({ eng, q, news, open }: { eng: EngineView; q: Quote; n
             <div className="si-bars">
               {qs.map((v, k) => {
                 const prev = qs[k - 1]?.[earnKey];
-                const g = prev ? v[earnKey] / prev - 1 : undefined;
+                const g = growth(v[earnKey], prev);
                 return (
                   <div key={v.label} className="si-col">
                     <span className="mono small">{big(v[earnKey])}</span>
@@ -214,12 +221,13 @@ export function StockInfo({ eng, q, news, open }: { eng: EngineView; q: Quote; n
                       <i style={{ height: `${(Math.abs(v[earnKey]) / qmax) * 100}%` }} className={k === qs.length - 1 ? 'last' : ''} />
                     </div>
                     <span className="dim small">{v.label}</span>
-                    {g !== undefined && <em className={`mono small ${tone(g)}`}>{pp(g * 100, 1)}</em>}
+                    {/* 견줄 앞 분기가 없어도 줄은 남겨야 막대 바닥이 나란하다 */}
+                    <em className={`mono small ${g ? tone(g.dir) : 'dim'}`}>{g ? g.text : '-'}</em>
                   </div>
                 );
               })}
             </div>
-            <dl className="si-grid">
+            <dl className="si-grid one">
               <Row k="최근 4분기 매출" v={big(ttm('revenue'))} />
               <Row k="최근 4분기 영업이익" v={big(ttm('op'))} />
               <Row k="최근 4분기 순이익" v={big(ttm('net'))} />

@@ -2501,9 +2501,10 @@ body {
 }
 .si-bars {
   display: grid;
-  grid-template-columns: repeat(6, minmax(0, 1fr));
+  /* 분기 수가 몇이든 너비를 꽉 채운다 */
+  grid-auto-flow: column;
+  grid-auto-columns: minmax(0, 1fr);
   gap: 8px;
-  align-items: end;
 }
 .si-col {
   display: flex;
@@ -2517,6 +2518,7 @@ body {
 }
 .si-colbar {
   width: 60%;
+  max-width: 64px;
   height: 120px;
   display: flex;
   align-items: flex-end;
