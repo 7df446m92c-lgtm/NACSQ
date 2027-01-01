@@ -4,7 +4,7 @@
 import { listingTable } from '../listings';
 
 /**
- * product  완제품을 만들어 판다 (리콜·신제품 출시가 말이 된다)
+ * product  완제품을 만들어 판다 (리콜·신제품 출시가 말이 된다. 기계가 아니면 recallWords.ts에 리콜 문장도 쓴다)
  * plant    공장·생산 라인이 있다 (가동률·라인 중단·파업)
  * service  계약·구독으로 서비스를 판다 (서비스 장애·재입찰)
  * security 경비·방호·보안 (침입·경비 공백·감사 지적)

@@ -4,6 +4,7 @@
 import { BASE_N, COMPANIES, N, TICKER_INDEX, idx } from './data/companies';
 import { SPOKES, fits } from './data/companyTraits';
 import { COMPANY_SPECIFIC, GENERIC_COMPANY, MACRO_NEWS, SECTOR_NEWS, type CompanyTemplate } from './data/newsTemplates';
+import { wordFor } from './data/recallWords';
 import type { Tag } from './data/world';
 import { BAR_MS, DAY, HOUR, MIN, etToUtc, etWall, ymdKey, type Session, type YMD } from './calendar';
 import { kernelFor, propagate, type Spread } from './propagate';
@@ -309,8 +310,8 @@ function companyNews(ctx: NewsContext, rng: Rng, time: number) {
   // 고담 이벤트가 밝히는 지분은 기관 공시에 나오는 규모와 맞춘다
   if (time >= FILING_FROM && tpl.h.startsWith('고담 이벤트')) vars.p = gothamStake(c.ticker)!;
   const slots = { ...companyVars(c.ticker), ...vars };
-  const headline = fillLine(tpl.h, slots, rng)!;
-  const body = fillLine(tpl.b, slots, rng)!;
+  const headline = fillLine(wordFor(c.ticker, tpl.h), slots, rng)!;
+  const body = fillLine(wordFor(c.ticker, tpl.b), slots, rng)!;
   const { certainty, source } = labelFor(headline, c.home, rolled, rng, body);
   const item = emit(ctx, {
     time,
