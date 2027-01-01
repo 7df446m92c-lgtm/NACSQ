@@ -5,6 +5,7 @@
 
 import { consensusFor, nextReportQuarter } from './earningsReport';
 import { ALL_COMPANIES, ALL_INDEX, COMPANIES, TICKER_INDEX, setListedCount } from './data/companies';
+import { RECALL_WORDS_FROM } from './data/recallWords';
 import { INDEX_NAME } from './data/world';
 import {
   BAR_MS,
@@ -95,6 +96,8 @@ export interface Meta {
   features?: boolean;
   /** 회사별 이슈 장부(ledger.ts)를 모으며 계산했는지 */
   ledger?: boolean;
+  /** 회사별 리콜 문장(data/recallWords.ts)으로 쓴 기사인지 */
+  words?: boolean;
 }
 
 export interface Bars5 {
@@ -458,7 +461,7 @@ export class Engine {
       if (meta) await kv.clear();
       const seed = shared ? WORLD.seed : (opts.seed ?? ((Math.random() * 2 ** 31) | 0));
       const close = shared ? worldStart() : lastRegularClose(opts.now);
-      meta = { version: STATE_VERSION, world: shared ? WORLD.version : undefined, seed, genesis: opts.now, startTime: close.time, lastHistDay: close.day, rest: true, records: true, filings: true, features: true, ledger: true };
+      meta = { version: STATE_VERSION, world: shared ? WORLD.version : undefined, seed, genesis: opts.now, startTime: close.time, lastHistDay: close.day, rest: true, records: true, filings: true, features: true, ledger: true, words: true };
       const ctx = buildCtx();
       const state = createInitialState(seed, close.time, ctx);
       e = new Engine(kv, meta, state, newAccount(opts.now), emptyBars5(), emptyDaily(), [], []);
@@ -499,8 +502,10 @@ export class Engine {
     const oldFeatures = !e.meta.features && barStart(e.state.bar) > REST_FROM;
     // 뉴스를 모으지 않고 계산해 둔 기기도 다시 계산한다. 첫 실적 발표 전까지는 기사와 시세가 같다
     const oldLedger = !e.meta.ledger;
-    if (!fresh && (oldRest || oldRecords || oldFilings || oldFeatures || oldLedger || ipoStale(e.state))) {
-      e = e.rebuild(Math.min(oldRest || oldRecords || oldFilings || oldFeatures || ipoStale(e.state) ? firstIpo : Infinity, oldLedger ? LEDGER_FROM : Infinity, oldRest || oldFeatures ? REST_FROM : Infinity, oldRecords ? RECORD_FROM : Infinity, oldFilings ? FILING_FROM : Infinity));
+    // '종자 부품 교체'처럼 제품과 맞지 않는 리콜 기사를 받아 둔 기기도 다시 계산한다. 문장만 바뀌고 시세는 같다
+    const oldWords = !e.meta.words && barStart(e.state.bar) > RECALL_WORDS_FROM;
+    if (!fresh && (oldRest || oldRecords || oldFilings || oldFeatures || oldLedger || oldWords || ipoStale(e.state))) {
+      e = e.rebuild(Math.min(oldRest || oldRecords || oldFilings || oldFeatures || ipoStale(e.state) ? firstIpo : Infinity, oldLedger ? LEDGER_FROM : Infinity, oldWords ? RECALL_WORDS_FROM : Infinity, oldRest || oldFeatures ? REST_FROM : Infinity, oldRecords ? RECORD_FROM : Infinity, oldFilings ? FILING_FROM : Infinity));
       rebuilt = true;
     }
     e.meta.rest = true;
@@ -508,6 +513,7 @@ export class Engine {
     e.meta.filings = true;
     e.meta.features = true;
     e.meta.ledger = true;
+    e.meta.words = true;
     e.advance(opts.now, opts.onProgress);
     if (rebuilt) e.briefDays(opts.now).forEach((d) => e.briefs[d] || e.makeBrief(d));
     if (rebuilt) e.away = null;

@@ -1,6 +1,7 @@
 // 기사 → 사안 분류. 기사가 무슨 일을 다루는지 정해야 그 일에 맞는 글과 댓글을 고를 수 있다.
 import { ALL_COMPANIES, ALL_INDEX, COMPANIES, TICKER_INDEX } from '../data/companies';
 import { SPOKES, traitsOf } from '../data/companyTraits';
+import { RECALL_WORDS } from '../data/recallWords';
 import { shortName } from '../data/nicknames';
 import { listingOf } from '../listings';
 import type { NewsItem } from '../types';
@@ -216,6 +217,7 @@ export function companySlots(ticker: string): Slots {
     ceo: ceoName(ticker),
     rival: tr.rival,
     item: tr.item,
+    part: ticker in RECALL_WORDS || tr.biz.includes('pharma') ? undefined : '부품',
     site: tr.site,
     client: tr.client,
     city: ticker === 'RDA' ? undefined : c.home.split(/[,·]/)[0].replace(/ (계보|이사회|본사)$/, ''),

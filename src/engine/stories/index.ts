@@ -7,6 +7,7 @@ import { COMPANIES, TICKER_INDEX } from '../data/companies';
 import { SPOKES, traitsOf } from '../data/companyTraits';
 import { LISTINGS } from '../listings';
 import { shortName } from '../data/nicknames';
+import { wordFor } from '../data/recallWords';
 import { ROLES, execOf, makeName } from '../data/people';
 import { emit, labelFor, type NewsContext } from '../news';
 import { josa } from '../president';
@@ -215,8 +216,8 @@ function tell(ctx: NewsContext, st: Story): void {
   const rng = Rng.of(state.seed, STREAM_STORY, strKey(st.id), st.n, 7);
   const c = st.ticker ? COMPANIES[TICKER_INDEX[st.ticker]] : undefined;
   const slots: Record<string, string> = { ...(c ? companyVars(c.ticker) : {}), ...st.v, d0: dateWord(st.t0, st.at), d: dateWord(st.last, st.at) };
-  const headline = fillLine(beat.h, slots, rng);
-  const body = fillLine(beat.b, slots, rng);
+  const headline = fillLine(wordFor(st.ticker, beat.h), slots, rng);
+  const body = fillLine(wordFor(st.ticker, beat.b), slots, rng);
   if (headline === null || body === null) return;
   // 이야기가 뒤로 갈수록 새로 놀랄 일이 줄어든다
   const move = branchMoves(list)[at] * st.size * Math.pow(0.8, st.n - 1) * rng.range(0.7, 1.3);
