@@ -144,12 +144,12 @@ export const HOLIDAY_REASON: Record<string, string> = {
   신년: '새해 첫날이라 쉬어요',
   '시민권의 날': '구 미국이 무너진 뒤 모든 도시 주민이 똑같은 연합 시민권을 받은 것을 기념해요',
   '헌장의 날': 'RE0 캐피털 노트 시티에서 도시들이 헌장에 서명해 NUCA가 태어난 것을 기념해요',
-  성금요일: '부활절 직전 금요일이라 쉬어요',
+  '만조의 날': '봄 첫 보름 무렵엔 카이랄 농도가 가장 높아져, 보이드아웃을 막으려고 도시들이 하루 이동과 거래를 멈춰요',
   '추모의 날': '보이드아웃과 옴닉 사태로 희생된 사람들을 추모해요',
-  '해방의 날': '1차 옴닉 사태가 끝나고 도시들이 옴닉에게서 풀려난 것을 기념해요',
+  '도시 해방의 날': '1차 옴닉 사태가 끝나고 도시들이 옴닉에게서 풀려난 것을 기념해요',
   '연합의 날': 'RE7 카이랄 네트워크가 완공돼 모든 도시가 하나로 이어진 날을 기념해요',
   '재건의 날': '무너진 도시를 다시 세운 재건 노동자와 배달부들에게 감사하는 날이에요',
-  감사절: '한 해를 감사하는 명절이라 쉬어요',
+  추수감사절: '한 해를 감사하는 명절이라 쉬어요',
   성탄절: '성탄절이라 쉬어요',
   '대정전 임시 휴장': '블랙아웃 22로 전력망이 끊겨 거래소가 문을 닫았어요',
 };
@@ -173,12 +173,12 @@ export function holidaysOf(y: number): Map<string, string> {
   add(observed({ y, m: 1, d: 1 }, false), '신년');
   add({ y, m: 1, d: nthWeekday(y, 1, 1, 3) }, '시민권의 날');
   add({ y, m: 2, d: nthWeekday(y, 2, 1, 3) }, '헌장의 날');
-  add(addDays(easterSunday(y), -2), '성금요일');
+  add(addDays(easterSunday(y), -2), '만조의 날');
   add({ y, m: 5, d: lastWeekday(y, 5, 1) }, '추모의 날');
-  add(observed({ y, m: 6, d: 19 }), '해방의 날');
+  add(observed({ y, m: 6, d: 19 }), '도시 해방의 날');
   add(observed({ y, m: 7, d: 4 }), '연합의 날');
   add({ y, m: 9, d: nthWeekday(y, 9, 1, 1) }, '재건의 날');
-  add({ y, m: 11, d: nthWeekday(y, 11, 4, 4) }, '감사절');
+  add({ y, m: 11, d: nthWeekday(y, 11, 4, 4) }, '추수감사절');
   add(observed({ y, m: 12, d: 25 }), '성탄절');
   holidayCache.set(y, map);
   return map;
@@ -202,12 +202,12 @@ export function isTradingDay(ymd: YMD): boolean {
 }
 
 /**
- * 조기 폐장 사유. 감사절 다음 날, 성탄절 전날(12/24), 연합의 날 전날(7/3). 그날이 휴장·주말이면 없다.
+ * 조기 폐장 사유. 추수감사절 다음 날, 성탄절 전날(12/24), 연합의 날 전날(7/3). 그날이 휴장·주말이면 없다.
  * 정규장이 3시간 일찍 끝난다 (NYSE와 같은 규칙).
  */
 export function earlyCloseName(ymd: YMD): string | null {
   if (!isTradingDay(ymd)) return null;
-  if (ymd.m === 11 && ymd.d === nthWeekday(ymd.y, 11, 4, 4) + 1) return '감사절 다음 날';
+  if (ymd.m === 11 && ymd.d === nthWeekday(ymd.y, 11, 4, 4) + 1) return '추수감사절 다음 날';
   if (ymd.m === 12 && ymd.d === 24) return '성탄절 전날';
   if (ymd.m === 7 && ymd.d === 3) return '연합의 날 전날';
   return null;
@@ -218,7 +218,7 @@ export function isEarlyClose(ymd: YMD): boolean {
 }
 
 const EARLY_REASON: Record<string, string> = {
-  '감사절 다음 날': '감사절 연휴라 3시간 일찍 문을 닫아요',
+  '추수감사절 다음 날': '추수감사절 연휴라 3시간 일찍 문을 닫아요',
   '성탄절 전날': '성탄절을 앞두고 3시간 일찍 문을 닫아요',
   '연합의 날 전날': '연합의 날을 앞두고 3시간 일찍 문을 닫아요',
 };
@@ -235,7 +235,7 @@ export interface MarketNotice {
 }
 
 /** 날짜가 고정된 휴장일 [월, 일]. 이 날짜가 아니면 대체 휴장이다 */
-const FIXED_DATE: Record<string, [number, number]> = { 신년: [1, 1], '해방의 날': [6, 19], '연합의 날': [7, 4], 성탄절: [12, 25] };
+const FIXED_DATE: Record<string, [number, number]> = { 신년: [1, 1], '도시 해방의 날': [6, 19], '연합의 날': [7, 4], 성탄절: [12, 25] };
 
 export function marketNotice(ymd: YMD): MarketNotice | null {
   const w = dow(ymd);

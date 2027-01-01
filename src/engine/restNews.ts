@@ -29,6 +29,8 @@ function tell(ctx: NewsContext, time: number, kind: string, spec: { category: Ne
 
 /** 휴장일은 평일이라 '주말'이 들어간 기사를 쓰지 않는다 */
 const dayFits = (f: { h: string; b: string }, holiday: string | null) => !holiday || !/주말|토요일|일요일/.test(f.h + f.b);
+/** 만조의 날은 도시들이 이동을 멈추는 날이라 귀성·이동 행렬 기사를 쓰지 않는다 */
+export const holidayFits = (f: { id: string }, holiday: string | null) => !(holiday === '만조의 날' && f.id === 'f-htravel');
 /** 본거지가 도시 이름이 아니거나 회사 이름과 겹치면 '{city}' 기사를 쓰지 않는다 */
 const NOT_CITY = /계열|계보|이사회|본부|조선구|궤도|단지|시설|기지|\(/;
 
@@ -48,7 +50,7 @@ function companyFeature(ctx: NewsContext, rng: Rng, time: number, holiday: strin
 }
 
 function cityFeature(ctx: NewsContext, rng: Rng, time: number, holiday: string | null, own: boolean): void {
-  const f = pickFresh(ctx.state, rng, own ? HOLIDAY_FEATURES : CITY_FEATURES.filter((x) => dayFits(x, holiday)), (x) => `rest|${x.h}`, time, 28 * DAY);
+  const f = pickFresh(ctx.state, rng, own ? HOLIDAY_FEATURES.filter((x) => holidayFits(x, holiday)) : CITY_FEATURES.filter((x) => dayFits(x, holiday)), (x) => `rest|${x.h}`, time, 28 * DAY);
   const slots = { hol: holiday ?? undefined };
   tell(ctx, time, f.id, { category: 'sector', source: f.source, headline: fillLine(f.h, slots, rng)!, body: story(f.b, slots, rng) });
 }
