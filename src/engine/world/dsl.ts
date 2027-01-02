@@ -4,6 +4,8 @@
 //   +5h 보 데일리 뷰글 | 제목 | 본문 | 효과   h = 시간, d = 일. 공(공식)·보(보도)·루(루머)
 //   = 확산 / 5d 3-60                       그 단계 3~60일째에 평균 5일마다 하나씩. 같은 기사는 한 번만 나온다
 //   보 데일리 뷰글 | 제목 | 본문 | 효과
+//   = 흐름 확산 0-120 | mkt+12 CYDY+40     그 단계 0~120일에 걸쳐 조금씩 오르내리는 몫 (합계 %). 기업 가치도 같이 움직여 되돌리지 않는다
+//   = 흐름 결말:burst 0-180 | mkt-20       그 결말이 난 뒤의 여파. 사건이 휴면에 들어가도 이어진다
 //   = 결말 truce 휴전                      결말 갈래 (이름이 매크로 탭에 나온다)
 //
 // 효과: KUAT+1.5 (종목 %), cl·vib·uno (원자재 %), y2·y10 (국채 금리 bp), mkt-2 (시장 전체 %, 베타만큼),
@@ -43,7 +45,21 @@ export interface Periodic {
   items: WorldArticle[];
 }
 
+/** 여러 달에 걸친 오르내림. 상승장처럼 하루 기사 하나로 끝나지 않는 사건에 쓴다 */
+export interface Drift {
+  stage: ArcStage;
+  /** 결말 갈래 키 (stage가 결말일 때) */
+  branch?: string;
+  from: number;
+  to: number;
+  /** 시장 전체 합계 (로그, 베타만큼) */
+  mkt: number;
+  /** 종목별 합계 (로그). 시장 전체 몫에 더한다 */
+  direct: Record<string, number>;
+}
+
 export interface Script {
+  drifts: Drift[];
   bundles: Partial<Record<ArcStage, WorldArticle[]>>;
   periodic: Periodic[];
   endings: Record<string, { name: string; articles: WorldArticle[] }>;
@@ -73,7 +89,7 @@ function effects(a: WorldArticle, src: string, row: string): void {
 }
 
 export function parseScript(src: string): Script {
-  const out: Script = { bundles: {}, periodic: [], endings: {} };
+  const out: Script = { drifts: [], bundles: {}, periodic: [], endings: {} };
   let list: WorldArticle[] | undefined;
   let timed = true;
   for (const raw of src.split('\n')) {
@@ -81,6 +97,21 @@ export function parseScript(src: string): Script {
     if (!row) continue;
     if (row[0] === '=') {
       const head = row.slice(1).trim();
+      const flow = head.match(/^흐름 ([^\s:]+)(?::(\w+))? (\d+)-(\d+) \| (.+)$/);
+      if (flow) {
+        const [, st, branch, from, to, fx] = flow;
+        if (!STAGE.includes(st as ArcStage) || (st === '결말') !== !!branch || Number(to) <= Number(from)) throw new Error(`흐름 형식 오류: ${row}`);
+        const d: Drift = { stage: st as ArcStage, branch, from: Number(from) * DAY, to: Number(to) * DAY, mkt: 0, direct: {} };
+        for (const tok of fx.trim().split(/\s+/)) {
+          const m = tok.match(/^([A-Z]+|mkt)([+-]\d+(?:\.\d+)?)$/);
+          if (!m) throw new Error(`흐름 효과 오류: ${tok} (${row})`);
+          const v = Math.log(1 + Number(m[2]) / 100);
+          if (m[1] === 'mkt') d.mkt = v;
+          else d.direct[m[1]] = v;
+        }
+        out.drifts.push(d);
+        continue;
+      }
       const per = head.match(/^(\S+) \/ (\d+)d(?: (\d+)-(\d+))?$/);
       const end = head.match(/^결말 (\w+) (.+)$/);
       const stage = (per?.[1] ?? (end ? '결말' : head)) as ArcStage;

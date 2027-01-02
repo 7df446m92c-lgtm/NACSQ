@@ -22,8 +22,10 @@ export interface WorldArc {
   name: string;
   /** 원작 */
   origin: string;
-  kind: '전쟁' | '재난' | '기업' | '기계' | '자원' | '정치';
+  kind: '호황' | '전쟁' | '재난' | '기업' | '기계' | '자원' | '정치';
   summary: string;
+  /** 화면에 쓸 단계 이름. 상승장처럼 '발화·정점' 말고 다른 말이 어울릴 때 */
+  stageName?: Partial<Record<ArcStage, string>>;
   stageText: Partial<Record<ArcStage, string>>;
   acts?: ArcAct[];
   impacts: ArcImpact[];

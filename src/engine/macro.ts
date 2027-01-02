@@ -21,6 +21,8 @@ export interface ArcView {
   origin: string;
   kind: ArcInfo['kind'];
   stage: ArcStage;
+  /** 화면에 쓸 단계 이름 (없으면 단계 그대로) */
+  stageName: Partial<Record<ArcStage, string>>;
   /** 앞으로 단계가 바뀌는 시각 (시장 참여자는 모른다) */
   schedule: ArcScheduleItem[];
   /** 지금 단계에 들어온 시각 */
@@ -104,7 +106,7 @@ export function buildMacro(state: MarketState, news: NewsItem[], now: number): M
               if (from === undefined) return [];
               const own = (a.acts ?? []).filter((x) => x.stage === st).map(({ name, tone, day, text }) => ({ name, tone, at: from + day * DAY, text }));
               // 국면을 따로 적지 않은 단계는 단계 이름으로 한 줄
-              return own[0]?.at === from ? own : [{ name: st, tone: (st === '결말' ? 'flat' : 'bad') as ArcAct['tone'], at: from, text: undefined }, ...own];
+              return own[0]?.at === from ? own : [{ name: a.stageName?.[st] ?? st, tone: (st === '결말' ? 'flat' : a.kind === '호황' ? 'good' : 'bad') as ArcAct['tone'], at: from, text: undefined }, ...own];
             })
             .filter((x) => x.at <= now);
     const act = acts[acts.length - 1];
@@ -114,6 +116,7 @@ export function buildMacro(state: MarketState, news: NewsItem[], now: number): M
       origin: a.origin,
       kind: a.kind,
       stage,
+      stageName: a.stageName ?? {},
       schedule: arcSchedule(arc, pandora ? pandoraDuration(state.seed) : sideDuration(state.seed, a.key)),
       since: arc.stageStart,
       summary: a.summary,

@@ -29,9 +29,10 @@ const dLeft = (t: number, now: number) => (dayNo(t) <= dayNo(now) ? '오늘' : `
 /** 서기 → RE 연도 */
 const reYear = (s: string) => `RE${Number(s.slice(0, 4)) - 2000}`;
 
-const LIVE = ['발화', '확산', '정점', '결말'];
+const LIVE: ArcView['stage'][] = ['발화', '확산', '정점', '결말'];
 const isLive = (a: ArcView) => LIVE.includes(a.stage);
 const igniteAt = (a: ArcView) => a.schedule.find((x) => x.stage === '발화')?.at ?? Infinity;
+const nameOf = (a: ArcView, s: ArcView['stage']) => a.stageName[s] ?? s;
 const MOVE = { ix: '종합지수', cl: '원유', vib: '비브라늄', uno: '언옵테늄' } as const;
 
 function useMacro(eng: EngineView): MacroView | null {
@@ -205,16 +206,16 @@ function LiveCard({ a, now }: { a: ArcView; now: number }) {
           <b>{a.name}</b>
           <i>
             {a.acts[0] ? `${dayNo(now) - dayNo(a.acts[0].at) + 1}일째` : a.stage === '전조' ? '조짐이 보여요' : ''}
-            {act && act.name !== a.stage && ` · ${act.name}`}
+            {act && act.name !== nameOf(a, a.stage) && ` · ${act.name}`}
           </i>
         </span>
-        <Chip stage={a.stage} />
+        <Chip a={a} />
       </div>
       <p>{a.now}</p>
-      {isLive(a) && <Bar stage={a.stage} />}
+      {isLive(a) && <Bar a={a} />}
       {next && (
         <div className="mc-nextline">
-          <span>다음 단계 {next.stage}</span>
+          <span>다음 단계 {nameOf(a, next.stage)}</span>
           <b>
             {ymd(next.at, now)} ({dLeft(next.at, now)})
           </b>
@@ -231,17 +232,17 @@ function LiveCard({ a, now }: { a: ArcView; now: number }) {
   );
 }
 
-const Chip = ({ stage }: { stage: string }) => <span className={`mc-chip${stage === '발화' || stage === '확산' || stage === '정점' ? ' hot' : ''}`}>{stage}</span>;
+const Chip = ({ a }: { a: ArcView }) => <span className={`mc-chip${a.stage === '발화' || a.stage === '확산' || a.stage === '정점' ? ' hot' : ''}`}>{nameOf(a, a.stage)}</span>;
 
 /** 발화 → 확산 → 정점 → 결말 가운데 어디까지 왔는지 */
-function Bar({ stage }: { stage: string }) {
-  const at = LIVE.indexOf(stage);
+function Bar({ a }: { a: ArcView }) {
+  const at = LIVE.indexOf(a.stage);
   return (
-    <ol className="mc-bar" aria-label={`지금 ${stage} 단계`}>
+    <ol className="mc-bar" aria-label={`지금 ${nameOf(a, a.stage)} 단계`}>
       {LIVE.map((s, k) => (
         <li key={s} className={k < at ? 'done' : k === at ? 'on' : ''}>
           <i />
-          {s}
+          {nameOf(a, s)}
         </li>
       ))}
     </ol>
@@ -276,10 +277,10 @@ function Detail({ a, eng, open }: { a: ArcView; eng: EngineView; open: (t: strin
         <div>
           <h1>{a.name}</h1>
           <p>
-            {isLive(a) && a.acts[0] ? `${ymd(a.acts[0].at, now)}에 시작, ${dayNo(now) - dayNo(a.acts[0].at) + 1}일째` : `${ymd(igniteAt(a), now)}에 터져요 (${dLeft(igniteAt(a), now)})`}
+            {isLive(a) && a.acts[0] ? `${ymd(a.acts[0].at, now)}에 시작, ${dayNo(now) - dayNo(a.acts[0].at) + 1}일째` : `${ymd(igniteAt(a), now)}${a.kind === '호황' ? '에 시작해요' : '에 터져요'} (${dLeft(igniteAt(a), now)})`}
           </p>
         </div>
-        <Chip stage={a.stage} />
+        <Chip a={a} />
       </div>
       <p className="in-about">{a.summary}</p>
 
@@ -291,7 +292,7 @@ function Detail({ a, eng, open }: { a: ArcView; eng: EngineView; open: (t: strin
           </div>
           {a.moves.length > 0 && (
             <>
-              <h3 className="in-sub">터진 뒤 변화</h3>
+              <h3 className="in-sub">{a.kind === '호황' ? '시작된 뒤 변화' : '터진 뒤 변화'}</h3>
               <Moves a={a} />
             </>
           )}
@@ -345,13 +346,13 @@ function Detail({ a, eng, open }: { a: ArcView; eng: EngineView; open: (t: strin
               {!a.acts.length && (
                 <li className="t-flat on">
                   <span>{ymd(Math.min(a.since, now), now)}</span>
-                  <b>{a.stage}</b>
+                  <b>{nameOf(a, a.stage)}</b>
                 </li>
               )}
               {a.schedule.map((x) => (
                 <li key={x.stage + x.at} className="next">
                   <span>{ymd(x.at, now)}</span>
-                  <b>{x.stage}</b>
+                  <b>{nameOf(a, x.stage)}</b>
                   <em>{dLeft(x.at, now)}</em>
                 </li>
               ))}

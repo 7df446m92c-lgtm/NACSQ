@@ -5,11 +5,11 @@
 // ARC_FROM 전에는 예전 사건(클론 전쟁·와칸다)의 전조 기사만 그때 그대로 낸다.
 
 import { BAR_MS, DAY, HOUR, etToUtc } from './calendar';
-import { TICKER_INDEX } from './data/companies';
+import { COMPANIES, TICKER_INDEX } from './data/companies';
 import { Rng, STREAM, strKey } from './rng';
 import { emit, type NewsContext } from './news';
 import { ARC_FROM, ARC_OF, SCRIPTS, WORLD_ARCS } from './world';
-import type { WorldArticle } from './world/dsl';
+import type { Drift, WorldArticle } from './world/dsl';
 import type { ArcStage, MarketState } from './types';
 
 const MONTH = 30.44 * DAY;
@@ -154,6 +154,24 @@ function stepOldOmens(ctx: NewsContext): void {
   }
 }
 
+/** 그 단계(또는 결말)에 들어간 지 age가 지난 바에서 하루치 흐름을 낼 때가 됐으면 그 흐름과 하루 몫(0~1)을 돌려준다 */
+export function driftShare(d: Drift, age: number): number {
+  if (age < d.from || age >= d.to) return 0;
+  const k = Math.floor((age - d.from) / BAR_MS);
+  if (k % (DAY / BAR_MS) !== 0) return 0;
+  return Math.min(DAY, d.to - age) / (d.to - d.from);
+}
+
+/** 하루치 흐름을 값과 기업 가치에 같이 더한다. 하루에 걸쳐 스며들어 기사 충격처럼 튀지 않는다 */
+function applyDrift(state: MarketState, d: Drift, share: number, t0: number): void {
+  COMPANIES.forEach((c, i) => {
+    const A = (d.mkt * c.beta + (d.direct[c.ticker] ?? 0)) * share;
+    if (!A || !state.stocks[i]) return;
+    state.stocks[i].lnV += A;
+    state.impulses.push({ target: i, A, J: 0, tau: DAY, R: 0, tauR: DAY, t0 });
+  });
+}
+
 /** 한 바 진행: 단계 전이, 묶음 기사, 수시 기사 */
 export function stepSideArcs(ctx: NewsContext): void {
   const { state, t0 } = ctx;
@@ -210,6 +228,12 @@ export function stepSideArcs(ctx: NewsContext): void {
     }
 
     const age = t0 - arc.stageStart;
+    const last = arc.history[arc.history.length - 1];
+    for (const d of script.drifts) {
+      if (d.stage === '결말' ? last?.branch !== d.branch : d.stage !== arc.stage) continue;
+      const share = driftShare(d, d.stage === '결말' ? t0 - last!.time : age);
+      if (share > 0) applyDrift(state, d, share, t0);
+    }
     let first = 0;
     for (const per of script.periodic) {
       const from = first;

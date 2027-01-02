@@ -2,11 +2,12 @@ import { describe, expect, it } from 'vitest';
 import { buildCtx, createInitialState } from '../src/engine/model';
 import { simulateBar } from '../src/engine/sim';
 import { barOf, DAY } from '../src/engine/calendar';
-import { arcSchedule, sideArcsOf, sideDuration } from '../src/engine/sideArcs';
+import { arcSchedule, driftShare, sideArcsOf, sideDuration } from '../src/engine/sideArcs';
 import { buildMacro } from '../src/engine/macro';
 import { ALL_INDEX } from '../src/engine/data/companies';
 import { KINDS } from '../src/engine/talk';
 import { ARC_FROM, SCRIPTS, WORLD_ARCS } from '../src/engine/world';
+import { parseScript } from '../src/engine/world/dsl';
 import type { NewsItem } from '../src/engine/types';
 
 const MARKET_TALK = /(?<![발수])주가|증시|수혜|강세|약세|호재|악재|매수세|매도세|투자 심리|투자자들|목표가|반등|급등세|급락세|주식이/;
@@ -35,6 +36,27 @@ describe('세계 사건 대본', () => {
       expect(new Set(all.map((x) => x.h)).size).toBe(all.length);
     });
   }
+});
+
+describe('여러 달에 걸친 흐름', () => {
+  it('정한 날 동안 하루에 한 번씩 나눠 내고 합은 정확히 전체가 된다', () => {
+    const s = parseScript('= 흐름 확산 10-130 | mkt+12 CYDY+40\n= 흐름 결말:burst 0-180 | mkt-20');
+    expect(s.drifts.map((d) => [d.stage, d.branch])).toEqual([['확산', undefined], ['결말', 'burst']]);
+    for (const offset of [0, 123_456]) {
+      const shares: number[] = [];
+      for (let age = offset; age < 200 * DAY; age += 300_000) {
+        const x = driftShare(s.drifts[0], age);
+        if (x) shares.push(x);
+      }
+      expect(shares.length).toBe(120);
+      expect(shares.reduce((a, b) => a + b, 0)).toBeCloseTo(1, 2);
+    }
+    expect(Math.exp(s.drifts[0].mkt)).toBeCloseTo(1.12);
+  });
+  it('형식이 틀리면 알려 준다', () => {
+    expect(() => parseScript('= 흐름 결말 0-10 | mkt+1')).toThrow();
+    expect(() => parseScript('= 흐름 확산 0-10 | cl+1')).toThrow();
+  });
 });
 
 describe('공용 세계의 사건 진행', () => {

@@ -15,3 +15,4 @@ export const SCRIPTS: Readonly<Record<string, Script>> = Object.fromEntries(WORL
 export const ARC_FROM = etToUtc({ y: 2027, m: 1, d: 3 }, 10 * 60);
 
 export type { ArcAct, ArcImpact, WorldArc } from './types';
+export type { Drift } from './dsl';
