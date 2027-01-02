@@ -1,6 +1,6 @@
 // 매크로 탭 (#/macro): 지금 NUCA 시장에 걸려 있는 큰 흐름. 사건 하나를 누르면 상세(#/macro/사건)로 들어간다.
-// 위: 원유·금리·금속 요약 → 진행 중인 세계 사건 → 앞으로 터질 사건과 날짜 → 쉬는 사건. 옆: 대통령, 일정, 원자재, 지나간 큰 사건.
-// 금리·원자재 차트는 지수·선물 화면(#/ix)에서 본다.
+// 진행 중인 세계 사건 → 앞으로 터질 사건과 날짜 → 쉬는 사건. 옆: 대통령, 일정, 원자재, 지나간 큰 사건.
+// 금리·지지율 칸과 위쪽 요약 칸은 사용자가 뺀 것이라 두지 않는다. 금리·원자재 차트는 지수·선물 화면(#/ix)에서 본다.
 import { useEffect, useState } from 'react';
 import type { ArcView, MacroView } from '../../engine/macro';
 import type { CalEvent } from '../../engine/events';
@@ -72,14 +72,6 @@ function Main({ v, now }: { v: MacroView; now: number }) {
   const c = v.commodity;
   return (
     <>
-      <div className="mc-sum">
-        <Tile name="원유" value={price(c.oil)} note={`평소보다 ${pp(c.oilDev, 0)}`} t={c.oilDev} />
-        <Tile name="비브라늄" value={Math.round(c.vib).toLocaleString('en-US')} note="NUD" />
-        <Tile name="언옵테늄" value={Math.round(c.uno).toLocaleString('en-US')} note="NUD" />
-        <Tile name="국채 10년물" value={`${v.y10.toFixed(2)}%`} note={`기준금리 ${v.rate.toFixed(2)}%`} />
-        <Tile name="원자재 불안" value={c.label} note={v.nextRate ? `금리 결정 ${dLeft(v.nextRate.time, now)}` : ''} hot={c.label === '높음' || c.label === '쇼크'} />
-      </div>
-
       <div className="in-grid">
         <section>
           <h3>지금 벌어지는 사건</h3>
@@ -156,9 +148,6 @@ function Main({ v, now }: { v: MacroView; now: number }) {
         <aside>
           <div>
             <h3>{v.president.name} 대통령</h3>
-            <p className="in-note">
-              지지율 {v.president.approval.toFixed(0)}%. {v.president.mood.replace(/^[^.]*\. /, '')}
-            </p>
             {v.president.pending.map((t, k) => (
               <div key={k} className="mc-pend">
                 <b>{t.label}</b>
@@ -176,22 +165,32 @@ function Main({ v, now }: { v: MacroView; now: number }) {
             <NewsList items={v.macroNews.slice(0, 5)} now={now} />
           </div>
           <div>
-            <h3>원자재 소식</h3>
+            <h3>원자재</h3>
+            <dl className="in-facts">
+              <div>
+                <dt>시장 불안</dt>
+                <dd className={c.label === '높음' || c.label === '쇼크' ? 'hot' : ''}>{c.label}</dd>
+              </div>
+              <div>
+                <dt>원유</dt>
+                <dd>
+                  {price(c.oil)} (평소보다 {pp(c.oilDev, 0)})
+                </dd>
+              </div>
+              <div>
+                <dt>비브라늄</dt>
+                <dd>{Math.round(c.vib).toLocaleString('en-US')}</dd>
+              </div>
+              <div>
+                <dt>언옵테늄</dt>
+                <dd>{Math.round(c.uno).toLocaleString('en-US')}</dd>
+              </div>
+            </dl>
             <NewsList items={c.news.slice(0, 5)} now={now} />
           </div>
         </aside>
       </div>
     </>
-  );
-}
-
-function Tile({ name, value, note, t, hot }: { name: string; value: string; note: string; t?: number; hot?: boolean }) {
-  return (
-    <div>
-      <span>{name}</span>
-      <b className={hot ? 'hot' : ''}>{value}</b>
-      <i className={t === undefined ? '' : tone(Math.round(t))}>{note}</i>
-    </div>
   );
 }
 

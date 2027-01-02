@@ -60,8 +60,6 @@ export interface MacroView {
   arcs: ArcView[];
   /** 쉬게 했거나 아직 조짐이 없는 사건 */
   dormant: { name: string; origin: string; hint: string; tickers: string[]; paused?: boolean }[];
-  /** 국채 10년물 금리 (%) */
-  y10: number;
   history: { title: string; grade: string; start: string; summary: string }[];
   /** 원자재와 증시 변동성 */
   commodity: {
@@ -155,7 +153,6 @@ export function buildMacro(state: MarketState, news: NewsItem[], now: number): M
     summits: ev.filter((e) => e.kind === 'summit' && e.phase === 'open'),
     arcs,
     dormant: [...ALL_ARCS.filter((a) => a.paused).map((a) => ({ name: a.name, origin: a.origin, hint: a.paused!, tickers: a.impacts.map((x) => x.t), paused: true })), ...DORMANT_ARCS],
-    y10: state.futures?.last.US10Y ?? 0,
     commodity: (() => {
       const stress = cmStressLevel(state);
       const cl = state.futures?.cm.CL;

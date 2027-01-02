@@ -11,34 +11,11 @@
 .macro :is(h4, dt) {
   margin: 0;
 }
+.macro .page-top {
+  margin-bottom: 20px;
+}
 .mc-icon {
   flex: none;
-}
-
-/* 요약 칸 */
-.mc-sum {
-  display: grid;
-  grid-template-columns: repeat(5, minmax(0, 1fr));
-  gap: 12px;
-  margin-bottom: 40px;
-}
-.mc-sum > div {
-  display: grid;
-  gap: 2px;
-  padding: 16px 18px;
-  border-radius: 16px;
-  background: var(--tz-fill-2);
-}
-.mc-sum span,
-.mc-sum i {
-  font-size: 14px;
-  color: var(--tz-sub);
-}
-.mc-sum b {
-  font-size: 22px;
-  font-weight: 700;
-  line-height: 1.35;
-  font-variant-numeric: tabular-nums;
 }
 
 /* 진행 중인 사건 */
@@ -449,20 +426,6 @@
   }
 }
 @media (max-width: 640px) {
-  .mc-sum {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-    gap: 8px;
-    margin-bottom: 32px;
-  }
-  .mc-sum > div {
-    padding: 14px 16px;
-  }
-  .mc-sum > div:first-child {
-    grid-column: 1 / -1;
-  }
-  .mc-sum b {
-    font-size: 20px;
-  }
   .mc-card {
     padding: 20px 18px;
   }
