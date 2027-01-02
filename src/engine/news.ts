@@ -62,7 +62,7 @@ export interface EmitSpec {
   arc?: string;
   /** 시장 전체 충격 (로그). 종목마다 베타만큼 받는다. 직접 충격이 있는 종목은 빼고, 관련 종목으로 표시하지 않는다 */
   market?: number;
-  /** 회사별 충격과 번진 충격의 70%를 한두 달에 걸쳐 되돌린다 (세계 사건: 소식마다 쌓여 한쪽으로 밀리지 않게) */
+  /** 회사별 충격과 번진 충격을 한두 달에 걸쳐 되돌린다 (세계 사건: 소식마다 쌓여 한쪽으로 밀리지 않게) */
   fade?: boolean;
   /** 커널 덮어쓰기 */
   kernel?: Partial<{ J: number; tau: number; R: number; tauR: number }>;
@@ -112,7 +112,7 @@ export function emit(ctx: NewsContext, spec: EmitSpec): NewsItem {
   const impact: Record<string, number> = {};
   const sum: Record<string, number> = {};
   for (const s of spreads) {
-    const k = { ...kernelFor(s.channel, spec.certainty), ...(spec.fade ? { R: 0.7, tauR: 30 * DAY } : {}), ...(s.channel === 'D' ? spec.kernel : s.channel === 'R' && reading ? RIVAL_KERNEL : {}) };
+    const k = { ...kernelFor(s.channel, spec.certainty), ...(spec.fade ? { R: 1, tauR: 30 * DAY } : {}), ...(s.channel === 'D' ? spec.kernel : s.channel === 'R' && reading ? RIVAL_KERNEL : {}) };
     state.impulses.push({ target: s.stock, A: s.A, J: k.J, tau: k.tau, R: k.R, tauR: k.tauR, t0: spec.time });
     const t = COMPANIES[s.stock].ticker;
     sum[t] = (sum[t] ?? 0) + s.A;
@@ -124,8 +124,8 @@ export function emit(ctx: NewsContext, spec: EmitSpec): NewsItem {
     if (Math.abs(A) >= 0.004) impact[t] = Math.round(A * 1000) / 10;
   }
   if (spec.market) {
-    // 시장 전체가 받은 충격은 두어 달에 걸쳐 거의 다 되돌린다 (전쟁 중에도 지수가 신고가를 내는 까닭). 회사별 충격과 사업 변화는 남는다
-    const k = { ...kernelFor('D', spec.certainty), ...spec.kernel, R: 0.92, tauR: 30 * DAY };
+    // 시장 전체가 받은 충격은 두어 달에 걸쳐 되돌리고, 안도는 일부 남는다 (전쟁 중에도 지수가 신고가를 내는 까닭)
+    const k = { ...kernelFor('D', spec.certainty), ...spec.kernel, R: spec.market > 0 ? 0.65 : 1, tauR: 30 * DAY };
     COMPANIES.forEach((c, i) => {
       if (!direct.has(i)) state.impulses.push({ target: i, A: spec.market! * c.beta, ...k, t0: spec.time });
     });
