@@ -34,7 +34,7 @@ const isLive = (a: ArcView) => LIVE.includes(a.stage);
 const igniteAt = (a: ArcView) => a.schedule.find((x) => x.stage === '발화')?.at ?? Infinity;
 /** 이번 연대기에서 이미 끝난 사건 */
 const isOver = (a: ArcView) => a.stage === '휴면' && a.past.length > 0;
-const nameOf = (a: ArcView, s: ArcView['stage']) => a.stageName[s] ?? s;
+const nameOf = (a: ArcView, s: ArcView['stage']) => (s === '휴면' && !a.past.length ? '시작 전' : (a.stageName[s] ?? s));
 const MOVE = { ix: '종합지수', cl: '원유', vib: '비브라늄', uno: '언옵테늄' } as const;
 
 function useMacro(eng: EngineView): MacroView | null {
@@ -339,7 +339,7 @@ function Detail({ a, eng, open }: { a: ArcView; eng: EngineView; open: (t: strin
         <section>
           {a.why && (
             <div className="mc-nowbox">
-              <span>왜 일어났나요</span>
+              <span>{isLive(a) || isOver(a) ? '왜 일어났나요' : '왜 일어나나요'}</span>
               <p>{a.why.text}</p>
               <a href={`#/macro/${a.why.from.key}`}>앞선 사건: {a.why.from.name} ›</a>
             </div>

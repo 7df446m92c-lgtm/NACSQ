@@ -140,7 +140,7 @@ export function buildMacro(state: MarketState, news: NewsItem[], now: number): M
       schedule: a.hush && stage === '전조' ? [] : a.secret ? plan.slice(0, plan.findIndex((x) => x.stage === '발화') + 1) : plan,
       since: arc.stageStart,
       summary: a.summary,
-      now: (stage !== '결말' && act?.text) || (a.stageText[stage] ?? ''),
+      now: stage === '휴면' && !arc.history.length ? '아직 조짐이 없어요.' : (stage !== '결말' && act?.text) || (a.stageText[stage] ?? ''),
       acts,
       moves: mark
         ? [
