@@ -334,7 +334,7 @@ function companyNews(ctx: NewsContext, rng: Rng, time: number) {
   }
   if (time >= DARK_FROM && !(list.length && GENERIC_COMPANY.includes(list[0]))) {
     const fresh = usable((COMPANY_DARK[c.ticker] ?? []).filter((t) => t.sign === sign && (!rest || restful(t)))).filter((t) => time - (seen[`${c.ticker}|${t.h}`] ?? -Infinity) >= FRESH_COMPANY);
-    if (fresh.length && rng.chance(DARK_RATE)) {
+    if (fresh.length && rng.chance(DARK_RATE.company)) {
       list = fresh;
       dark = true;
     }
@@ -379,7 +379,7 @@ function companyNews(ctx: NewsContext, rng: Rng, time: number) {
 }
 
 function sectorNews(ctx: NewsContext, rng: Rng, time: number) {
-  const list = time >= DARK_FROM && rng.chance(DARK_RATE) ? SECTOR_DARK : SECTOR_NEWS;
+  const list = time >= DARK_FROM && rng.chance(DARK_RATE.sector) ? SECTOR_DARK : SECTOR_NEWS;
   const tpl = pickFresh(ctx.state, rng, list, (t) => t.h, time, FRESH_OTHER);
   const members = COMPANIES.filter((c) => c.sector === tpl.sector || c.sector2 === tpl.sector);
   const direct: Record<string, number> = {};

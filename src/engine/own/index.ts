@@ -24,6 +24,6 @@ export const COMPANY_OWN = parsed.list;
 export const OWN_SCRIPTS = parsed.scripts;
 
 /** 회사가 스스로 공시할 일이 아닌 사안 */
-export const NOT_FILED = new Set(['attack', 'protest', 'leak', 'scandal', 'mystery', 'escape', 'ai', 'strike', 'pressure', 'lawsuit', 'feud', 'brain', 'probe', 'churn', 'good', 'growth', 'grim', 'hush']);
+export const NOT_FILED = new Set(['attack', 'protest', 'leak', 'scandal', 'mystery', 'escape', 'ai', 'strike', 'pressure', 'lawsuit', 'feud', 'brain', 'probe', 'churn', 'good', 'growth', 'grim', 'hush', 'reckon']);
 /** 쉬는 날에도 일어나는 일. 계약·승인·출시는 거래일에 나온다 */
 export const ANY_DAY = new Set(['accident', 'attack', 'protest', 'leak', 'outage', 'ai', 'escape', 'mystery', 'scandal', 'good', 'growth', 'csr']);

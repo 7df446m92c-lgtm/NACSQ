@@ -53,6 +53,15 @@ describe('어두운 세계 기사 대본', () => {
     }
   });
 
+  it('나쁜 일마다 회사가 대가를 치르는 결말이 있고, 덮이는 결말은 절반쯤이다', () => {
+    const ends = (list: Beat[], p: number, kind: string): number => list.reduce((a, b) => a + (b.w / list.reduce((x, y) => x + y.w, 0)) * p * (b.next.length ? ends(b.next, 1, kind) : +(b.kind === kind)), 0);
+    for (const t of Object.values(COMPANY_DARK).flat().filter((x) => x.sign < 0)) {
+      const next = scriptFor('company', t.h)!.next;
+      expect(ends(next, 1, 'reckon'), t.h).toBeGreaterThan(0.45);
+      expect(ends(next, 1, 'hush'), t.h).toBeGreaterThan(0.45);
+    }
+  });
+
   it('사회·업종 기사마다 줄거리와 댓글 대본이 있다', () => {
     for (const t of SOCIETY_NEWS) {
       const script = scriptFor('society', t.h)!;
@@ -87,7 +96,7 @@ describe('어두운 세계 기사 대본', () => {
   });
 
   it('죽음을 놀리는 댓글이 없고, 글마다 댓글이 둘 이상 딸린다', () => {
-    const ids = [...new Set(SOCIETY_NEWS.map((t) => t.kind)), 'grim', 'hush', ...[...DARK_COMPANY_FEATURES, ...DARK_CITY_FEATURES].map((f) => f.id)];
+    const ids = [...new Set(SOCIETY_NEWS.map((t) => t.kind)), 'grim', 'hush', 'reckon', ...[...DARK_COMPANY_FEATURES, ...DARK_CITY_FEATURES].map((f) => f.id)];
     for (const k of ids) {
       for (const p of KINDS[k].posts) expect(p.replies.length, `${k}: ${p.text}`).toBeGreaterThanOrEqual(2);
       for (const p of [...KINDS[k].posts, ...KINDS[k].says]) expect([p.text, ...p.replies.map((r) => r.text)].join(' ')).not.toMatch(/한강|자살|밀텍/);
@@ -96,9 +105,9 @@ describe('어두운 세계 기사 대본', () => {
 });
 
 describe('실제로 나오는 기사', () => {
-  it('회사 기사 절반 이상이 어두운 기사이고, 사회 기사가 꾸준히 나오며 시세를 움직이지 않는다', () => {
+  it('회사 새 소식의 3분의 1쯤이 어두운 기사이고, 사회 기사가 꾸준히 나오며 시세를 움직이지 않는다', () => {
     const ctx = buildCtx();
-    const days = 40;
+    const days = 60;
     const state = createInitialState(21, DARK_FROM, ctx);
     const news: NewsItem[] = [];
     const opened = new Map<string, string>();
@@ -109,7 +118,8 @@ describe('실제로 나오는 기사', () => {
     }
     const firsts = news.filter((n) => n.category === 'company' && n.story?.n === 0 && !n.eventId);
     const dark = firsts.filter((n) => DARK_SCRIPTS.some((s) => s.key === opened.get(n.id)));
-    expect(dark.length / firsts.length).toBeGreaterThan(0.4);
+    expect(dark.length / firsts.length, `${dark.length}/${firsts.length}`).toBeGreaterThan(0.25);
+    expect(dark.length / firsts.length, `${dark.length}/${firsts.length}`).toBeLessThan(0.42);
     const social = news.filter((n) => n.category === 'society');
     expect(social.length / days).toBeGreaterThan(1.5);
     expect(social.length / days).toBeLessThan(8);
