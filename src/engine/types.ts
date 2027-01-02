@@ -2,7 +2,7 @@ import type { EtfTally } from './etfNews';
 import type { Session } from './calendar';
 import type { IndexState } from './indexCalc';
 import type { PresidentState } from './president';
-import type { SideArcKey, SideArcState } from './sideArcs';
+import type { SideArcState } from './sideArcs';
 import type { FutState } from './futures';
 import type { OptState } from './options';
 import type { IpoRec } from './ipo';
@@ -260,8 +260,10 @@ export interface MarketState {
   tradingDay: string | null;
   lastSession: Session;
   pandora: ArcState;
-  /** 클론 전쟁·와칸다 왕위 계승 */
-  sideArcs?: Record<SideArcKey, SideArcState>;
+  /** 세계 사건 진행 상태 (world/). 판도라 분쟁만 pandora에 따로 있다 */
+  sideArcs?: Record<string, SideArcState>;
+  /** sideArcs 형식 번호. 2가 아니면 예전 사건(클론 전쟁·와칸다)만 있던 상태 */
+  arcsV?: number;
   schedule: Schedule;
   /** 진행 중인 뉴스 줄거리 */
   stories?: Story[];
@@ -471,6 +473,8 @@ export interface NewsItem {
   certainty: '공식' | '보도' | '루머';
   importance: 1 | 2 | 3;
   arc?: string;
+  /** 세계 사건 기사의 커뮤니티 대본 이름 (talk/arcTalk.ts) */
+  talk?: string;
   /** 신규 상장 기사: 상장하는 회사 티커 (상장 전에는 tickers가 비어 있다) */
   ipo?: string;
   /** NUX Calendar 일정과 연결 */

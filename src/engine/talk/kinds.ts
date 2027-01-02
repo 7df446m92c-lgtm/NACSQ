@@ -139,6 +139,7 @@ export function kindOf(n: NewsItem): string | undefined {
     case 'politics':
       return politicsKind(n, h, sign);
     case 'arc':
+      if (n.talk) return n.talk;
       if (/와칸다|음바쿠|슈리|왕위|자바리|도라 밀라제|비브라늄|수출청|탈로칸|전사 폭포/.test(h)) return 'throne';
       if (n.arc === 'pandora' || /판도라|RDA|나비족|홈트리|UNO|UN 선물|아바타|헬스 게이트|쿼리치|오마티카야|영혼의 나무/.test(h)) return 'pandora';
       return 'clone';

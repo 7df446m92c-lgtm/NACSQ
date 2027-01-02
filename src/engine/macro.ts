@@ -1,7 +1,7 @@
 // 매크로 탭: 지금 NUCA 시장에 걸려 있는 큰 흐름 (세계관 아크, 대통령 정책·진행 중인 일, 정상회의, 금리·지표 일정, 과거 큰 사건).
 // 저장하지 않고 상태와 뉴스로 그때그때 만든다.
 
-import { ACTIVE_ARCS, DORMANT_ARCS, STAGES, type ArcImpact } from './data/arcsInfo';
+import { ALL_ARCS, DORMANT_ARCS, STAGES, type ArcInfo } from './data/arcsInfo';
 import { COMPANIES, TICKER_INDEX } from './data/companies';
 import { PRESIDENT } from './data/president';
 import { pendingLabel, type PendingKind } from './president';
@@ -9,24 +9,28 @@ import { HISTORY_EVENTS } from './data/world';
 import { DAY } from './calendar';
 import { eventsBetween, type CalEvent } from './events';
 import { shortName } from './data/nicknames';
-import type { ArcStage, MarketState, NewsItem } from './types';
+import type { ArcStage, ArcState, MarketState, NewsItem } from './types';
+import { SCRIPTS, type ArcAct, type ArcImpact } from './world';
 import { pandoraDuration } from './arcs';
 import { cmStressLabel, cmStressLevel } from './commodityShock';
-import { arcSchedule, initSideArcs, sideDuration, sideEndingName, type ArcScheduleItem, type SideArcKey } from './sideArcs';
+import { arcSchedule, sideArcsOf, sideDuration, sideEndingName, type ArcScheduleItem, type SideArcState } from './sideArcs';
 
 export interface ArcView {
   key: string;
   name: string;
+  origin: string;
+  kind: ArcInfo['kind'];
   stage: ArcStage;
-  /** 엔진이 단계를 실제로 진행시키는 아크인지 */
-  live: boolean;
   /** 앞으로 단계가 바뀌는 시각 (시장 참여자는 모른다) */
   schedule: ArcScheduleItem[];
-  /** 지금 단계에 들어온 시각 (모르면 없음) */
-  since?: number;
+  /** 지금 단계에 들어온 시각 */
+  since: number;
   summary: string;
   now: string;
-  stages: ArcStage[];
+  /** 지금까지 지나온 국면 (오래된 것부터). 마지막이 지금 */
+  acts: { name: string; tone: ArcAct['tone']; at: number; text?: string }[];
+  /** 터진 뒤 지수·원자재 변화 (%) */
+  moves: { k: 'ix' | 'cl' | 'vib' | 'uno'; pct: number }[];
   endings: string[];
   impacts: (ArcImpact & { name: string })[];
   commodity: string;
@@ -54,7 +58,10 @@ export interface MacroView {
   /** 3주 안의 정상회의 (개막 기준) */
   summits: CalEvent[];
   arcs: ArcView[];
-  dormant: { name: string; hint: string; tickers: string[] }[];
+  /** 쉬게 했거나 아직 조짐이 없는 사건 */
+  dormant: { name: string; origin: string; hint: string; tickers: string[]; paused?: boolean }[];
+  /** 국채 10년물 금리 (%) */
+  y10: number;
   history: { title: string; grade: string; start: string; summary: string }[];
   /** 원자재와 증시 변동성 */
   commodity: {
@@ -71,29 +78,62 @@ export interface MacroView {
 
 const nameOf = (t: string) => (t in TICKER_INDEX ? shortName(t, COMPANIES[TICKER_INDEX[t]].name) : t);
 
+/** 이번 회차에서 그 단계가 시작된 시각. 지난 단계는 지금 단계 시작에서 길이를 빼서 구한다 */
+function stageStartOf(state: MarketState, key: string, arc: ArcState | SideArcState, stage: ArcStage): number | undefined {
+  const order: ArcStage[] = ['발화', '확산', '정점', '결말'];
+  const cur = order.indexOf(arc.stage);
+  const to = order.indexOf(stage);
+  if (cur < 0 || to > cur) return undefined;
+  const dur = key === 'pandora' ? pandoraDuration(state.seed) : sideDuration(state.seed, key);
+  let at = arc.stageStart;
+  for (let k = cur - 1; k >= to; k--) at -= dur(order[k] as '발화' | '확산' | '정점', arc.cycle);
+  return at;
+}
+
 export function buildMacro(state: MarketState, news: NewsItem[], now: number): MacroView {
-  const pand = state.pandora;
-  const side = state.sideArcs ?? initSideArcs(state.seed, now);
-  const arcs: ArcView[] = ACTIVE_ARCS.map((a) => {
-    const isPandora = a.key === 'pandora';
-    const sk = a.key as SideArcKey;
-    const arc = isPandora ? pand : side[sk];
+  const side = sideArcsOf(state);
+  const arcs: ArcView[] = ALL_ARCS.filter((a) => !a.paused).map((a) => {
+    const pandora = a.key === 'pandora';
+    const arc: ArcState | SideArcState = pandora ? state.pandora : side[a.key];
     const stage: ArcStage = arc.stage;
+    const mark = 'mark' in arc && stage !== '전조' && stage !== '휴면' ? arc.mark : undefined;
+    const acts =
+      stage === '전조' || stage === '휴면'
+        ? []
+        : STAGES.slice(1)
+            .flatMap((st) => {
+              const from = stageStartOf(state, a.key, arc, st);
+              if (from === undefined) return [];
+              const own = (a.acts ?? []).filter((x) => x.stage === st).map(({ name, tone, day, text }) => ({ name, tone, at: from + day * DAY, text }));
+              // 국면을 따로 적지 않은 단계는 단계 이름으로 한 줄
+              return own[0]?.at === from ? own : [{ name: st, tone: (st === '결말' ? 'flat' : 'bad') as ArcAct['tone'], at: from, text: undefined }, ...own];
+            })
+            .filter((x) => x.at <= now);
+    const act = acts[acts.length - 1];
     return {
       key: a.key,
       name: a.name,
+      origin: a.origin,
+      kind: a.kind,
       stage,
-      live: true,
-      schedule: arcSchedule(arc, isPandora ? pandoraDuration(state.seed) : sideDuration(state.seed, sk)),
+      schedule: arcSchedule(arc, pandora ? pandoraDuration(state.seed) : sideDuration(state.seed, a.key)),
       since: arc.stageStart,
       summary: a.summary,
-      now: a.stageText[stage] ?? '',
-      stages: STAGES,
-      endings: a.endings,
-      impacts: a.impacts.map((x) => ({ ...x, name: nameOf(x.t) })),
+      now: (stage !== '결말' && act?.text) || (a.stageText[stage] ?? ''),
+      acts,
+      moves: mark
+        ? [
+            { k: 'ix' as const, pct: (state.index.level / mark.ix - 1) * 100 },
+            { k: 'cl' as const, pct: mark.cl ? ((state.futures?.cm.CL.display ?? mark.cl) / mark.cl - 1) * 100 : 0 },
+            { k: 'vib' as const, pct: (state.vib.display / mark.vib - 1) * 100 },
+            { k: 'uno' as const, pct: (state.uno.display / mark.uno - 1) * 100 },
+          ]
+        : [],
+      endings: a.endings ?? Object.values(SCRIPTS[a.key].endings).map((e) => e.name),
+      impacts: a.impacts.filter((x) => x.t in TICKER_INDEX).map((x) => ({ ...x, name: nameOf(x.t) })),
       commodity: a.commodity,
-      news: news.filter((n) => n.time <= now && (n.arc === a.name || a.re.test(n.headline))).slice(0, 6),
-      past: arc.history.map((h) => ({ branch: isPandora ? (PANDORA_ENDING[h.branch] ?? h.branch) : sideEndingName(sk, h.branch), time: h.time })),
+      news: news.filter((n) => n.time <= now && (n.arc === a.name || a.re?.test(n.headline))).slice(0, 30),
+      past: arc.history.map((h) => ({ branch: pandora ? (PANDORA_ENDING[h.branch] ?? h.branch) : sideEndingName(a.key, h.branch), time: h.time })),
     };
   });
 
@@ -114,7 +154,8 @@ export function buildMacro(state: MarketState, news: NewsItem[], now: number): M
     president: { name: PRESIDENT.name, pending, approval, mood, posts: news.filter((n) => n.time <= now && n.category === 'politics').slice(0, 5) },
     summits: ev.filter((e) => e.kind === 'summit' && e.phase === 'open'),
     arcs,
-    dormant: DORMANT_ARCS,
+    dormant: [...ALL_ARCS.filter((a) => a.paused).map((a) => ({ name: a.name, origin: a.origin, hint: a.paused!, tickers: a.impacts.map((x) => x.t), paused: true })), ...DORMANT_ARCS],
+    y10: state.futures?.last.US10Y ?? 0,
     commodity: (() => {
       const stress = cmStressLevel(state);
       const cl = state.futures?.cm.CL;
