@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { barOf, DAY, HOUR } from '../src/engine/calendar';
 import { ALL_COMPANIES, COMPANIES } from '../src/engine/data/companies';
+import { DARK_SCRIPTS } from '../src/engine/dark';
 import { KIND_TOPIC } from '../src/engine/data/issueTalk';
 import { COMPANY_SPECIFIC, GENERIC_COMPANY } from '../src/engine/data/newsTemplates';
 import { shortName } from '../src/engine/data/nicknames';
@@ -94,7 +95,7 @@ describe('실제로 나오는 기사', () => {
       }
     }
     const generic = first.filter(([, k]) => keys.has(k) && !k.includes('청문회'));
-    const own = first.filter(([, k]) => OWN_SCRIPTS.some((s) => s.key === k));
+    const own = first.filter(([, k]) => [...OWN_SCRIPTS, ...DARK_SCRIPTS].some((s) => s.key === k));
     for (const [n, k] of generic) expect(shared.has(k), n.headline).toBe(true);
     expect(own.length).toBeGreaterThan(40);
     expect(generic.length / first.length).toBeLessThan(0.25);

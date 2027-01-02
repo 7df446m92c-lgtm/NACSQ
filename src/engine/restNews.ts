@@ -5,6 +5,8 @@ import { COMPANIES, N, SECTORS, SECTOR_LIST } from './data/companies';
 import { COMPANY_PAST } from './data/companyPast';
 import { SPOKES, fits } from './data/companyTraits';
 import { CITY_FEATURES, COMPANY_FEATURES, HOLIDAY_FEATURES } from './data/restNews';
+import { DARK_FROM } from './dark';
+import { COZY, DARK_CITY_FEATURES, DARK_COMPANY_FEATURES } from './dark/features';
 import { shortName } from './data/nicknames';
 import { eventsBetween, isKnown, type CalEvent } from './events';
 import { emit, pickFresh, type NewsContext } from './news';
@@ -37,10 +39,13 @@ const NOT_CITY = /계열|계보|이사회|본부|조선구|궤도|단지|시설|
 /** 문단마다 자리표를 채운다. 값이 없는 문단은 뺀다 */
 const story = (b: string, slots: Slots, rng: Rng): string => b.split('\n').map((p) => fillLine(p, slots, rng)).filter(Boolean).join('\n');
 
+/** DARK_FROM부터는 지나치게 평화로운 기사를 빼고 어두운 기사를 더한다 */
+const mixed = <T extends { id: string }>(list: readonly T[], dark: readonly T[], time: number): T[] => (time < DARK_FROM ? [...list] : [...list.filter((f) => !COZY.has(f.id)), ...dark]);
+
 function companyFeature(ctx: NewsContext, rng: Rng, time: number, holiday: string | null): void {
   const t = COMPANIES[rng.int(0, N - 1)].ticker;
   const slots = companyVars(t);
-  const list = COMPANY_FEATURES.filter((f) => dayFits(f, holiday) && fits(t, f.need, f.avoid) && !f.skip?.includes(t) && !((f.h + f.b).includes('{city}') && (NOT_CITY.test(slots.city) || slots.city.includes(slots.name))) && (!f.boss || (SPOKES[t] && SPOKES[t] !== '회사 대변인')));
+  const list = mixed(COMPANY_FEATURES, DARK_COMPANY_FEATURES, time).filter((f) => dayFits(f, holiday) && fits(t, f.need, f.avoid) && !f.skip?.includes(t) && !((f.h + f.b).includes('{city}') && (NOT_CITY.test(slots.city) || slots.city.includes(slots.name))) && (!f.boss || (SPOKES[t] && SPOKES[t] !== '회사 대변인')));
   if (!list.length) return;
   // 같은 틀은 회사가 달라도 한동안 다시 쓰지 않는다
   const f = pickFresh(ctx.state, rng, list, (x) => `rest|${x.h}`, time, 14 * DAY);
@@ -50,9 +55,9 @@ function companyFeature(ctx: NewsContext, rng: Rng, time: number, holiday: strin
 }
 
 function cityFeature(ctx: NewsContext, rng: Rng, time: number, holiday: string | null, own: boolean): void {
-  const f = pickFresh(ctx.state, rng, own ? HOLIDAY_FEATURES.filter((x) => holidayFits(x, holiday)) : CITY_FEATURES.filter((x) => dayFits(x, holiday)), (x) => `rest|${x.h}`, time, 28 * DAY);
+  const f = pickFresh(ctx.state, rng, own ? HOLIDAY_FEATURES.filter((x) => holidayFits(x, holiday)) : mixed(CITY_FEATURES, DARK_CITY_FEATURES, time).filter((x) => dayFits(x, holiday)), (x) => `rest|${x.h}`, time, 28 * DAY);
   const slots = { hol: holiday ?? undefined };
-  tell(ctx, time, f.id, { category: 'sector', source: f.source, headline: fillLine(f.h, slots, rng)!, body: story(f.b, slots, rng) });
+  tell(ctx, time, f.id, { category: time < DARK_FROM ? 'sector' : 'society', source: f.source, headline: fillLine(f.h, slots, rng)!, body: story(f.b, slots, rng) });
 }
 
 const pct = (x: number) => `${x >= 0 ? '+' : ''}${(x * 100).toFixed(2)}%`;

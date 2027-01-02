@@ -2,6 +2,7 @@ import { beforeAll, describe, expect, it } from 'vitest';
 import { DAY, HOUR, barOf, etWall, holidayName, isTradingDay } from '../src/engine/calendar';
 import { ALL_COMPANIES } from '../src/engine/data/companies';
 import { COMPANY_PAST } from '../src/engine/data/companyPast';
+import { DARK_CITY_FEATURES, DARK_COMPANY_FEATURES } from '../src/engine/dark/features';
 import { CITY_FEATURES, COMPANY_FEATURES, HOLIDAY_FEATURES } from '../src/engine/data/restNews';
 import { Engine, worldStart } from '../src/engine/engine';
 import { buildCtx, createInitialState } from '../src/engine/model';
@@ -110,7 +111,7 @@ describe('쉬는 날 뉴스와 커뮤니티', () => {
     for (const n of news.filter((x) => x.rest === 'weekahead')) expect(newsArticle(n).paragraphs.length, n.headline).toBeGreaterThanOrEqual(3);
   });
   it('읽을거리마다 그 기사만의 대본이 있고, 댓글은 거기서만 나온다', () => {
-    const all = [...COMPANY_FEATURES, ...CITY_FEATURES, ...HOLIDAY_FEATURES];
+    const all = [...COMPANY_FEATURES, ...CITY_FEATURES, ...HOLIDAY_FEATURES, ...DARK_COMPANY_FEATURES, ...DARK_CITY_FEATURES];
     expect(new Set(all.map((f) => f.id)).size).toBe(all.length);
     for (const f of all) expect(KINDS[f.id]?.posts.length, f.id).toBeGreaterThanOrEqual(3);
     expect(Object.keys(KINDS).filter((k) => k.startsWith('f-')).sort()).toEqual(all.map((f) => f.id).sort());

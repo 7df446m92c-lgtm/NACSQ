@@ -1,6 +1,7 @@
 // 댓글 묶음 만들기. 커뮤니티 글과 기사가 같이 쓴다.
 // 댓글은 세 곳에서만 나온다: (1) 그 글에 딸린 댓글, (2) 같은 사안을 두고 하는 말, (3) 그 회사·장 분위기에 맞춘 말.
 // 다른 사안의 대본은 섞지 않으므로 본문과 상관없는 댓글이 달리지 않는다.
+import { isDarkKind } from '../dark';
 import { isPolite } from '../nick';
 import { strKey, type Rng } from '../rng';
 import { fillLine, type Kind, type Line, type Slots, type Stance } from './dsl';
@@ -113,7 +114,8 @@ export function buildThread(inp: ThreadInput): Branch[] {
   const extra: Branch[] = [];
   const kinds = [kind, ...(inp.also ?? []).map((k) => KINDS[k])];
   // 회사 이름이나 사안 이름이 들어가는 말은 어느 기사에나 맞는다
-  const common = !PLAIN.has(topic.kind) && topic.sign !== 0 ? KINDS[`${topic.ticker ? 'co' : 'ev'}${topic.sign > 0 ? 'good' : 'bad'}`] : undefined;
+  const plain = PLAIN.has(topic.kind) || isDarkKind(topic.kind);
+  const common = !plain && topic.sign !== 0 ? KINDS[`${topic.ticker ? 'co' : 'ev'}${topic.sign > 0 ? 'good' : 'bad'}`] : undefined;
   const pool = [...kinds.flatMap((k) => k.says), ...(common?.says ?? []), ...(post ? [] : kinds.flatMap((k) => k.posts))].filter((l) => l !== post && !inp.used(l.key));
   let shared = 0;
   // 질문 글에는 그 질문에 맞춘 답만 단다. 같은 사안이라도 답이 아닌 말은 엉뚱하게 들린다
@@ -143,8 +145,8 @@ export function buildThread(inp: ThreadInput): Branch[] {
       side(KINDS[topic.read].says, 0.35);
     }
     // 앞 기사를 기억하는 사람이 한마디 한다
-    if (topic.sequel) side(KINDS[topic.sign > 0 ? 'sequelgood' : topic.sign < 0 ? 'sequelbad' : 'sequel'].says, 0.5);
-    if (!PLAIN.has(topic.kind) && topic.sign !== 0) {
+    if (topic.sequel) side(KINDS[isDarkKind(topic.kind) ? 'sequel' : topic.sign > 0 ? 'sequelgood' : topic.sign < 0 ? 'sequelbad' : 'sequel'].says, 0.5);
+    if (!plain && topic.sign !== 0) {
       if (Math.abs(mood) > 0.4 && topic.slots.subj) side(KINDS[`${topic.sign > 0 ? 'good' : 'bad'}in${mood > 0 ? 'bull' : 'bear'}`].says, 0.55);
       const lore = topic.ticker ? LORE[topic.ticker]?.[topic.sign > 0 ? 0 : 1] : undefined;
       if (lore) side(lore.map((text) => ({ key: strKey(`lore|${text}`), s: topic.sign, q: false, text, replies: [] })), 0.35);

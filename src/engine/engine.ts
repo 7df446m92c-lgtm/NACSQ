@@ -6,6 +6,7 @@
 import { consensusFor, nextReportQuarter } from './earningsReport';
 import { ALL_COMPANIES, ALL_INDEX, COMPANIES, TICKER_INDEX, setListedCount } from './data/companies';
 import { RECALL_WORDS_FROM } from './data/recallWords';
+import { DARK_FROM } from './dark';
 import { OWN_FROM } from './own';
 import { INDEX_NAME } from './data/world';
 import {
@@ -101,6 +102,8 @@ export interface Meta {
   words?: boolean;
   /** 회사별 고유 기사(own/)로 계산했는지 */
   own?: boolean;
+  /** 어두운 세계 기사(dark/)로 계산했는지 */
+  dark?: boolean;
 }
 
 export interface Bars5 {
@@ -464,7 +467,7 @@ export class Engine {
       if (meta) await kv.clear();
       const seed = shared ? WORLD.seed : (opts.seed ?? ((Math.random() * 2 ** 31) | 0));
       const close = shared ? worldStart() : lastRegularClose(opts.now);
-      meta = { version: STATE_VERSION, world: shared ? WORLD.version : undefined, seed, genesis: opts.now, startTime: close.time, lastHistDay: close.day, rest: true, records: true, filings: true, features: true, ledger: true, words: true, own: true };
+      meta = { version: STATE_VERSION, world: shared ? WORLD.version : undefined, seed, genesis: opts.now, startTime: close.time, lastHistDay: close.day, rest: true, records: true, filings: true, features: true, ledger: true, words: true, own: true, dark: true };
       const ctx = buildCtx();
       const state = createInitialState(seed, close.time, ctx);
       e = new Engine(kv, meta, state, newAccount(opts.now), emptyBars5(), emptyDaily(), [], []);
@@ -509,8 +512,10 @@ export class Engine {
     const oldWords = !e.meta.words && barStart(e.state.bar) > RECALL_WORDS_FROM;
     // OWN_FROM 뒤를 공용 기사로 계산해 둔 기기도 다시 계산한다. 그 전까지는 기사와 시세가 같다
     const oldOwn = !e.meta.own && barStart(e.state.bar) > OWN_FROM;
-    if (!fresh && (oldRest || oldRecords || oldFilings || oldFeatures || oldLedger || oldWords || oldOwn || ipoStale(e.state))) {
-      e = e.rebuild(Math.min(oldRest || oldRecords || oldFilings || oldFeatures || ipoStale(e.state) ? firstIpo : Infinity, oldLedger ? LEDGER_FROM : Infinity, oldWords ? RECALL_WORDS_FROM : Infinity, oldOwn ? OWN_FROM : Infinity, oldRest || oldFeatures ? REST_FROM : Infinity, oldRecords ? RECORD_FROM : Infinity, oldFilings ? FILING_FROM : Infinity));
+    // 어두운 세계 기사(dark/)가 나오기 시작한 뒤를 예전 기사로 계산해 둔 기기도 마찬가지
+    const oldDark = !e.meta.dark && barStart(e.state.bar) > DARK_FROM;
+    if (!fresh && (oldRest || oldRecords || oldFilings || oldFeatures || oldLedger || oldWords || oldOwn || oldDark || ipoStale(e.state))) {
+      e = e.rebuild(Math.min(oldRest || oldRecords || oldFilings || oldFeatures || ipoStale(e.state) ? firstIpo : Infinity, oldLedger ? LEDGER_FROM : Infinity, oldWords ? RECALL_WORDS_FROM : Infinity, oldOwn ? OWN_FROM : Infinity, oldDark ? DARK_FROM : Infinity, oldRest || oldFeatures ? REST_FROM : Infinity, oldRecords ? RECORD_FROM : Infinity, oldFilings ? FILING_FROM : Infinity));
       rebuilt = true;
     }
     e.meta.rest = true;
@@ -520,6 +525,7 @@ export class Engine {
     e.meta.ledger = true;
     e.meta.words = true;
     e.meta.own = true;
+    e.meta.dark = true;
     e.advance(opts.now, opts.onProgress);
     if (rebuilt) e.briefDays(opts.now).forEach((d) => e.briefs[d] || e.makeBrief(d));
     if (rebuilt) e.away = null;
@@ -1792,7 +1798,8 @@ export class Engine {
     for (const n of this.news) {
       if (n.time > now) continue;
       if (qy.since != null && n.time < qy.since) break;
-      if (level === 'major' ? !isMajorNews(n) : level === 'breaking' && n.importance < 3) continue;
+      // 사회 기사는 시세를 움직이지 않으므로 그 분류만 볼 때는 다 보여 준다
+      if (level === 'major' ? qy.category !== 'society' && !isMajorNews(n) : level === 'breaking' && n.importance < 3) continue;
       if (qy.category && n.category !== qy.category) continue;
       if (qy.ticker && !n.tickers.includes(qy.ticker) && !(qy.ticker in n.impact) && n.ipo !== qy.ticker) continue;
       if (q && !n.headline.toLowerCase().includes(q) && !n.body.toLowerCase().includes(q) && !n.source.toLowerCase().includes(q)) continue;

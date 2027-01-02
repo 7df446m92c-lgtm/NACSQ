@@ -359,7 +359,7 @@ export const KIND_TOPIC: Record<string, string> = {
   recall: 'recall', accident: 'accident', delay: 'delay', strike: 'strike', churn: 'churn', cost: 'cost', probe: 'probe', penalty: 'probe', hearing: 'hearing', hearingbad: 'hearing', hearingok: 'hearing',
   short: 'short', rebut: 'short', lawsuit: 'lawsuit', suitwin: 'lawsuit', leak: 'leak', outage: 'outage', ai: 'safety', escape: 'safety', mystery: 'safety', pharmafail: 'reject', attack: 'attack',
   scandal: 'scandal', protest: 'protest', resign: 'people', acting: 'people', appoint: 'people', brain: 'people', dilute: 'dilute', reject: 'reject', pressure: 'pressure', layoff: 'layoff',
-  opsup: 'ops', opsdown: 'ops', ops0: 'ops', discover: 'discover', csr: 'csr', deny: 'rumor', confirm: 'rumor', good: 'goodnews', recover: 'goodnews', settle: 'goodnews', bad: 'badnews', health: 'people',
+  opsup: 'ops', opsdown: 'ops', ops0: 'ops', discover: 'discover', csr: 'csr', deny: 'rumor', confirm: 'rumor', good: 'goodnews', recover: 'goodnews', settle: 'goodnews', hush: 'goodnews', grim: 'growth', bad: 'badnews', health: 'people',
 };
 
 /** 주제별로 실적에 남는 몫: cost 일회성 비용, gain 매출 증가, loss 매출 감소 */

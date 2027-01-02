@@ -5,12 +5,14 @@ import { BASE_N, COMPANIES, N, TICKER_INDEX, idx } from './data/companies';
 import { SPOKES, fits } from './data/companyTraits';
 import { COMPANY_SPECIFIC, GENERIC_COMPANY, MACRO_NEWS, SECTOR_NEWS, type CompanyTemplate } from './data/newsTemplates';
 import { wordFor } from './data/recallWords';
+import { COMPANY_DARK, DARK_FROM, DARK_RATE, SECTOR_DARK, SOCIETY_NEWS } from './dark';
+import { DARK_MACRO } from './dark/sector';
 import { ANY_DAY, COMPANY_OWN, NOT_FILED, OWN_FROM, type OwnTemplate } from './own';
 import { SHARED_MEAN, sharedFor } from './own/situation';
 import type { Tag } from './data/world';
 import { BAR_MS, DAY, HOUR, MIN, etToUtc, etWall, ymdKey, type Session, type YMD } from './calendar';
 import { kernelFor, propagate, type Spread } from './propagate';
-import { Rng, STREAM } from './rng';
+import { Rng, STREAM, strKey } from './rng';
 import { REST_FROM, restDayAt } from './restDay';
 import { stepRestNews } from './restNews';
 import { processScheduled } from './scheduled';
@@ -228,12 +230,14 @@ const poolCache = new Map<string, Pool>();
 /** 관청·법원·거래소·이사회가 움직여야 나오는 소식. 쉬는 날에는 쓰지 않는다 */
 const OFFICE_HOURS = /계약|수주|납품|발주|협상|자사주|연금|신용등급|소송|승소|패소|승인|허가|인증|면허|통과|분할|인수|합의|조달|공매도|NSEC|유상증자|청문회|갱신|반려|보류|탈락|배당|영장|증언|청원|재조사|조사 착수|연장|논의|채택|구독|주문|착공|개편|구조조정|사임|이직|가동률|매출|이익|임상|수율|특검|위원회|표준|리콜|회수|지분|매장량|보조금|예산|입찰|이사회|감사|상향|고객사|등록|안전 등급|선정|협약|독점 공급|지정|가입자|단속|경쟁 심화|신공정|경비 인력|회원 급증|하역량|판매 시작/;
 const kindIn = (t: CompanyTemplate): string | undefined => (t as Partial<OwnTemplate>).kind;
+/** 쉬는 날에도 쓸 수 있는 기사 */
+const restful = (t: CompanyTemplate) => !OFFICE_HOURS.test(t.h) && (!kindIn(t) || ANY_DAY.has(kindIn(t)!));
 function poolOf(ticker: string, rest = false, own = false): Pool {
   const key = `${ticker}${rest ? '|rest' : ''}${own ? '|own' : ''}`;
   let v = poolCache.get(key);
   if (!v) {
     const story = COMPANY_SPECIFIC[ticker] ?? [];
-    const all = (own ? [...(COMPANY_OWN[ticker] ?? []), ...story] : [...GENERIC_COMPANY.filter((t) => fits(ticker, t.need, t.avoid)), ...story, ...story]).filter((t) => !rest || (!OFFICE_HOURS.test(t.h) && (!kindIn(t) || ANY_DAY.has(kindIn(t)!))));
+    const all = (own ? [...(COMPANY_OWN[ticker] ?? []), ...story] : [...GENERIC_COMPANY.filter((t) => fits(ticker, t.need, t.avoid)), ...story, ...story]).filter((t) => !rest || restful(t));
     const pos = all.filter((t) => t.sign > 0);
     const neg = all.filter((t) => t.sign < 0);
     const mean = (xs: CompanyTemplate[]) => xs.reduce((a, t) => a + (t.mag[0] + t.mag[1]) / 2, 0) / xs.length;
@@ -315,10 +319,18 @@ function companyNews(ctx: NewsContext, rng: Rng, time: number) {
     );
   const sign = rng.chance(pool.pPos) ? 1 : -1;
   let list = usable(sign > 0 ? pool.pos : pool.neg);
+  let dark = false;
   if (own && !rest) {
     // 공용 기사는 그럴 만한 일이 있었던 회사에만, 30일 안에 쓰지 않은 것으로
     const shared = usable(sharedFor(state, i, sign, time)).filter((t) => time - (seen[`${c.ticker}|${t.h}`] ?? -Infinity) >= FRESH_COMPANY);
     if (shared.length && rng.chance(SHARED_RATE)) list = shared;
+  }
+  if (time >= DARK_FROM && !(list.length && GENERIC_COMPANY.includes(list[0]))) {
+    const fresh = usable((COMPANY_DARK[c.ticker] ?? []).filter((t) => t.sign === sign && (!rest || restful(t)))).filter((t) => time - (seen[`${c.ticker}|${t.h}`] ?? -Infinity) >= FRESH_COMPANY);
+    if (fresh.length && rng.chance(DARK_RATE)) {
+      list = fresh;
+      dark = true;
+    }
   }
   if (!list.length) return;
   const tpl = pickFresh(state, rng, list, (t) => `${c.ticker}|${t.h}`, time, FRESH_COMPANY);
@@ -330,8 +342,8 @@ function companyNews(ctx: NewsContext, rng: Rng, time: number) {
   const scale = 0.5 * Math.min(1.6, Math.max(0.5, c.idio / 0.28));
   // 가끔 대형 재료: 같은 종류의 기사라도 내용이 크면 주가가 훨씬 크게 움직인다
   const big = rng.chance(0.06) ? rng.range(2, 3.5) : 1;
-  // 공용 기사를 섞어도 좋은 기사와 나쁜 기사의 기대 충격이 그대로 맞게 크기를 회사 기사 평균에 맞춘다
-  const fit = own && generic ? pool.mean[tpl.sign] / SHARED_MEAN[tpl.sign] : 1;
+  // 어두운 기사나 공용 기사를 섞어도 좋은 기사와 나쁜 기사의 기대 충격이 그대로 맞게 크기를 회사 기사 평균에 맞춘다
+  const fit = dark ? pool.mean[tpl.sign] / ((tpl.mag[0] + tpl.mag[1]) / 2) : own && generic ? pool.mean[tpl.sign] / SHARED_MEAN[tpl.sign] : 1;
   const A = (tpl.sign * rng.range(tpl.mag[0], tpl.mag[1]) * scale * big * fit) / 100;
   const vars = storyVars(state, c.ticker, rng);
   // 회사 기사는 수량 단위를 문장에 직접 적으므로 숫자를 좁은 범위에서 뽑는다
@@ -360,22 +372,51 @@ function companyNews(ctx: NewsContext, rng: Rng, time: number) {
 }
 
 function sectorNews(ctx: NewsContext, rng: Rng, time: number) {
-  const tpl = pickFresh(ctx.state, rng, SECTOR_NEWS, (t) => t.h, time, FRESH_OTHER);
+  const list = time >= DARK_FROM && rng.chance(DARK_RATE) ? SECTOR_DARK : SECTOR_NEWS;
+  const tpl = pickFresh(ctx.state, rng, list, (t) => t.h, time, FRESH_OTHER);
   const members = COMPANIES.filter((c) => c.sector === tpl.sector || c.sector2 === tpl.sector);
   const direct: Record<string, number> = {};
   for (const c of members) direct[c.ticker] = (0.7 * tpl.sign * rng.range(tpl.mag[0], tpl.mag[1])) / 100;
+  const source = tpl.sector === 'DEF' || tpl.sector === 'SPC' ? '연합 관보' : rng.pick(['연합 관보', '브리지스 카이랄 속보']);
+  const vars = storyVars(ctx.state, undefined, rng);
+  if (list === SECTOR_DARK) vars.n = String(rng.int(5, 40));
   const item = emit(ctx, {
     time,
     category: 'sector',
-    source: tpl.sector === 'DEF' || tpl.sector === 'SPC' ? '연합 관보' : rng.pick(['연합 관보', '브리지스 카이랄 속보']),
-    headline: tpl.h,
-    body: tpl.b,
+    source,
+    headline: fillLine(tpl.h, vars, rng)!,
+    body: fillLine(tpl.b, vars, rng)!,
     certainty: '공식',
     direct,
     industry: true,
     tags: tpl.tags?.map((tag) => ({ tag, I: 0.006 })),
   });
-  openStory(ctx.state, item, { scope: 'sector', head: tpl.h, sector: tpl.sector, size: (0.35 * (tpl.mag[0] + tpl.mag[1])) / 200, vars: storyVars(ctx.state, undefined, rng) });
+  openStory(ctx.state, item, { scope: 'sector', head: tpl.h, sector: tpl.sector, size: (0.35 * (tpl.mag[0] + tpl.mag[1])) / 200, vars });
+}
+
+const STREAM_SOCIETY = strKey('society');
+/** 평일 하루에 새로 시작하는 사회 기사 수 (후속기사 제외) */
+const SOCIETY_PER_DAY = 1.6;
+const FRESH_SOCIETY = 21 * DAY;
+/** 기관이 스스로 낸 발표 */
+const OFFICIAL = /^(연합 |도시 식량청)/;
+
+/** 도시와 사람을 다루는 기사. 어느 회사의 일도 아니라 시세를 움직이지 않는다 */
+function societyNews(ctx: NewsContext, rng: Rng, time: number) {
+  const tpl = pickFresh(ctx.state, rng, SOCIETY_NEWS, (t) => t.h, time, FRESH_SOCIETY);
+  const vars = { ...storyVars(ctx.state, undefined, rng), n: String(rng.int(5, 40)), src: tpl.source };
+  const item = emit(ctx, {
+    time,
+    category: 'society',
+    source: tpl.source,
+    headline: fillLine(tpl.h, vars, rng)!,
+    body: fillLine(tpl.b, vars, rng)!,
+    certainty: OFFICIAL.test(tpl.source) ? '공식' : '보도',
+    importance: rng.chance(0.3) ? 2 : 1,
+  });
+  openStory(ctx.state, item, { scope: 'society', head: tpl.h, size: 0, vars, kind: tpl.kind });
+  // 이어질 이야기가 없어도 댓글은 그 사안으로 단다
+  item.story ??= { id: item.id, n: 0, kind: tpl.kind };
 }
 
 function macroNews(ctx: NewsContext, rng: Rng, time: number) {
@@ -388,7 +429,7 @@ function macroNews(ctx: NewsContext, rng: Rng, time: number) {
     category: 'macro',
     source: '연합 관보',
     headline: tpl.h,
-    body: tpl.b,
+    body: (time >= DARK_FROM && DARK_MACRO[tpl.h]) || tpl.b,
     certainty: '공식',
     importance: Math.abs(tpl.market) >= 0.7 ? 2 : 1,
     direct,
@@ -679,6 +720,11 @@ export function generateBarNews(ctx: NewsContext): void {
   if (!rest && rng.chance((1.5 / BARS_PER_DAY) * w)) sectorNews(ctx, rng, at());
   if (!weekend && !rest && rng.chance((0.7 / BARS_PER_DAY) * w)) macroNews(ctx, rng, at());
   if (rng.chance((1.0 / BARS_PER_DAY) * w)) commodityNews(ctx, rng, at());
+
+  if (t0 >= DARK_FROM) {
+    const own = Rng.of(state.seed, STREAM_SOCIETY, bar);
+    if (own.chance((SOCIETY_PER_DAY / BARS_PER_DAY) * w)) societyNews(ctx, own, t0 + own.int(0, 299) * 1000);
+  }
 
   wakanda(ctx, rng, t0, t1);
   rdaGuidance(ctx, rng, t0, t1);

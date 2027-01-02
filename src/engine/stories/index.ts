@@ -6,6 +6,7 @@ import { eventsBetween } from '../events';
 import { COMPANIES, TICKER_INDEX } from '../data/companies';
 import { SPOKES, traitsOf } from '../data/companyTraits';
 import { LISTINGS } from '../listings';
+import { DARK_SCRIPTS, DARK_SECTOR_SCRIPTS, SOCIETY_NEWS, SOCIETY_SCRIPTS } from '../dark';
 import { OWN_SCRIPTS } from '../own';
 import { shortName } from '../data/nicknames';
 import { wordFor } from '../data/recallWords';
@@ -23,8 +24,9 @@ import { branchMoves, parseStories, type Beat, type Script } from './dsl';
 import { COMMODITY_STORIES, EVENT_STORIES, SECTOR_STORIES } from './world';
 
 export const SCRIPTS: Record<Story['scope'], Script[]> = {
-  company: parseStories([COMMON_STORIES, COMPANY_STORIES1, COMPANY_STORIES2, ...LISTINGS.flatMap((l) => l.stories ?? [])].join('\n')).concat(OWN_SCRIPTS),
-  sector: parseStories(SECTOR_STORIES),
+  company: parseStories([COMMON_STORIES, COMPANY_STORIES1, COMPANY_STORIES2, ...LISTINGS.flatMap((l) => l.stories ?? [])].join('\n')).concat(OWN_SCRIPTS, DARK_SCRIPTS),
+  sector: parseStories(SECTOR_STORIES).concat(DARK_SECTOR_SCRIPTS),
+  society: SOCIETY_SCRIPTS,
   vib: [],
   uno: [],
   event: parseStories(EVENT_STORIES),
@@ -224,13 +226,14 @@ function tell(ctx: NewsContext, st: Story): void {
   if (headline === null || body === null) return;
   // 이야기가 뒤로 갈수록 새로 놀랄 일이 줄어든다
   const move = branchMoves(list)[at] * st.size * Math.pow(0.8, st.n - 1) * rng.range(0.7, 1.3);
-  const { certainty, source } = c ? labelFor(headline, c.home, rng.chance(0.5) && headline.startsWith(slots.name) ? '공식' : '보도', rng, body) : { certainty: '보도' as const, source: headline.match(/^(연합 [가-힣]+[청부원단]|연합의회|자율기계 안전위원회|비브라늄 수출청)(?=[, "])/)?.[1] ?? (st.scope === 'sector' ? '연합 관보' : '브리지스 카이랄 속보') };
+  const { certainty, source } = c ? labelFor(headline, c.home, rng.chance(0.5) && headline.startsWith(slots.name) ? '공식' : '보도', rng, body) : { certainty: '보도' as const, source: headline.match(/^(연합 [가-힣]+[청부원단]|연합의회|자율기계 안전위원회|비브라늄 수출청)(?=[, "])/)?.[1] ?? (st.scope === 'sector' ? '연합 관보' : st.v.src ?? '브리지스 카이랄 속보') };
+  const social = st.scope === 'society' ? SOCIETY_NEWS.find((t) => t.h === st.key) : undefined;
   const direct: Record<string, number> = {};
   if (c) direct[c.ticker] = move;
   else if (st.sector) for (const x of COMPANIES) if (x.sector === st.sector || x.sector2 === st.sector) direct[x.ticker] = move * rng.range(0.7, 1.3);
   const item = emit(ctx, {
     time: st.at,
-    category: st.scope === 'sector' ? 'sector' : c ? 'company' : 'commodity',
+    category: st.scope === 'sector' || st.scope === 'society' ? st.scope : c ? 'company' : 'commodity',
     source,
     headline,
     body,
@@ -244,7 +247,8 @@ function tell(ctx: NewsContext, st: Story): void {
   });
   const text = `${headline} ${body}`;
   const people = Object.fromEntries(PEOPLE.filter((k) => st.v[k] && text.includes(st.v[k])).map((k) => [k, st.v[k]]));
-  item.story = { id: st.id, n: st.n, s: beat.s, ...(beat.kind ? { kind: beat.kind } : {}), ...(Object.keys(people).length ? { v: people } : {}) };
+  const kind = beat.kind ?? social?.kind;
+  item.story = { id: st.id, n: st.n, s: beat.s, ...(kind ? { kind } : {}), ...(Object.keys(people).length ? { v: people } : {}) };
   // 새로 뽑힌 사람은 다음 기사부터 그 자리의 임원이다
   const hired = beat.h.match(/신임 \{role\}에 \{(new|acting)\}/)?.[1];
   if (hired && c) (state.execs ??= {})[`${c.ticker}|${st.v.role}`] = st.v[hired];
