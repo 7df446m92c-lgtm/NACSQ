@@ -14,6 +14,7 @@ import { buildCtx, createInitialState } from '../src/engine/model';
 import { COMPANY_OWN } from '../src/engine/own';
 import { placeStands } from '../src/engine/places';
 import { MemoryKV } from '../src/engine/persist';
+import { initSideArcs } from '../src/engine/sideArcs';
 import { simulateBar } from '../src/engine/sim';
 import { scriptFor } from '../src/engine/stories';
 import type { Beat, Script } from '../src/engine/stories/dsl';
@@ -168,6 +169,8 @@ describe('세계 사건과 맞추기', () => {
   const at = DARK_FROM + 60 * DAY;
   const world = (arcs: Record<string, { stage: string; stageEnd?: number; branch?: string }>) => {
     const state = createInitialState(21, at, ctx);
+    // 세계 사건 일정은 첫 바에서 새로 정하므로, 이미 정해진 것으로 표시해 둔다
+    Object.assign(state, { sideArcs: initSideArcs(21, at), arcsV: 2 });
     for (const [k, a] of Object.entries(arcs)) (state.sideArcs as Record<string, unknown>)[k] = { stage: a.stage, stageStart: at - DAY, stageEnd: a.stageEnd ?? at + 900 * DAY, branch: null, history: a.branch ? [{ branch: a.branch, time: at - DAY }] : [], bundleSent: 99, cycle: 0 };
     return state;
   };
