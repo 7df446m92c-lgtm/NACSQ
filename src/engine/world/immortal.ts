@@ -43,11 +43,11 @@ export const IMMORTAL: WorldArc = {
   first: { after: { key: 'corpwar', days: [24, 38] }, lead: [40, 60] },
   ends: { settle: 1, chill: 1, burst: 1 },
   script: `
-= 흐름 발화 0-30 | mkt+4 DYNL+18 KRSH+18 ZETA+14 BIOT+12 INGT+12 ARSK+8
-= 흐름 확산 0-58 | mkt+8 DYNL+24 KRSH+26 ZETA+22 BIOT+18 INGT+20 OSCP+14 TYRL+8 REOM-8
-= 흐름 확산 64-100 | mkt+6 ARSK+16 DYNL+14 KRSH+14 BIOT+12 TRAT+8
-= 흐름 확산 110-145 | mkt+7 INGT+16 ZETA+16 KRSH+12 OSCP+12 CYDY+10 SCHO+8
-= 흐름 정점 0-30 | mkt+7 DYNL+14 KRSH+16 ZETA+14 INGT+14 BIOT+10
+= 흐름 발화 0-30 | mkt+2 DYNL+9 KRSH+9 ZETA+8 BIOT+6 INGT+6 ARSK+4
+= 흐름 확산 0-58 | mkt+4 DYNL+13 KRSH+14 ZETA+12 BIOT+9 INGT+10 OSCP+8 TYRL+4 REOM-8
+= 흐름 확산 64-100 | mkt+3 ARSK+8 DYNL+8 KRSH+8 BIOT+6 TRAT+4
+= 흐름 확산 110-145 | mkt+3 INGT+8 ZETA+8 KRSH+6 OSCP+6 CYDY+5 SCHO+4
+= 흐름 정점 0-30 | mkt+3 DYNL+8 KRSH+8 ZETA+8 INGT+8 BIOT+5
 = 흐름 결말:settle 0-20 | mkt+1
 = 흐름 결말:chill 0-25 | mkt-3 KRSH-8 ZETA-8 INGT-8
 = 흐름 결말:burst 0-25 | mkt-6 KRSH-16 ZETA-16 DYNL-14 INGT-16
@@ -153,9 +153,9 @@ export const BUST: WorldArc = {
 = 흐름 확산 76-88 | mkt+5 KRSH+9 ZETA+9
 = 흐름 확산 92-112 | mkt-8 KRSH-16 ZETA-16 INGT-12 NFTF-10 ARSK-8 WAYN+4
 = 흐름 정점 0-12 | mkt-4 DYNL-6
-= 흐름 결말:merger 0-240 | mkt+18 CYDY+16 DYNL+12 BIOT+10 KRSH+12 ZETA+10
-= 흐름 결말:winter 0-270 | mkt+12 WAYN+6 ALFD+4 REOM+4 CYDY+10
-= 흐름 결말:seizure 0-240 | mkt+15 CYDY+20 HELX+6 BIOT+8
+= 흐름 결말:merger 0-240 | mkt+9 CYDY+8 DYNL+6 BIOT+5 KRSH+6 ZETA+5
+= 흐름 결말:winter 0-270 | mkt+6 WAYN+3 ALFD+2 REOM+2 CYDY+5
+= 흐름 결말:seizure 0-240 | mkt+7 CYDY+10 HELX+3 BIOT+4
 
 = 전조
 +0h 보 데일리 뷰글 | 영생 회사 사옥, 점심 반찬 {7}가지에서 {3}가지로 | 직원들은 건강을 위한 변화라는 공지를 저장해 뒀다. 미끄럼틀은 점검 중이다. | ZETA-2 KRSH-1.5

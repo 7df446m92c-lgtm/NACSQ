@@ -496,7 +496,7 @@
 }
 .mc-act .mc-day {
   flex: none;
-  max-width: 96px;
+  width: auto;
   text-align: right;
 }
 .mc-act .mc-day b {
@@ -510,6 +510,26 @@
   font-size: 13px;
   font-style: normal;
   color: var(--tz-sub);
+  white-space: nowrap;
+}
+@media (max-width: 700px) {
+  .mc-act li a {
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr) auto;
+    gap: 4px 14px;
+  }
+  .mc-act li a > .in-name {
+    display: contents;
+  }
+  .mc-act .mc-icon {
+    grid-row: 1 / 3;
+  }
+  .mc-act .mc-day {
+    grid-area: 1 / 3;
+  }
+  .mc-act .in-name u {
+    grid-area: 2 / 2 / 3 / 4;
+  }
 }
 .mc-act .over .in-name b {
   color: var(--tz-text-2);

@@ -43,11 +43,11 @@ export const REBUILD: WorldArc = {
   first: { after: { key: 'mako', days: [20, 34] }, lead: [55, 75] },
   ends: { settle: 1, chill: 1, burst: 1 },
   script: `
-= 흐름 발화 0-30 | mkt+3 VISK+14 WAYN+7 NCRP+10 ARSK+6
-= 흐름 확산 0-58 | mkt+6 VISK+18 NCRP+14 WAYN+8 ARSK+9 RDA+6 ALFD+4
-= 흐름 확산 60-120 | mkt+6 ARSK+16 VISK+12 NCRP+12 STRK+4 DLMN+6
-= 흐름 확산 132-175 | mkt+4 VISK+10 WAYN+5 ARSK+8 NCRP+8
-= 흐름 정점 0-30 | mkt+4 VISK+10 ARSK+8 NCRP+10
+= 흐름 발화 0-30 | mkt+1.5 VISK+8 WAYN+3 NCRP+5 ARSK+3
+= 흐름 확산 0-58 | mkt+3 VISK+9 NCRP+8 WAYN+4 ARSK+5 RDA+3 ALFD+2
+= 흐름 확산 60-120 | mkt+3 ARSK+8 VISK+6 NCRP+6 STRK+2 DLMN+3
+= 흐름 확산 132-175 | mkt+2 VISK+5 WAYN+2.5 ARSK+4 NCRP+4
+= 흐름 정점 0-30 | mkt+2 VISK+5 ARSK+4 NCRP+5
 = 흐름 결말:settle 0-20 | mkt+1
 = 흐름 결말:chill 0-25 | mkt-3 VISK-8 NCRP-8
 = 흐름 결말:burst 0-25 | mkt-5 VISK-14 NCRP-12 ARSK-8
@@ -149,9 +149,9 @@ export const HOUSING: WorldArc = {
 = 흐름 발화 24-42 | mkt+6 ARSK+6 VISK+5
 = 흐름 확산 0-62 | mkt-22 ARSK-24 VISK-20 NCRP-22 LUCH-12 WAYN-8 TRAT+8 BRGS+6 REOM+8
 = 흐름 정점 0-14 | mkt-8 ARSK-8 VISK-8
-= 흐름 결말:bailout 0-240 | mkt+24 ARSK+22 VISK+16 NCRP+14 LUCH+14 WAYN+8
-= 흐름 결말:liquid 0-270 | mkt+17 BRGS+6 WAYN+10 VISK+10
-= 흐름 결말:jubilee 0-240 | mkt+21 ALFD+8 VISK+16 NCRP+10 ARSK-6
+= 흐름 결말:bailout 0-240 | mkt+11 ARSK+10 VISK+8 NCRP+6 LUCH+6 WAYN+4
+= 흐름 결말:liquid 0-270 | mkt+8 BRGS+3 WAYN+5 VISK+5
+= 흐름 결말:jubilee 0-240 | mkt+10 ALFD+4 VISK+8 NCRP+5 ARSK-6
 
 = 전조
 +0h 보 WNS | 희망 2, 두 집 건너 한 집 이자 연체 | 은행은 우편 사고라고 했다. 우체국은 배달을 증명했다. 증명서는 {3100~3800}장이다. | NCRP-2 ARSK-2

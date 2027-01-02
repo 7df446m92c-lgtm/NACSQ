@@ -48,11 +48,11 @@ export const BOOM: WorldArc = {
   first: { after: { key: 'null', days: [52, 66] }, lead: [80, 105] },
   ends: { settle: 1, chill: 1, burst: 1 },
   script: `
-= 흐름 발화 0-40 | mkt+4 BRGS+24 CYDY+26 SCHO+6 BRAY+6 EBM-5 MCRT-4
-= 흐름 확산 0-58 | mkt+6 SCHO+34 BRAY+16 CYDY+12 BRGS+10 ZETA+8 EBM-8 MCRT-6 WNS-6
-= 흐름 확산 66-170 | mkt+9 STRK+16 SHRA+24 PTRC+8 CYDY+12 SCHO+14 BRGS+8 WNS-5
-= 흐름 확산 184-255 | mkt+7 VISK+22 NCRP+14 LUCH+10 ORCA+8 CYDY+8 BRGS+6
-= 흐름 정점 0-30 | mkt+5 CYDY+12 BRGS+10 SCHO+8 QDRA+10 APTS+12
+= 흐름 발화 0-40 | mkt+2 BRGS+13 CYDY+14 SCHO+3 BRAY+3 EBM-5 MCRT-4
+= 흐름 확산 0-58 | mkt+3 SCHO+18 BRAY+8 CYDY+6 BRGS+5 ZETA+4 EBM-8 MCRT-6 WNS-6
+= 흐름 확산 66-170 | mkt+5 STRK+8 SHRA+13 PTRC+4 CYDY+6 SCHO+8 BRGS+4 WNS-5
+= 흐름 확산 184-255 | mkt+3 VISK+12 NCRP+8 LUCH+5 ORCA+4 CYDY+4 BRGS+3
+= 흐름 정점 0-30 | mkt+2.5 CYDY+6 BRGS+5 SCHO+4 QDRA+5 APTS+6
 = 흐름 결말:settle 0-150 | mkt+5 EBM+8 MCRT+8 BRGS+5 QDRA-8 APTS-10
 = 흐름 결말:chill 0-150 | mkt-9 BRGS-14 CYDY-18 SCHO-16 VISK-10 SHRA-8 EBM+6 MCRT+5
 = 흐름 결말:burst 0-160 | mkt-18 BRGS-30 CYDY-38 SCHO-32 BRAY-16 VISK-20 STRK-6 SHRA-12 APTS-25 QDRA-15 EBM+10 WNS+5
