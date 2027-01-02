@@ -7,6 +7,8 @@ import type { WorldArc } from './types';
 
 export const CLONE: WorldArc = {
   key: 'clone',
+  scale: '초대형',
+  apart: true,
   name: '클론 전쟁',
   origin: '스타워즈',
   kind: '전쟁',
@@ -48,7 +50,7 @@ export const CLONE: WorldArc = {
   commodity: '원유 첫 달 +50% 안팎, 각서 때 전쟁 전 수준, 파기 뒤 다시 급등. 언옵테늄도 같이 움직이고 비브라늄은 군수 수요로 오른다',
   duration: { 휴면: [72, 120], 전조: [8, 14], 발화: [1.25, 1.35], 확산: [9.4, 9.9], 정점: [0.7, 1.2] },
   first: { on: [2027, 2, 27, 75], range: [60, 120], lead: [400, 830] },
-  ending: (r) => r.weighted(['empire', 'truce', 'split', 'frozen'], [0.2, 0.35, 0.2, 0.25]),
+  ends: { empire: 0.2, truce: 0.35, split: 0.2, frozen: 0.25 },
   script: `
 = 전조 / 7d
 보 외곽 성계 방송 | 드로이드 공장 사찰 협상, 세 번째 회담도 빈손 | 공화국은 지오노시스 공장 전면 사찰을 요구했다. 연합 대표단은 "남의 집 문을 부수면서 초대장이라고 부른다"고 했다. 다음 회담 날짜는 잡히지 않았다. | KUAT+0.6 cl+1 ~cw-eve

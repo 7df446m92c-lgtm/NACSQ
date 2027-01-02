@@ -6,11 +6,13 @@
 //   보 데일리 뷰글 | 제목 | 본문 | 효과
 //   = 흐름 확산 0-120 | mkt+12 CYDY+40     그 단계 0~120일에 걸쳐 조금씩 오르내리는 몫 (합계 %). 기업 가치도 같이 움직여 되돌리지 않는다
 //   = 흐름 결말:burst 0-180 | mkt-20       그 결말이 난 뒤의 여파. 사건이 휴면에 들어가도 이어진다
+//   = 뒷이야기                            사건이 끝난 뒤 +며칠에 나오는 기사. 다음 사건의 씨앗을 둔다 (saga.ts)
 //   = 결말 truce 휴전                      결말 갈래 (이름이 매크로 탭에 나온다)
 //
 // 효과: KUAT+1.5 (종목 %), cl·vib·uno (원자재 %), y2·y10 (국채 금리 bp), mkt-2 (시장 전체 %, 베타만큼),
 //       !3 (중요도, 기본 2), #군사충돌 또는 #군사충돌=0.8 (테마 반응 %), temp (몇 주에 걸쳐 절반쯤 되돌림),
-//       fix (기업 가치까지 바뀜), vibref-30 (비브라늄 균형가 %), ~kind (커뮤니티 대본, 기본은 사건 이름)
+//       fix (기업 가치까지 바뀜), vibref-30 (비브라늄 균형가 %), ~kind (커뮤니티 대본, 기본은 사건 이름),
+//       ?mako=iron,public (그 사건이 이 결말로 끝났을 때만 나온다)
 // 제목·본문의 {12~30}은 그 사이 숫자로 바뀐다.
 import { DAY, HOUR } from '../calendar';
 import type { Tag } from '../data/world';
@@ -35,6 +37,8 @@ export interface WorldArticle {
   temp: boolean;
   fix: boolean;
   talk?: string;
+  /** 앞 사건이 이 결말로 끝났을 때만 나온다 */
+  when?: { key: string; ends: string[] };
 }
 
 export interface Periodic {
@@ -62,6 +66,8 @@ export interface Script {
   drifts: Drift[];
   bundles: Partial<Record<ArcStage, WorldArticle[]>>;
   periodic: Periodic[];
+  /** 사건이 끝난 뒤의 이야기 (at = 결말에서 지난 시간) */
+  echo: WorldArticle[];
   endings: Record<string, { name: string; articles: WorldArticle[] }>;
 }
 
@@ -83,13 +89,17 @@ function effects(a: WorldArticle, src: string, row: string): void {
       a.tags.push({ tag: tag as Tag, I: Number(I ?? 0.6) / 100 });
     } else if (tok === 'temp') a.temp = true;
     else if (tok === 'fix') a.fix = true;
-    else if (tok[0] === '~') a.talk = tok.slice(1);
+    else if (tok[0] === '?') {
+      const [key, ends] = tok.slice(1).split('=');
+      if (!key || !ends) throw new Error(`조건 형식 오류: ${tok} (${row})`);
+      a.when = { key, ends: ends.split(',') };
+    } else if (tok[0] === '~') a.talk = tok.slice(1);
     else throw new Error(`효과 형식 오류: ${tok} (${row})`);
   }
 }
 
 export function parseScript(src: string): Script {
-  const out: Script = { drifts: [], bundles: {}, periodic: [], endings: {} };
+  const out: Script = { drifts: [], bundles: {}, periodic: [], echo: [], endings: {} };
   let list: WorldArticle[] | undefined;
   let timed = true;
   for (const raw of src.split('\n')) {
@@ -114,13 +124,18 @@ export function parseScript(src: string): Script {
       }
       const per = head.match(/^(\S+) \/ (\d+)d(?: (\d+)-(\d+))?$/);
       const end = head.match(/^결말 (\w+) (.+)$/);
+      if (head === '뒷이야기') {
+        list = out.echo;
+        timed = true;
+        continue;
+      }
       const stage = (per?.[1] ?? (end ? '결말' : head)) as ArcStage;
       if (!STAGE.includes(stage)) throw new Error(`단계 이름 오류: ${row}`);
       list = [];
       timed = !per;
       if (per) out.periodic.push({ stage, every: Number(per[2]) * DAY, from: Number(per[3] ?? 1) * DAY, to: Number(per[4] ?? 9999) * DAY, items: list });
       else if (end) out.endings[end[1]] = { name: end[2], articles: list };
-      else out.bundles[stage] = list;
+      else list = out.bundles[stage] ??= list;
       continue;
     }
     const [head, h, b, fx = ''] = row.split('|').map((x) => x.trim());
@@ -130,5 +145,7 @@ export function parseScript(src: string): Script {
     effects(a, fx, row);
     list.push(a);
   }
+  // 연대기(saga.ts)에서 덧붙인 기사까지 시각 순서로
+  for (const l of [...Object.values(out.bundles), out.echo, ...Object.values(out.endings).map((e) => e.articles)]) l.sort((a, b) => a.at - b.at);
   return out;
 }

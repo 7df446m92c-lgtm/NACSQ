@@ -144,27 +144,6 @@
 }
 
 /* 다가오는 사건 */
-.macro .mc-soon {
-  margin-top: 8px;
-}
-.mc-soon .in-name i,
-.mc-soon .in-val em {
-  font-size: 14px;
-}
-.mc-soon .in-name i em {
-  font-weight: 600;
-  color: var(--tz-red);
-}
-.mc-soon .in-name u {
-  margin-top: 2px;
-  font-size: 15px;
-  line-height: 1.5;
-  color: var(--tz-sub);
-  word-break: keep-all;
-}
-.mc-soon .mc-day {
-  width: auto;
-}
 .mc-day em {
   font-weight: 500;
   color: var(--tz-sub);
@@ -432,4 +411,117 @@
   .macro .mc-moves {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
+}
+
+/* 연대기: 막마다 이어지는 사건 */
+.mc-act {
+  margin-top: 20px;
+  padding: 20px 20px 8px;
+  border-radius: 20px;
+  background: var(--tz-fill-2);
+}
+.mc-act h4 {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 18px;
+  font-weight: 700;
+  color: var(--tz-text);
+}
+.mc-act h4 span {
+  padding: 4px 9px;
+  border-radius: 8px;
+  background: var(--tz-fill);
+  font-size: 13px;
+  color: var(--tz-text-2);
+}
+.macro .mc-act > p {
+  margin: 8px 0 0;
+  font-size: 15px;
+  line-height: 1.55;
+  color: var(--tz-text-2);
+  word-break: keep-all;
+}
+.mc-act ol {
+  margin: 8px 0 0;
+  padding: 0;
+  list-style: none;
+}
+.mc-act li {
+  position: relative;
+}
+.mc-act li + li::before {
+  content: '';
+  position: absolute;
+  left: 21px;
+  top: -14px;
+  height: 24px;
+  width: 2px;
+  background: var(--tz-line);
+}
+.mc-act li a {
+  display: flex;
+  align-items: flex-start;
+  gap: 14px;
+  padding: 14px 0;
+  color: var(--tz-text);
+  text-decoration: none;
+}
+.mc-act .in-name {
+  flex: 1;
+  min-width: 0;
+}
+.mc-act .in-name b {
+  font-size: 17px;
+  white-space: normal;
+}
+.mc-act .in-name b em {
+  margin-left: 6px;
+  padding: 2px 7px;
+  border-radius: 7px;
+  background: var(--tz-fill);
+  font-size: 12px;
+  font-style: normal;
+  color: var(--tz-red);
+}
+.mc-act .in-name u {
+  display: block;
+  margin-top: 4px;
+  font-size: 14px;
+  line-height: 1.55;
+  color: var(--tz-text-2);
+  text-decoration: none;
+  white-space: normal;
+  word-break: keep-all;
+}
+.mc-act .mc-day {
+  flex: none;
+  max-width: 96px;
+  text-align: right;
+}
+.mc-act .mc-day b {
+  font-size: 15px;
+  white-space: normal;
+  word-break: keep-all;
+}
+.mc-act .mc-day em {
+  display: block;
+  margin-top: 3px;
+  font-size: 13px;
+  font-style: normal;
+  color: var(--tz-sub);
+}
+.mc-act .over .in-name b {
+  color: var(--tz-text-2);
+}
+.macro .mc-nowbox a {
+  display: inline-block;
+  margin-top: 10px;
+  font-size: 15px;
+  font-weight: 600;
+  color: var(--tz-blue);
+  text-decoration: none;
+}
+.macro .mc-nowbox + .mc-nowbox {
+  margin-top: 12px;
 }

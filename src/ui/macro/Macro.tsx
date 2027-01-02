@@ -1,5 +1,5 @@
 // 매크로 탭 (#/macro): 지금 NUCA 시장에 걸려 있는 큰 흐름. 사건 하나를 누르면 상세(#/macro/사건)로 들어간다.
-// 진행 중인 세계 사건 → 앞으로 터질 사건과 날짜 → 쉬는 사건. 옆: 대통령, 일정, 원자재, 지나간 큰 사건.
+// 진행 중인 세계 사건 → 연대기(막마다 이어지는 사건과 날짜) → 쉬는 사건. 옆: 대통령, 일정, 원자재, 지나간 큰 사건.
 // 금리·지지율 칸과 위쪽 요약 칸은 사용자가 뺀 것이라 두지 않는다. 금리·원자재 차트는 지수·선물 화면(#/ix)에서 본다.
 import { useEffect, useState } from 'react';
 import type { ArcView, MacroView } from '../../engine/macro';
@@ -32,6 +32,8 @@ const reYear = (s: string) => `RE${Number(s.slice(0, 4)) - 2000}`;
 const LIVE: ArcView['stage'][] = ['발화', '확산', '정점', '결말'];
 const isLive = (a: ArcView) => LIVE.includes(a.stage);
 const igniteAt = (a: ArcView) => a.schedule.find((x) => x.stage === '발화')?.at ?? Infinity;
+/** 이번 연대기에서 이미 끝난 사건 */
+const isOver = (a: ArcView) => a.stage === '휴면' && a.past.length > 0;
 const nameOf = (a: ArcView, s: ArcView['stage']) => a.stageName[s] ?? s;
 const MOVE = { ix: '종합지수', cl: '원유', vib: '비브라늄', uno: '언옵테늄' } as const;
 
@@ -68,8 +70,11 @@ export function Macro({ eng, id, open }: { eng: EngineView; id: string | null; o
 
 function Main({ v, now }: { v: MacroView; now: number }) {
   const live = v.arcs.filter(isLive).sort((a, b) => b.since - a.since);
-  const soon = v.arcs.filter((a) => !isLive(a)).sort((a, b) => igniteAt(a) - igniteAt(b));
+  const soon = v.arcs.filter((a) => !isLive(a) && !isOver(a)).sort((a, b) => igniteAt(a) - igniteAt(b));
   const [all, setAll] = useKept('macro.past', false);
+  const [more, setMore] = useKept('macro.saga', false);
+  // 지금 몇 막인가: 아직 안 끝난 사건이 있는 첫 막
+  const now0 = Math.max(0, v.saga.findIndex((x) => x.arcs.some((k) => !isOver(v.arcs.find((a) => a.key === k)!))));
   const c = v.commodity;
   return (
     <>
@@ -93,26 +98,27 @@ function Main({ v, now }: { v: MacroView; now: number }) {
             </>
           )}
 
-          <h3 className="in-sub">다가오는 사건</h3>
-          <p className="in-note">시장 참여자는 모르는 날짜예요. 조짐이 시작되면 관련 소식이 먼저 나와요.</p>
-          <ul className="in-list mc-soon">
-            {soon.slice(live.length ? 0 : 1).map((a) => (
-              <li key={a.key}>
-                <a href={`#/macro/${a.key}`}>
-                  <ArcIcon kind={a.kind} />
-                  <span className="in-name">
-                    <b>{a.name}</b>
-                    <i>{a.stage === '전조' ? <em>조짐이 보여요</em> : `${ymd(a.schedule[0]?.at ?? now, now)}부터 조짐`}</i>
-                    <u>{a.summary}</u>
-                  </span>
-                  <span className="in-val mc-day">
-                    <b>{dLeft(igniteAt(a), now)}</b>
-                    <em>{ymd(igniteAt(a), now)}</em>
-                  </span>
-                </a>
-              </li>
-            ))}
-          </ul>
+          <h3 className="in-sub">이어지는 이야기</h3>
+          <p className="in-note">앞 사건이 어떻게 끝났는지가 다음 사건을 불러요. 날짜는 시장 참여자가 모르는 것이에요.</p>
+          {v.saga.slice(0, more ? undefined : now0 + 2).map((x, k) => (
+            <div key={x.name} className="mc-act">
+              <h4>
+                <span>{k + 1}막</span>
+                {x.name}
+              </h4>
+              <p>{x.line}</p>
+              <ol>
+                {x.arcs.map((key) => (
+                  <SagaRow key={key} a={v.arcs.find((a) => a.key === key)!} peak={x.peak === key} now={now} />
+                ))}
+              </ol>
+            </div>
+          ))}
+          {!more && v.saga.length > now0 + 2 && (
+            <button className="in-more" onClick={() => setMore(true)}>
+              뒤에 올 이야기 더 보기
+            </button>
+          )}
 
           <h3 className="in-sub">쉬는 사건</h3>
           <ul className="mc-rest">
@@ -195,6 +201,50 @@ function Main({ v, now }: { v: MacroView; now: number }) {
   );
 }
 
+/** 연대기 한 줄: 왜 일어났는지와 언제인지 */
+function SagaRow({ a, peak, now }: { a: ArcView; peak: boolean; now: number }) {
+  const over = isOver(a);
+  const at = igniteAt(a);
+  const last = a.past[a.past.length - 1];
+  return (
+    <li className={over ? 'over' : isLive(a) ? 'on' : ''}>
+      <a href={`#/macro/${a.key}`}>
+        <ArcIcon kind={a.kind} off={over} />
+        <span className="in-name">
+          <b>
+            {a.name}
+            {peak && <em>절정</em>}
+          </b>
+          <u>{a.why?.text ?? a.summary}</u>
+        </span>
+        <span className="in-val mc-day">
+          {over ? (
+            <>
+              <b>{last.branch}</b>
+              <em>{ymd(last.time, now)} 끝</em>
+            </>
+          ) : isLive(a) ? (
+            <>
+              <b className="hot">지금</b>
+              <em>{nameOf(a, a.stage)}</em>
+            </>
+          ) : at === Infinity ? (
+            <>
+              <b>조짐</b>
+              <em>날짜 모름</em>
+            </>
+          ) : (
+            <>
+              <b>{dLeft(at, now)}</b>
+              <em>{ymd(at, now)}</em>
+            </>
+          )}
+        </span>
+      </a>
+    </li>
+  );
+}
+
 function LiveCard({ a, now }: { a: ArcView; now: number }) {
   const act = a.acts[a.acts.length - 1];
   const next = a.schedule[0];
@@ -212,7 +262,8 @@ function LiveCard({ a, now }: { a: ArcView; now: number }) {
         <Chip a={a} />
       </div>
       <p>{a.now}</p>
-      {isLive(a) && <Bar a={a} />}
+      {isLive(a) && !a.secret && <Bar a={a} />}
+      {isLive(a) && a.secret && <div className="mc-nextline"><span>{a.secret}</span></div>}
       {next && (
         <div className="mc-nextline">
           <span>다음 단계 {nameOf(a, next.stage)}</span>
@@ -277,7 +328,7 @@ function Detail({ a, eng, open }: { a: ArcView; eng: EngineView; open: (t: strin
         <div>
           <h1>{a.name}</h1>
           <p>
-            {isLive(a) && a.acts[0] ? `${ymd(a.acts[0].at, now)}에 시작, ${dayNo(now) - dayNo(a.acts[0].at) + 1}일째` : `${ymd(igniteAt(a), now)}${a.kind === '호황' ? '에 시작해요' : '에 터져요'} (${dLeft(igniteAt(a), now)})`}
+            {isLive(a) && a.acts[0] ? `${ymd(a.acts[0].at, now)}에 시작, ${dayNo(now) - dayNo(a.acts[0].at) + 1}일째` : isOver(a) ? `${ymd(a.past[a.past.length - 1].time, now)}에 끝났어요. ${a.past[a.past.length - 1].branch}` : igniteAt(a) === Infinity ? a.secret : `${ymd(igniteAt(a), now)}${a.kind === '호황' ? '에 시작해요' : '에 터져요'} (${dLeft(igniteAt(a), now)})`}
           </p>
         </div>
         <Chip a={a} />
@@ -286,6 +337,13 @@ function Detail({ a, eng, open }: { a: ArcView; eng: EngineView; open: (t: strin
 
       <div className="in-grid">
         <section>
+          {a.why && (
+            <div className="mc-nowbox">
+              <span>왜 일어났나요</span>
+              <p>{a.why.text}</p>
+              <a href={`#/macro/${a.why.from.key}`}>앞선 사건: {a.why.from.name} ›</a>
+            </div>
+          )}
           <div className="mc-nowbox">
             <span>지금</span>
             <p>{a.now}</p>
@@ -349,24 +407,31 @@ function Detail({ a, eng, open }: { a: ArcView; eng: EngineView; open: (t: strin
                   <b>{nameOf(a, a.stage)}</b>
                 </li>
               )}
-              {a.schedule.map((x) => (
+              {(isOver(a) ? [] : a.schedule).map((x) => (
                 <li key={x.stage + x.at} className="next">
                   <span>{ymd(x.at, now)}</span>
                   <b>{nameOf(a, x.stage)}</b>
                   <em>{dLeft(x.at, now)}</em>
                 </li>
               ))}
+              {a.secret && !isOver(a) && (
+                <li className="next">
+                  <b>{a.secret}</b>
+                </li>
+              )}
             </ol>
           </div>
-          <div>
-            <h3>결말 갈래</h3>
-            <ul className="mc-ends">
-              {a.endings.map((e) => (
-                <li key={e}>{e}</li>
-              ))}
-            </ul>
-            {a.past.length > 0 && <p className="in-note">지난 결말: {a.past.map((p) => `${p.branch} (${ymd(p.time, now)})`).join(', ')}</p>}
-          </div>
+          {(!a.secret || a.past.length > 0) && (
+            <div>
+              <h3>{a.secret ? '지난 결말' : '결말 갈래'}</h3>
+              <ul className="mc-ends">
+                {a.endings.map((e) => (
+                  <li key={e}>{e}</li>
+                ))}
+              </ul>
+              {a.past.length > 0 && <p className="in-note">지난 결말: {a.past.map((p) => `${p.branch} (${ymd(p.time, now)})`).join(', ')}</p>}
+            </div>
+          )}
           <div>
             <h3>원자재</h3>
             <p className="in-note">{a.commodity}</p>

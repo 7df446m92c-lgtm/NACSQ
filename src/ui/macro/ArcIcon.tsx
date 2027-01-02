@@ -6,6 +6,7 @@ const S = { stroke: '#fff', strokeWidth: 2.6, strokeLinecap: 'round', strokeLine
 
 const ART: Record<ArcView['kind'], { bg: string; art: ReactNode }> = {
   호황: { bg: '#f59f00', art: <path d="M10 28l7-8 5 4 8-11M24 13h6v6" {...S} /> },
+  폭락: { bg: '#4e5968', art: <path d="M10 12l7 8 5-4 8 11M24 27h6v-6" {...S} /> },
   전쟁: { bg: '#f04452', art: <path d="M12 12l16 16M28 12 12 28M10 24l6 6M30 24l-6 6" {...S} /> },
   재난: { bg: '#ff8a3d', art: (<><path d="M20 10 31 29H9Z" {...S} /><path d="M20 17v5" {...S} /><circle cx="20" cy="26" r="1.5" fill="#fff" /></>) },
   기업: { bg: '#6b7684', art: <path d="M11 30V14l9-4v20M20 17h9v13M8.5 30h23M15 17v0M15 22v0M24.5 22v0" {...S} /> },

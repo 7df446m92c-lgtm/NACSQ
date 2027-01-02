@@ -27,8 +27,8 @@ export const NULLSEC: WorldArc = {
   ],
   commodity: '비브라늄 확산 때 +10% 안팎 (방어 기체 장갑)',
   duration: { 휴면: [84, 140], 전조: [6, 10], 발화: [0.8, 0.95], 확산: [2.2, 3.2], 정점: [0.35, 0.6] },
-  first: { range: [96, 112], lead: [150, 190] },
-  ending: (r) => r.weighted(['accord', 'purge', 'enclave'], [0.4, 0.35, 0.25]),
+  first: { lead: [150, 190] },
+  ends: { accord: 0.4, purge: 0.35, enclave: 0.25 },
   script: `
 = 전조 / 13d
 공 자율기계 안전위원회 | 옴닉 실종 신고 분기 {1800~2600}건… "통계적 변동" | 위원회는 물건에는 실종이 아니라 분실이라는 말을 쓰라고 권고했다. | OMNC-0.8
@@ -97,8 +97,9 @@ export const MAKO: WorldArc = {
   ],
   commodity: '원유 발화 +6%, 확산 +10% (비상 발전 수요)',
   duration: { 휴면: [84, 140], 전조: [6, 9], 발화: [0.6, 0.9], 확산: [2, 3], 정점: [0.4, 0.7] },
-  first: { range: [158, 175], lead: [180, 220] },
-  ending: (r) => r.weighted(['lifestream', 'iron', 'public'], [0.4, 0.3, 0.3]),
+  first: { after: { key: 'boom', days: [75, 100], start: true }, lead: [75, 100] },
+  ends: { lifestream: 0.4, iron: 0.3, public: 0.3 },
+  sway: { 'null=accord': { lifestream: 1.2 }, 'pandora=B': { iron: 1.3 }, 'pandora=C': { public: 1.3 } },
   script: `
 = 전조 / 14d
 보 미드가르 타임스 | 슬럼 공동 우물 {3~7}곳 초록빛으로 변해 | 신라 일렉트릭은 마셔도 된다고 했다. 시음 행사에 회사 임원은 오지 않았다. | SHRA-0.8
@@ -165,11 +166,12 @@ export const RACCOON: WorldArc = {
   ],
   commodity: '직접 영향 작음. 정점에서 원유 −5% (이동 제한)',
   duration: { 휴면: [96, 150], 전조: [7, 10], 발화: [0.25, 0.4], 확산: [0.9, 1.5], 정점: [0.15, 0.25] },
-  first: { range: [262, 270], lead: [275, 320] },
-  ending: (r) => r.weighted(['sterilize', 'contained', 'expose'], [0.45, 0.25, 0.3]),
+  first: { lead: [60, 80] },
+  ends: { sterilize: 0.45, contained: 0.25, expose: 0.3 },
+  sway: { 'rubicon=fire': { sterilize: 1.2 }, 'mako=public': { expose: 1.3 } },
   script: `
 = 전조 / 15d
-보 라쿤 타임스 | 아크레이 등산객 {3~6}명 실종… 수색견이 산 입구에서 멈춰 | 핸들러는 개가 16년 전에도 그 자리에서 멈췄다고 말했다. | UMBR-1 HELX+0.4
+보 라쿤 타임스 | 아크레이 등산객 {3~6}명 실종… 수색견이 산 입구에서 멈춰 | 핸들러는 개가 RE11에도 그 자리에서 멈췄다고 말했다. | UMBR-1 HELX+0.4
 보 라쿤 타임스 | 시 병원에 물린 환자 급증… 엄브렐러 "들개 주의" | 환자들은 사람이 물었다고 진술했다. 진술란에는 '혼란 상태'라고 적혔다. | UMBR-1.2
 루 소문 게시판 | 엄브렐러 청소 직원 "지하 7층은 층수 표시가 없다" | 글쓴이는 다음 날 승진했다는 글을 올리고 계정을 지웠다. | UMBR-0.8
 공 NACSQ 공시 | 엄브렐러, 라쿤시티 학교에 비타민 무상 공급 | 부모 동의서에는 '장기 관찰' 항목이 있다. 글씨 크기는 5포인트다. | UMBR+0.8
@@ -230,8 +232,9 @@ export const RUBICON: WorldArc = {
   ],
   commodity: '원유 확산 −6% (대체 에너지 기대), 정점에서 언옵테늄 +15%',
   duration: { 휴면: [84, 140], 전조: [5, 8], 발화: [0.7, 1], 확산: [2.5, 3.5], 정점: [0.3, 0.5] },
-  first: { range: [318, 335], lead: [200, 230] },
-  ending: (r) => r.weighted(['fire', 'monopoly', 'liberate'], [0.35, 0.35, 0.3]),
+  first: { lead: [55, 75] },
+  ends: { fire: 0.35, monopoly: 0.35, liberate: 0.3 },
+  sway: { 'mako=lifestream': { liberate: 1.2 }, 'mako=iron': { monopoly: 1.4 }, 'mako=public': { liberate: 1.3 } },
   script: `
 = 전조
 +0h 공 행성봉쇄기구 | 루비콘 3 대기에서 붉은 입자 재관측 | 기구는 먼지라고 했다. 먼지를 지키는 위성 {12~20}기가 추가로 배치됐다. | ARQB+3 BALM+2
@@ -251,10 +254,10 @@ export const RUBICON: WorldArc = {
 = 확산 / 9d 3-100
 보 외곽 성계 방송 | 루비콘 주민, 코랄 먹고 버틴다 | 다른 먹을 것은 {8}년 전에 탔다. | ARQB-0.4
 보 외곽 성계 방송 | 같은 용병이 오전엔 발람, 오후엔 아르카부스 의뢰 수행 | 양사는 계약 위반이 아니라고 확인했다. | BALM-0.5 ARQB+0.5
-루 소문 게시판 | 코랄에 의식이 있다는 연구원 글 | 마지막 문장은 "태우면 비명을 지른다. 8년 전에도 그랬다"였다. | ARQB-1.5
+루 소문 게시판 | 코랄에 의식이 있다는 연구원 글 | 마지막 문장은 "태우면 비명을 지른다. 그때도 그랬다"였다. | ARQB-1.5
 공 행성봉쇄기구 | 루비콘 난민선 {5~9}척 회항 명령 | 오염 우려 때문이다. 배에는 검사 장비가 있었다. | HELX+0.6
 = 정점
-+0h 공 행성봉쇄기구 | 코랄 농도 임계치 접근… 인접 성계 대피 권고 | 8년 전 불은 사흘 만에 항성계 하나를 지웠다. 이번에 모인 양은 그때의 {3~5}배다. | mkt-1.6 ARQB-5 KUAT-3 RDA-2 ORCA-2 uno+12 HELX+2 !3 temp #항로차단=0.5
++0h 공 행성봉쇄기구 | 코랄 농도 임계치 접근… 인접 성계 대피 권고 | RE19의 불은 사흘 만에 항성계 하나를 지웠다. 이번에 모인 양은 그때의 {3~5}배다. | mkt-1.6 ARQB-5 KUAT-3 RDA-2 ORCA-2 uno+12 HELX+2 !3 temp #항로차단=0.5
 = 결말 fire 두 번째 불
 +0h 보 외곽 성계 방송 | 코랄 다시 불탔다… 루비콘 성계 소실 | 불을 붙인 쪽은 그것이 구하는 길이라고 했다. 이름 대신 번호로 불리던 용병이었다. | mkt-0.8 ARQB-22 BALM-4 SHRA+6 STRK+4 KUAT-2 ANHM+2 cl+7 uno+5 !3 fix
 = 결말 monopoly 아르카부스 독점
@@ -266,6 +269,7 @@ export const RUBICON: WorldArc = {
 
 export const CORPWAR: WorldArc = {
   key: 'corpwar',
+  scale: '초대형',
   name: '4차 기업전쟁',
   origin: '사이버펑크',
   kind: '기업',
@@ -289,8 +293,9 @@ export const CORPWAR: WorldArc = {
   ],
   commodity: '원유 확산 +12% (해상 시설 피해)',
   duration: { 휴면: [96, 150], 전조: [6, 9], 발화: [1.5, 2], 확산: [3, 4.5], 정점: [0.3, 0.5] },
-  first: { range: [384, 402], lead: [210, 240] },
-  ending: (r) => r.weighted(['tower', 'nationalize', 'handshake'], [0.4, 0.3, 0.3]),
+  first: { lead: [55, 75] },
+  ends: { tower: 0.4, nationalize: 0.3, handshake: 0.3 },
+  sway: { 'housing=bailout': { handshake: 1.3 }, 'housing=liquid': { tower: 1.5 }, 'housing=jubilee': { nationalize: 1.5 } },
   script: `
 = 전조
 +0h 보 WNS | 해양 조선사 IHAG 파산… 오텍·CINO 동시에 인수 의향서 | 입찰장에는 변호사보다 경호원이 많았다. | OTEC+1.5

@@ -24,8 +24,9 @@ export const LAPLACE: WorldArc = {
   ],
   commodity: '비브라늄 확산 +6%',
   duration: { 휴면: [96, 150], 전조: [5, 8], 발화: [0.4, 0.7], 확산: [1.8, 2.6], 정점: [0.25, 0.4] },
-  first: { range: [448, 464], lead: [180, 210] },
-  ending: (r) => r.weighted(['open', 'buried', 'deal'], [0.4, 0.35, 0.25]),
+  first: { lead: [50, 70] },
+  ends: { open: 0.4, buried: 0.35, deal: 0.25 },
+  sway: { 'corpwar=tower': { open: 1.3 }, 'corpwar=nationalize': { buried: 1.4 }, 'corpwar=handshake': { deal: 1.5 } },
   script: `
 = 전조
 +0h 보 고담 가제트 | 비스트 재단, 미술품 {90~130}점 한꺼번에 매각 | 수집가들은 집안이 이사를 간다고 했다. 어디로 가는지는 비싼 값에 팔린다. | ANHM-1
@@ -80,8 +81,9 @@ export const LV426: WorldArc = {
   ],
   commodity: '직접 영향 작음',
   duration: { 휴면: [96, 150], 전조: [4, 6], 발화: [0.6, 0.9], 확산: [1.5, 2.2], 정점: [0.25, 0.4] },
-  first: { range: [528, 545], lead: [130, 160] },
-  ending: (r) => r.weighted(['nuked', 'covered', 'sample'], [0.45, 0.3, 0.25]),
+  first: { lead: [45, 60] },
+  ends: { nuked: 0.45, covered: 0.3, sample: 0.25 },
+  sway: { 'laplace=open': { nuked: 1.4 }, 'laplace=buried': { covered: 1.6 }, 'laplace=deal': { sample: 1.7 } },
   script: `
 = 전조
 +0h 보 외곽 성계 방송 | LV-426에서 {12}초 간격 반복 신호 | 웨이랜드 유타니는 조난 신호라고 했다. 언어학자 한 명은 경고에 가깝다고 했다. 그는 계약이 끝났다. | WYLT+0.8
@@ -114,6 +116,7 @@ export const LV426: WorldArc = {
 
 export const SKYNET: WorldArc = {
   key: 'skynet',
+  scale: '초대형',
   name: '심판의 날',
   origin: '터미네이터',
   kind: '기계',
@@ -136,8 +139,9 @@ export const SKYNET: WorldArc = {
   ],
   commodity: '정점에서 원유 +8%, 언옵테늄 +8%',
   duration: { 휴면: [96, 150], 전조: [6, 9], 발화: [0.5, 0.8], 확산: [0.7, 1], 정점: [0.15, 0.25] },
-  first: { range: [548, 556], lead: [210, 240] },
-  ending: (r) => r.weighted(['dyson', 'threehours', 'quiet'], [0.45, 0.25, 0.3]),
+  first: { lead: [50, 70] },
+  ends: { dyson: 0.45, threehours: 0.25, quiet: 0.3 },
+  sway: { 'null=accord': { dyson: 1.3 }, 'null=purge': { quiet: 0.5, threehours: 1.3 }, 'bust=winter': { threehours: 1.5 }, 'bust=seizure': { quiet: 1.5 } },
   script: `
 = 전조
 +0h 공 NACSQ 공시 | 사이버다인, 연합 전략 방어망 단독 우선협상자 선정 | 다른 입찰자들의 제안서는 {0.4}초 만에 탈락했다. 심사도 사이버다인 제품이 했다. | CYDY+4 MCRT+1.5
@@ -193,8 +197,9 @@ export const RESONANCE: WorldArc = {
   ],
   commodity: '언옵테늄 확산 +8% (시험 시료 수요 단절과 항로 교란)',
   duration: { 휴면: [96, 150], 전조: [5, 8], 발화: [0.2, 0.35], 확산: [1.2, 2], 정점: [0.25, 0.4] },
-  first: { range: [655, 675], lead: [180, 210] },
-  ending: (r) => r.weighted(['closed', 'warhead', 'storms'], [0.4, 0.3, 0.3]),
+  first: { lead: [50, 70] },
+  ends: { closed: 0.4, warhead: 0.3, storms: 0.3 },
+  sway: { 'skynet=dyson': { closed: 1.3 }, 'skynet=threehours': { warhead: 1.4 }, 'skynet=quiet': { storms: 1.3 } },
   script: `
 = 전조
 +0h 공 NACSQ 공시 | 블랙 메사, 역대 가장 순수한 외계 결정 확보 | 어디서 구했는지는 공급자의 요청으로 밝히지 않는다. 공급자는 서류 가방을 들고 왔다. | BLKM+2
@@ -227,6 +232,7 @@ export const RESONANCE: WorldArc = {
 
 export const VOIDOUT: WorldArc = {
   key: 'voidout',
+  scale: '초대형',
   name: '보이드아웃',
   origin: '데스 스트랜딩',
   kind: '재난',
@@ -249,8 +255,9 @@ export const VOIDOUT: WorldArc = {
   ],
   commodity: '원유 발화 −6% (이동 중단), 결말에서 되돌림',
   duration: { 휴면: [96, 150], 전조: [5, 8], 발화: [0.4, 0.7], 확산: [1.8, 2.8], 정점: [0.3, 0.5] },
-  first: { range: [738, 756], lead: [180, 210] },
-  ending: (r) => r.weighted(['strand', 'islands', 'fragile'], [0.45, 0.3, 0.25]),
+  first: { lead: [50, 70] },
+  ends: { strand: 0.45, islands: 0.3, fragile: 0.25 },
+  sway: { 'resonance=closed': { strand: 1.3 }, 'resonance=warhead': { islands: 1.3 }, 'resonance=storms': { fragile: 1.4 } },
   script: `
 = 전조
 +0h 보 브리지스 카이랄 속보 | 배달 상자 {3~6}개에서 기폭 장치 발견 | 보낸 사람 칸에는 모두 '받는 사람'의 이름이 있었다. | BRGS-1.5 HELX+1
@@ -307,8 +314,9 @@ export const REPLICANT: WorldArc = {
   ],
   commodity: '직접 영향 작음',
   duration: { 휴면: [96, 150], 전조: [5, 8], 발화: [0.5, 0.8], 확산: [2, 3], 정점: [0.2, 0.35] },
-  first: { range: [840, 860], lead: [180, 210] },
-  ending: (r) => r.weighted(['person', 'product', 'exodus'], [0.35, 0.35, 0.3]),
+  first: { lead: [50, 70] },
+  ends: { person: 0.35, product: 0.35, exodus: 0.3 },
+  sway: { 'voidout=strand': { person: 1.4 }, 'voidout=islands': { product: 1.5 }, 'voidout=fragile': { person: 1.2, exodus: 1.3 } },
   script: `
 = 전조
 +0h 루 소문 게시판 | 대정전 때 사라진 타이렐 기록 {1}건이 돌아왔다 | 항목 이름은 '출고'가 아니라 '출생'이었다고 한다. | TYRL-1.5

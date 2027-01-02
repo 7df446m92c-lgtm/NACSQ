@@ -2,7 +2,7 @@
 import type { ArcStage } from '../types';
 import { WORLD_ARCS, type WorldArc } from '../world';
 
-export type ArcInfo = Omit<WorldArc, 'duration' | 'first' | 'ending' | 'script'> & {
+export type ArcInfo = Omit<WorldArc, 'duration' | 'first' | 'ending' | 'ends' | 'sway' | 'script'> & {
   /** 기사에 사건 이름이 없을 때 제목으로 찾기 */
   re?: RegExp;
   /** 결말 갈래 (판도라만 직접 적는다) */
