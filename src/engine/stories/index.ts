@@ -12,6 +12,7 @@ import { shortName } from '../data/nicknames';
 import { wordFor } from '../data/recallWords';
 import { ROLES, execOf, makeName } from '../data/people';
 import { emit, labelFor, type NewsContext } from '../news';
+import { placeStands } from '../places';
 import { josa } from '../president';
 import { Rng, strKey } from '../rng';
 import { fillLine } from '../talk/dsl';
@@ -224,6 +225,8 @@ function tell(ctx: NewsContext, st: Story): void {
   const headline = fillLine(wordFor(st.ticker, beat.h), slots, rng);
   const body = fillLine(wordFor(st.ticker, beat.b), slots, rng);
   if (headline === null || body === null) return;
+  // 이야기의 무대가 그사이 사라졌으면 거기서 끝난다
+  if (!placeStands(state, `${headline} ${body}`, st.at)) return;
   // 이야기가 뒤로 갈수록 새로 놀랄 일이 줄어든다
   const move = branchMoves(list)[at] * st.size * Math.pow(0.8, st.n - 1) * rng.range(0.7, 1.3);
   const { certainty, source } = c ? labelFor(headline, c.home, rng.chance(0.5) && headline.startsWith(slots.name) ? '공식' : '보도', rng, body) : { certainty: '보도' as const, source: headline.match(/^(연합 [가-힣]+[청부원단]|연합의회|자율기계 안전위원회|비브라늄 수출청)(?=[, "])/)?.[1] ?? (st.scope === 'sector' ? '연합 관보' : st.v.src ?? '브리지스 카이랄 속보') };

@@ -5,6 +5,7 @@
 //  - 결말은 대개 덮이거나 잊힌다 (사안 hush). 가끔 누군가 조용히 돕는다.
 //  - 상처를 자세히 묘사하거나 죽음을 놀리지 않는다. 주가·증시 얘기는 다른 기사처럼 쓰지 않는다.
 //  - 전쟁·정변·대형 참사 같은 매크로 사건은 arcs.ts·sideArcs.ts가 맡는다.
+//  - 매크로 사건으로 사라지는 도시나 시설이 나오면 places.ts에 그곳이 있는지 본다.
 import { etToUtc } from '../calendar';
 import type { SectorCode } from '../data/companies';
 import type { SectorTemplate } from '../data/newsTemplates';
@@ -18,8 +19,8 @@ import { DARK_LISTED } from './listed';
 import { DARK_SECTOR } from './sector';
 import { SOCIETY } from './society';
 
-/** 이때부터 나오는 기사에 적용한다. 그 전에 나온 기사와 시세는 그대로다 (한국 시각 2027-01-03 12:00) */
-export const DARK_FROM = etToUtc({ y: 2027, m: 1, d: 2 }, 22 * 60);
+/** 이때부터 나오는 기사에 적용한다. 그 전에 나온 기사와 시세는 그대로다 (한국 시각 2027-01-04 00:00) */
+export const DARK_FROM = etToUtc({ y: 2027, m: 1, d: 3 }, 10 * 60);
 /** 회사 기사·업종 기사에서 어두운 기사를 고르는 비중 */
 export const DARK_RATE = 0.65;
 

@@ -12,6 +12,7 @@ import { CITY_FEATURES, COMPANY_FEATURES } from '../src/engine/data/restNews';
 import { Engine } from '../src/engine/engine';
 import { buildCtx, createInitialState } from '../src/engine/model';
 import { COMPANY_OWN } from '../src/engine/own';
+import { placeStands } from '../src/engine/places';
 import { MemoryKV } from '../src/engine/persist';
 import { simulateBar } from '../src/engine/sim';
 import { scriptFor } from '../src/engine/stories';
@@ -149,5 +150,40 @@ describe('앞으로 나올 기사부터 적용', () => {
     const all = b.newsPage({ level: 'all', category: 'society' }, now).total;
     expect(all).toBeGreaterThan(0);
     expect(b.newsPage({ level: 'major', category: 'society' }, now).total).toBe(all);
+  }, 120_000);
+});
+
+describe('세계 사건과 맞추기', () => {
+  const ctx = buildCtx();
+  const at = DARK_FROM + 60 * DAY;
+  const world = (arcs: Record<string, { stage: string; stageEnd?: number; branch?: string }>) => {
+    const state = createInitialState(21, at, ctx);
+    for (const [k, a] of Object.entries(arcs)) (state.sideArcs as Record<string, unknown>)[k] = { stage: a.stage, stageStart: at - DAY, stageEnd: a.stageEnd ?? at + 900 * DAY, branch: null, history: a.branch ? [{ branch: a.branch, time: at - DAY }] : [], bundleSent: 99, cycle: 0 };
+    return state;
+  };
+  const ward = SOCIETY_NEWS.find((t) => t.h.startsWith('라쿤시티 격리 병동'))!;
+  it('라쿤시티 격리 병동은 사태 석 달 전부터, 라쿤시티 기사는 사태 전까지만 나온다', () => {
+    expect(placeStands(world({}), ward.h, at)).toBe(false);
+    expect(placeStands(world({ raccoon: { stage: '전조', stageEnd: at + 200 * DAY } }), ward.h, at)).toBe(false);
+    expect(placeStands(world({ raccoon: { stage: '전조', stageEnd: at + 60 * DAY } }), ward.h, at)).toBe(true);
+    expect(placeStands(world({ raccoon: { stage: '전조' } }), '라쿤시티 학교', at)).toBe(true);
+    for (const stage of ['발화', '확산', '정점']) expect(placeStands(world({ raccoon: { stage } }), '라쿤시티 학교', at)).toBe(false);
+    expect(placeStands(world({ raccoon: { stage: '휴면', branch: 'contained' } }), '라쿤시티 학교', at)).toBe(false);
+  });
+  it('미들 노트 시티는 보이드아웃 뒤, 미드가르는 비워진 결말 뒤에만 사라진다', () => {
+    expect(placeStands(world({ voidout: { stage: '발화' } }), '미들 노트 시티', at)).toBe(false);
+    expect(placeStands(world({ voidout: { stage: '발화' } }), '사우스 노트 시티', at)).toBe(true);
+    expect(placeStands(world({ mako: { stage: '확산' } }), '미드가르', at)).toBe(true);
+    expect(placeStands(world({ mako: { stage: '휴면', branch: 'iron' } }), '미드가르', at)).toBe(true);
+    expect(placeStands(world({ mako: { stage: '휴면', branch: 'lifestream' } }), '미드가르', at)).toBe(false);
+  });
+  it('도시들이 사라진 세계에서는 석 달 동안 그 도시 기사가 나오지 않고, 다른 기사는 이어진다', () => {
+    const state = world({ raccoon: { stage: '휴면', branch: 'sterilize' }, voidout: { stage: '휴면', branch: 'strand' }, mako: { stage: '휴면', branch: 'lifestream' } });
+    const news: NewsItem[] = [];
+    for (let b = state.bar; b < barOf(at + 90 * DAY); b++) news.push(...simulateBar(state, ctx, b, { light: true, community: false, recentNews: [], tenYearReturn: () => null }).news);
+    const list = news.filter((n) => !n.arc && !n.eventId && n.category !== 'market');
+    for (const n of list) expect(`${n.source} ${n.headline} ${n.body}`, n.headline).not.toMatch(/라쿤|아크레이|미들 노트 시티|미드가르|마황로/);
+    expect(news.filter((n) => n.category === 'society').length).toBeGreaterThan(150);
+    for (const t of ['UMBR', 'SHRA']) expect(list.some((n) => n.category === 'company' && n.tickers[0] === t), t).toBe(true);
   }, 120_000);
 });

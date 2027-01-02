@@ -11,6 +11,7 @@ import { shortName } from './data/nicknames';
 import { eventsBetween, isKnown, type CalEvent } from './events';
 import { emit, pickFresh, type NewsContext } from './news';
 import { REST_FROM, kstDayHour, type RestDay } from './restDay';
+import { placeStands } from './places';
 import { Rng, strKey } from './rng';
 import { companyVars } from './stories';
 import { fillLine, type Slots } from './talk/dsl';
@@ -45,17 +46,18 @@ const mixed = <T extends { id: string }>(list: readonly T[], dark: readonly T[],
 function companyFeature(ctx: NewsContext, rng: Rng, time: number, holiday: string | null): void {
   const t = COMPANIES[rng.int(0, N - 1)].ticker;
   const slots = companyVars(t);
-  const list = mixed(COMPANY_FEATURES, DARK_COMPANY_FEATURES, time).filter((f) => dayFits(f, holiday) && fits(t, f.need, f.avoid) && !f.skip?.includes(t) && !((f.h + f.b).includes('{city}') && (NOT_CITY.test(slots.city) || slots.city.includes(slots.name))) && (!f.boss || (SPOKES[t] && SPOKES[t] !== '회사 대변인')));
+  const list = mixed(COMPANY_FEATURES, DARK_COMPANY_FEATURES, time).filter((f) => placeStands(ctx.state, f.h + f.b.replaceAll('{site}', slots.site).replaceAll('{city}', slots.city), time) && dayFits(f, holiday) && fits(t, f.need, f.avoid) && !f.skip?.includes(t) && !((f.h + f.b).includes('{city}') && (NOT_CITY.test(slots.city) || slots.city.includes(slots.name))) && (!f.boss || (SPOKES[t] && SPOKES[t] !== '회사 대변인')));
   if (!list.length) return;
   // 같은 틀은 회사가 달라도 한동안 다시 쓰지 않는다
   const f = pickFresh(ctx.state, rng, list, (x) => `rest|${x.h}`, time, 14 * DAY);
   // 시설 이름에 회사 이름이 들어 있으면 두 번 적지 않는다 (오스코프 타워 실험실)
   const once = (x: string) => (slots.site.includes(slots.name) ? x.replaceAll('{name} {site}', '{site}') : x);
-  tell(ctx, time, f.id, { category: 'company', source: rng.pick(['데일리 뷰글', '브리지스 카이랄 속보', '외곽 성계 방송']), headline: fillLine(once(f.h), slots, rng)!, body: story(once(f.b), { ...slots, past: COMPANY_PAST[t] }, rng) }, [t]);
+  tell(ctx, time, f.id, { category: 'company', source: rng.pick(['데일리 뷰글', '브리지스 카이랄 속보', '외곽 성계 방송']), headline: fillLine(once(f.h), slots, rng)!, body: story(once(f.b), { ...slots, past: placeStands(ctx.state, COMPANY_PAST[t] ?? '', time) ? COMPANY_PAST[t] : undefined }, rng) }, [t]);
 }
 
 function cityFeature(ctx: NewsContext, rng: Rng, time: number, holiday: string | null, own: boolean): void {
-  const f = pickFresh(ctx.state, rng, own ? HOLIDAY_FEATURES.filter((x) => holidayFits(x, holiday)) : mixed(CITY_FEATURES, DARK_CITY_FEATURES, time).filter((x) => dayFits(x, holiday)), (x) => `rest|${x.h}`, time, 28 * DAY);
+  const stands = (x: { source: string; h: string; b: string }) => placeStands(ctx.state, `${x.source} ${x.h} ${x.b}`, time);
+  const f = pickFresh(ctx.state, rng, own ? HOLIDAY_FEATURES.filter((x) => holidayFits(x, holiday) && stands(x)) : mixed(CITY_FEATURES, DARK_CITY_FEATURES, time).filter((x) => dayFits(x, holiday) && stands(x)), (x) => `rest|${x.h}`, time, 28 * DAY);
   const slots = { hol: holiday ?? undefined };
   tell(ctx, time, f.id, { category: time < DARK_FROM ? 'sector' : 'society', source: f.source, headline: fillLine(f.h, slots, rng)!, body: story(f.b, slots, rng) });
 }

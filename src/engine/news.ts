@@ -8,6 +8,7 @@ import { wordFor } from './data/recallWords';
 import { COMPANY_DARK, DARK_FROM, DARK_RATE, SECTOR_DARK, SOCIETY_NEWS } from './dark';
 import { DARK_MACRO } from './dark/sector';
 import { ANY_DAY, COMPANY_OWN, NOT_FILED, OWN_FROM, type OwnTemplate } from './own';
+import { placeStands } from './places';
 import { SHARED_MEAN, sharedFor } from './own/situation';
 import type { Tag } from './data/world';
 import { BAR_MS, DAY, HOUR, MIN, etToUtc, etWall, ymdKey, type Session, type YMD } from './calendar';
@@ -100,6 +101,8 @@ export function emit(ctx: NewsContext, spec: EmitSpec): NewsItem {
   const { state } = ctx;
   // 쉬는 날에는 공시가 접수되지 않는다. 회사가 언론에 알린 소식으로 낸다
   if (spec.source === 'NACSQ 공시' && restDayAt(spec.time)) spec = { ...spec, source: '브리지스 카이랄 속보', certainty: '보도' };
+  // 도시가 닫히면 그 도시 신문도 나오지 않는다 (마지막 호는 세계 사건 기사다)
+  if (!spec.arc && spec.source === '라쿤 타임스' && !placeStands(state, spec.source, spec.time)) spec = { ...spec, source: '브리지스 카이랄 속보' };
   const reading = spec.read ? readNews(state, { ...spec, ...spec.read, A: spec.direct?.[spec.read.ticker] ?? 0 }) : undefined;
   if (reading) spec = { ...spec, direct: { ...spec.direct, [spec.read!.ticker]: spec.direct![spec.read!.ticker] * reading.own }, kernel: reading.kernel ?? spec.kernel };
   const direct = new Map<number, number>();
@@ -313,9 +316,13 @@ function companyNews(ctx: NewsContext, rng: Rng, time: number) {
   const pool = poolOf(c.ticker, rest, own);
   const seen = (state.recentHeads ??= {});
   const busy = eventsBetween(time - 15 * DAY, time + 40 * DAY).some((e) => e.kind === 'hearing' && e.tickers[0] === c.ticker);
+  const place = companyVars(c.ticker);
+  const stands = (t: CompanyTemplate) => placeStands(state, `${t.h} ${t.b}`.replaceAll('{site}', place.site).replaceAll('{city}', place.city), time);
+  // 사라진 곳 기사를 빼고 한쪽 방향만 남은 회사에는 새 일을 벌이지 않는다 (기대 충격이 한쪽으로 쌓이지 않게)
+  if ([pool.pos, pool.neg].some((ts) => ts.length && !ts.some(stands))) return;
   const usable = (ts: CompanyTemplate[]) =>
     young(state, c.ticker, ts).filter(
-      (t) => !(time >= FILING_FROM && (t.h === PENSION || (t.h.startsWith('고담 이벤트') && !gothamStake(c.ticker)))) && !(time - (seen[`*|${t.h}`] ?? -Infinity) < SAME_KIND) && !(busy && t.h.includes('청문회')) && !state.stories?.some((s) => s.ticker === c.ticker && s.key === scriptFor('company', t.h)?.key),
+      (t) => stands(t) && !(time >= FILING_FROM && (t.h === PENSION || (t.h.startsWith('고담 이벤트') && !gothamStake(c.ticker)))) && !(time - (seen[`*|${t.h}`] ?? -Infinity) < SAME_KIND) && !(busy && t.h.includes('청문회')) && !state.stories?.some((s) => s.ticker === c.ticker && s.key === scriptFor('company', t.h)?.key),
     );
   const sign = rng.chance(pool.pPos) ? 1 : -1;
   let list = usable(sign > 0 ? pool.pos : pool.neg);
@@ -403,7 +410,7 @@ const OFFICIAL = /^(연합 |도시 식량청)/;
 
 /** 도시와 사람을 다루는 기사. 어느 회사의 일도 아니라 시세를 움직이지 않는다 */
 function societyNews(ctx: NewsContext, rng: Rng, time: number) {
-  const tpl = pickFresh(ctx.state, rng, SOCIETY_NEWS, (t) => t.h, time, FRESH_SOCIETY);
+  const tpl = pickFresh(ctx.state, rng, SOCIETY_NEWS.filter((t) => placeStands(ctx.state, `${t.source} ${t.h} ${t.b}`, time)), (t) => t.h, time, FRESH_SOCIETY);
   const vars = { ...storyVars(ctx.state, undefined, rng), n: String(rng.int(5, 40)), src: tpl.source };
   const item = emit(ctx, {
     time,
