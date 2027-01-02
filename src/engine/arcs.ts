@@ -1,5 +1,5 @@
 // 내러티브 디렉터: 판도라 분쟁 아크 (세계관 8.1, 엔진 7장).
-// 전조 → 발화 → 확산 → 정점 → 결말(A 45% / B 30% / C 25%). 결말 뒤 2~4년 휴면 후 다시 전조.
+// 전조 → 발화 → 확산 → 정점 → 결말(A 45% / B 30% / C 25%). 결말 뒤 6년쯤 휴면 후 다시 전조.
 
 import { BAR_MS, DAY, HOUR } from './calendar';
 import { Rng, STREAM, strKey } from './rng';
@@ -10,7 +10,8 @@ const MONTH = 30.44 * DAY;
 const WEEK = 7 * DAY;
 
 const DURATION: Record<Exclude<ArcStage, '결말'>, [number, number]> = {
-  휴면: [24 * MONTH, 48 * MONTH],
+  // 연대기(world/saga.ts)의 네 막이 끝난 뒤에 두 번째 분쟁이 온다
+  휴면: [68 * MONTH, 90 * MONTH],
   전조: [3 * MONTH, 9 * MONTH],
   발화: [1 * MONTH, 2 * MONTH],
   확산: [2 * MONTH, 6 * MONTH],
