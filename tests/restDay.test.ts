@@ -7,6 +7,7 @@ import { Engine, worldStart } from '../src/engine/engine';
 import { buildCtx, createInitialState } from '../src/engine/model';
 import { MemoryKV } from '../src/engine/persist';
 import { REST_FROM, breakAt, restDayAt } from '../src/engine/restDay';
+import { holidayFits } from '../src/engine/restNews';
 import { simulateBar } from '../src/engine/sim';
 import { allArticleComments } from '../src/engine/articleComments';
 import { newsArticle } from '../src/engine/newsArticle';
@@ -31,6 +32,13 @@ describe('쉬는 때 판정', () => {
     expect(breakAt(et('2027-01-09T20:00:00'))).toMatchObject({ holiday: null, today: false, days: 2, left: 24 });
     expect(breakAt(et('2027-01-17T21:00:00'))).toMatchObject({ holiday: '시민권의 날', today: true });
   });
+});
+
+it('이동을 멈추는 만조의 날에는 이동 행렬 기사가 없다', () => {
+  const ids = (h: string) => HOLIDAY_FEATURES.filter((f) => holidayFits(f, h)).map((f) => f.id);
+  expect(ids('만조의 날')).not.toContain('f-htravel');
+  expect(ids('만조의 날')).toHaveLength(HOLIDAY_FEATURES.length - 1);
+  expect(ids('추수감사절')).toHaveLength(HOLIDAY_FEATURES.length);
 });
 
 describe('쉬는 날 뉴스와 커뮤니티', () => {

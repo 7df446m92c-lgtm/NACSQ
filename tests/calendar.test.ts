@@ -33,8 +33,8 @@ describe('세션 시간 (한국 시각)', () => {
 });
 
 describe('NUCA 휴장일', () => {
-  it('감사절·성탄절 휴장, 다음 날·전날 조기 폐장', () => {
-    expect(holidayName({ y: 2026, m: 11, d: 26 })).toBe('감사절');
+  it('추수감사절·성탄절 휴장, 다음 날·전날 조기 폐장', () => {
+    expect(holidayName({ y: 2026, m: 11, d: 26 })).toBe('추수감사절');
     expect(isTradingDay({ y: 2026, m: 12, d: 25 })).toBe(false);
     expect(isEarlyClose({ y: 2026, m: 11, d: 27 })).toBe(true);
     expect(isEarlyClose({ y: 2026, m: 12, d: 24 })).toBe(true);
@@ -43,8 +43,8 @@ describe('NUCA 휴장일', () => {
     expect(sessionAt(kst('2026-12-25T03:00:00')).session).toBe('closed');
   });
 
-  it('성금요일·헌장의 날', () => {
-    expect(holidayName({ y: 2027, m: 3, d: 26 })).toBe('성금요일');
+  it('만조의 날·헌장의 날', () => {
+    expect(holidayName({ y: 2027, m: 3, d: 26 })).toBe('만조의 날');
     expect(holidayName({ y: 2027, m: 2, d: 15 })).toBe('헌장의 날');
   });
 
