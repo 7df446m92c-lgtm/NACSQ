@@ -210,7 +210,7 @@ export function buildBrief(pubDay: string, inp: BriefInput): Brief | null {
   const fgPrev = fearGreedAt(closes, closes.length - 2, 0.5, nvxPrev, nvxAvg).score;
 
   // 뉴스 창: 지난 리포트 발행 ~ 이번 발행 (밤사이·프리마켓·정규장. 주말·연휴면 더 길다)
-  const inWin = inp.news.filter((n) => n.time >= prevPub && n.time < publishedAt && n.category !== 'market' && n.category !== 'system');
+  const inWin = inp.news.filter((n) => n.time >= prevPub && n.time < publishedAt && n.category !== 'market' && n.category !== 'system' && n.category !== 'society');
   const presPosts = inp.news.filter((n) => n.category === 'politics' && n.time >= prevPub && n.time < publishedAt).sort((a, b) => a.time - b.time);
   const maxImp = (n: NewsItem) => Object.entries(n.impact).reduce((m, [t, v]) => (t === 'VIB' || t === 'UNO' ? m : Math.max(m, Math.abs(v))), 0);
   const score = (n: NewsItem) => n.importance * 2 + Math.abs(indexImpact(n)) * 8 + maxImp(n) / 2 + (n.category === 'politics' && n.importance >= 2 ? 1 : 0);

@@ -110,7 +110,7 @@ export interface Schedule {
 /** 진행 중인 뉴스 줄거리 (stories/) */
 export interface Story {
   id: string;
-  scope: 'company' | 'sector' | 'vib' | 'uno' | 'event';
+  scope: 'company' | 'sector' | 'society' | 'vib' | 'uno' | 'event';
   /** 줄거리 이름 */
   key: string;
   ticker?: string;
@@ -461,7 +461,7 @@ export interface EarnReport {
 export interface NewsItem {
   id: string;
   time: number;
-  category: 'company' | 'sector' | 'commodity' | 'macro' | 'arc' | 'market' | 'system' | 'politics';
+  category: 'company' | 'sector' | 'commodity' | 'macro' | 'arc' | 'market' | 'system' | 'politics' | 'society';
   source: string;
   headline: string;
   body: string;

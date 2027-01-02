@@ -20,7 +20,7 @@ import { EarningsCall } from './EarningsCall';
 export const NewsOpen = createContext<(n: NewsItem) => void>(() => {});
 export const useOpenNews = () => useContext(NewsOpen);
 
-export const CAT: Record<NewsItem['category'], string> = { company: '기업', sector: '업종', commodity: '원자재', macro: '경제', arc: '판도라', market: '시황', system: '알림', politics: '대통령' };
+export const CAT: Record<NewsItem['category'], string> = { company: '기업', sector: '업종', commodity: '원자재', macro: '경제', arc: '판도라', market: '시황', system: '알림', politics: '대통령', society: '사회' };
 
 const DAY = 86400_000;
 

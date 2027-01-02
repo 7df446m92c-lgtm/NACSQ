@@ -19,7 +19,7 @@ const LEVELS: { k: Level; label: string; hint: string }[] = [
   { k: 'breaking', label: '속보', hint: '가장 중요한 기사만' },
   { k: 'all', label: '전체', hint: '시황·루머까지 모두' },
 ];
-const CATS: (NewsItem['category'] | '')[] = ['', 'company', 'sector', 'commodity', 'macro', 'politics', 'arc', 'market'];
+const CATS: (NewsItem['category'] | '')[] = ['', 'company', 'sector', 'commodity', 'macro', 'politics', 'society', 'arc', 'market'];
 const PAGE = 60;
 const WD = ['일', '월', '화', '수', '목', '금', '토'];
 
@@ -146,7 +146,7 @@ export function NewsPage({ eng, open }: { eng: EngineView; open: (t: string) => 
           )}
           {page && (
             <div className="nw-count dim small">
-              {int(page.total)}건{level === 'major' ? ' · 시세를 크게 움직인 기사' : level === 'breaking' ? ' · 가장 큰 기사만' : ''}
+              {int(page.total)}건{level === 'major' && cat !== 'society' ? ' · 시세를 크게 움직인 기사' : level === 'breaking' ? ' · 가장 큰 기사만' : ''}
             </div>
           )}
 

@@ -49,7 +49,7 @@ function baseTopic(e: EtfDef, view: EtfView | null): { news: (n: NewsItem) => bo
     const own = new Set((view?.holdings ?? []).slice(0, 10).map((h) => h.ticker));
     return { news: (n) => n.tickers.some((t) => own.has(t)), post: (p) => named(p) || (!!p.ticker && own.has(p.ticker)) };
   }
-  return { news: (n) => n.category === 'macro' || /^정규장 마감/.test(n.headline) || (isMajorNews(n) && !/(급등|급락)$/.test(n.headline)), post: (p) => named(p) || !p.ticker };
+  return { news: (n) => n.category === 'macro' || /^정규장 마감/.test(n.headline) || (isMajorNews(n) && n.category !== 'society' && !/(급등|급락)$/.test(n.headline)), post: (p) => named(p) || !p.ticker };
 }
 
 export function EtfHoldings({ eng, e, view, open }: { eng: EngineView; e: EtfDef; view: EtfView | null; open: (t: string) => void }) {
